@@ -64,6 +64,8 @@ def play_day(
 
 
 def _check_day(game: GameRound, portfolio: Portfolio, day: int) -> None:
+    if portfolio.round_id != game.round_id:
+        raise BadRoundError("the portfolio is from another round")
     check_whole(day, "day", 1, game.days)
     if day != portfolio.next_day:
         raise BadRoundError(f"day {day} can't be played, the next day is {portfolio.next_day}")
@@ -116,6 +118,7 @@ def _trade(portfolio: Portfolio, prices: Mapping[str, int], orders: Sequence[Ord
         else:
             holdings.append(held.buy(order.shares, prices[held.stock]))
     return Portfolio(
+        round_id=portfolio.round_id,
         cash=_cash_after(portfolio, prices, orders),
         holdings=tuple(holdings),
         next_day=portfolio.next_day + 1,

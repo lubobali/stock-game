@@ -61,13 +61,13 @@ def long_round(seed: int, days: int) -> tuple[GameRound, list[list[Order]]]:
     return game, random_moves(rng, game)
 
 
-def random_moves(rng: Random, game: GameRound) -> list[list[Order]]:
-    """Legal moves, but every 7th move buys one share too many."""
+def random_moves(rng: Random, game: GameRound, *, always_legal: bool = False) -> list[list[Order]]:
+    """Random legal moves. Unless always_legal, every 7th move buys one share too many."""
     cash, held = game.start_cash, dict.fromkeys(game.stocks, 0)
     moves: list[list[Order]] = []
     for number, row in enumerate(game.prices[:-1], start=1):
         priced = list(zip(game.stocks, row, strict=True))
-        if number % 7 == 0:
+        if number % 7 == 0 and not always_legal:
             total = cash + sum(held[name] * price for name, price in priced)
             moves.append([Order(game.stocks[0], "buy", total // row[0] + 1)])
             continue

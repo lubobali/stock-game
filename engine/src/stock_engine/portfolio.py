@@ -1,7 +1,7 @@
 """What a player owns: cash, shares, and what was paid for them."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 
 from stock_engine.errors import BadRoundError
@@ -37,8 +37,12 @@ class Holding:
 
 @dataclass(frozen=True, slots=True)
 class Portfolio:
-    """A player's cash and shares at the start of next_day. It never changes."""
+    """A player's cash and shares at the start of next_day. It never changes.
 
+    It belongs to one round. Two portfolios are equal if they hold the same.
+    """
+
+    round_id: str = field(compare=False, repr=False)
     cash: int
     holdings: tuple[Holding, ...]
     next_day: int = 1
@@ -55,7 +59,11 @@ class Portfolio:
     @classmethod
     def start(cls, game: GameRound) -> "Portfolio":
         """Only cash, before the first day."""
-        return cls(cash=game.start_cash, holdings=tuple(Holding(stock) for stock in game.stocks))
+        return cls(
+            round_id=game.round_id,
+            cash=game.start_cash,
+            holdings=tuple(Holding(stock) for stock in game.stocks),
+        )
 
     def holding(self, stock: str) -> Holding:
         for held in self.holdings:

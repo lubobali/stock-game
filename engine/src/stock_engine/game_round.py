@@ -1,11 +1,13 @@
 """One round: the stocks, their prices for every day, and the starting cash."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from hashlib import sha256
 
 from stock_engine.errors import BadRoundError
 from stock_engine.limits import (
     DEFAULT_LIMIT,
     MAX_DAYS,
+    MAX_LIMIT,
     MAX_PRICE,
     MAX_STOCKS,
     MIN_DAYS,
@@ -16,12 +18,17 @@ from stock_engine.limits import (
 
 @dataclass(frozen=True, slots=True)
 class GameRound:
-    """A checked round. prices has one row per day and one price per stock, in cents."""
+    """A checked round. prices has one row per day and one price per stock, in cents.
+
+    round_id is the same for the same stocks, prices and starting cash, and different otherwise.
+    It stops us from mixing up two rounds.
+    """
 
     stocks: tuple[str, ...]
     prices: tuple[tuple[int, ...], ...]
     start_cash: int
     limit: int = DEFAULT_LIMIT
+    round_id: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         # Only lists have an order. A set or a dictionary could mix up the prices.
@@ -48,8 +55,10 @@ class GameRound:
                 )
             for name, price in zip(self.stocks, row, strict=True):
                 check_whole(price, f"price of {name} on day {day}", 1, MAX_PRICE)
-        check_whole(self.limit, "limit", 1)
+        check_whole(self.limit, "limit", 1, MAX_LIMIT)
         check_whole(self.start_cash, "starting cash", 0, self.limit)
+        content = repr((self.stocks, self.prices, self.start_cash))
+        object.__setattr__(self, "round_id", sha256(content.encode()).hexdigest())
 
     @property
     def days(self) -> int:

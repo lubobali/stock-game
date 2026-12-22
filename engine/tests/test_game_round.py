@@ -67,6 +67,7 @@ def test_the_edge_of_every_limit_is_allowed(changes: dict[str, Any]) -> None:
         ({"start_cash": 10_000_001}, "cash"),
         ({"start_cash": 501, "limit": 500}, "cash"),
         ({"limit": 0}, "limit"),
+        ({"limit": 10_000_001}, "limit"),
     ],
 )
 def test_one_step_past_every_limit_is_refused(changes: dict[str, Any], reason: str) -> None:

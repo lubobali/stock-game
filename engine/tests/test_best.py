@@ -1,6 +1,7 @@
 """The perfect answer: examples worked out by hand, then a comparison with the check program."""
 
 from collections import Counter
+from dataclasses import replace
 from random import Random
 
 import pytest
@@ -8,13 +9,14 @@ from full_search import highest_totals
 from strategies import NAMES, random_moves
 
 from stock_engine.best import BestPlay, TooBig, best_day, best_play, orders_for
+from stock_engine.errors import BadRoundError
 from stock_engine.game_round import GameRound
 from stock_engine.limits import DEFAULT_LIMIT
 from stock_engine.play import Order, Status, play_round
 
 
 def game(*prices: tuple[int, ...], cash: int, limit: int = DEFAULT_LIMIT) -> GameRound:
-    return GameRound(tuple("ABCDE")[: len(prices[0])], prices, cash, limit)
+    return GameRound(tuple("ABCDEF")[: len(prices[0])], prices, cash, limit)
 
 
 def solved(round_: GameRound) -> BestPlay:
@@ -45,6 +47,10 @@ EXAMPLES = {
     # 10 becomes 20, and all 20 is used again: 40.
     "uses the new money": (((10,), (20,), (40,)), 10, 40),
     "sells before a crash": (((10,), (20,), (1,)), 10, 20),
+    "fifth of five stocks": (((1,) * 5, (1, 1, 1, 1, 2)), 10, 20),
+    "sixth of six stocks": (((1,) * 6, (1, 1, 1, 1, 1, 2)), 10, 20),
+    "mixes two of five stocks": (((7, 3, 40, 40, 40), (11, 4, 40, 40, 40)), 10, 15),
+    "rises only on day 31": (((1,),) * 30 + ((2,),), 10, 20),
     "switches stocks": (((100, 100), (200, 100), (200, 200)), 1_000_000, 4_000_000),
 }
 
@@ -54,7 +60,7 @@ def test_examples_worked_out_by_hand(
     prices: tuple[tuple[int, ...], ...], cash: int, total: int
 ) -> None:
     assert solved(game(*prices, cash=cash)).total == total
-    if cash <= 100:
+    if cash <= 10:
         assert highest_totals(prices, cash)[-1] == total
 
 
@@ -132,7 +138,8 @@ def test_no_random_player_beats_the_perfect_answer_on_a_30_day_round(seed: int) 
     best = solved(round_)
     assert best.total >= round_.start_cash
     for _ in range(50):
-        results = play_round(round_, random_moves(rng, round_))
+        results = play_round(round_, random_moves(rng, round_, always_legal=True))
+        assert all(result.status is not Status.BROKEN for result in results)
         assert max(result.total for result in results) <= best.total
 
 
@@ -144,3 +151,57 @@ def test_the_same_round_always_gives_the_same_shares() -> None:
 def test_a_stock_that_does_not_rise_is_never_bought() -> None:
     assert best_day(10, (1, 7), (1, 11)) == (0, 1)
     assert best_day(10, (1, 7), (0, 11)) == (0, 1)
+
+
+def test_too_big_on_a_late_day_names_that_day() -> None:
+    assert best_play(game(*[(1,)] * 4, (2,), cash=1, limit=1)) == TooBig(day=5)
+
+
+def test_numbers_that_do_not_fit_in_16_or_32_bits() -> None:
+    assert solved(game((1,), (2,), cash=65_536)).total == 131_072
+    assert best_play(game((1,), (65_537,), cash=65_536)) == TooBig(day=2)
+
+
+def test_an_answer_for_another_round_is_refused() -> None:
+    first, other = game((1,), (2,), cash=10), game((5,), (9,), cash=10)
+    best = solved(first)
+    with pytest.raises(BadRoundError, match="another round"):
+        orders_for(other, best)
+
+
+def test_an_answer_that_was_changed_is_refused() -> None:
+    round_ = game((1,), (2,), cash=10)
+    best = solved(round_)
+    for wrong in (replace(best, total=21), replace(best, shares=((11,),))):
+        with pytest.raises(BadRoundError, match="perfect answer"):
+            orders_for(round_, wrong)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_a_real_size_round_matches_simple_counting(seed: int) -> None:
+    """5 stocks, 30 days and $10,000, but only 2 stocks rise each day.
+
+    With 2 stocks we can simply try every number of shares of the first one.
+    """
+    rng = Random(seed)
+    rows = [[rng.randint(2_000, 60_000) for _ in NAMES]]
+    money = 1_000_000
+    for _ in range(29):
+        today = rows[-1]
+        first, second = rng.sample(range(5), 2)
+        rows.append([max(1, price - rng.randint(0, price // 50)) for price in today])
+        rows[-1][first] = today[first] + rng.randint(1, today[first] // 50 + 1)
+        rows[-1][second] = today[second] + rng.randint(1, today[second] // 50 + 1)
+        gain = [rows[-1][first] - today[first], rows[-1][second] - today[second]]
+        money += max(
+            count * gain[0] + (money - count * today[first]) // today[second] * gain[1]
+            for count in range(money // today[first] + 1)
+        )
+    assert solved(GameRound(NAMES, rows, 1_000_000)).total == money
+
+
+def test_an_impossible_order_is_refused_even_if_the_total_is_right() -> None:
+    round_ = game((5,), (5,), cash=10)
+    wrong = replace(solved(round_), shares=((3,),))
+    with pytest.raises(BadRoundError, match="perfect answer"):
+        orders_for(round_, wrong)

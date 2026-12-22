@@ -7,14 +7,16 @@ total. One day is the unbounded knapsack problem, solved with the usual table.
 
 from dataclasses import dataclass
 
+from stock_engine.errors import BadRoundError
 from stock_engine.game_round import GameRound
-from stock_engine.play import Order
+from stock_engine.play import Order, Status, play_round
 
 
 @dataclass(frozen=True, slots=True)
 class BestPlay:
     """The highest total, and the shares of each stock to hold after every trading day."""
 
+    round_id: str
     total: int
     shares: tuple[tuple[int, ...], ...]
 
@@ -38,19 +40,24 @@ def best_play(game: GameRound) -> BestPlay | TooBig:
         if money > game.limit:
             return TooBig(day + 1)
         shares.append(held)
-    return BestPlay(money, tuple(shares))
+    return BestPlay(game.round_id, money, tuple(shares))
 
 
 def best_day(money: int, today: tuple[int, ...], tomorrow: tuple[int, ...]) -> tuple[int, ...]:
     """The shares to hold from today to tomorrow for the highest gain.
+
+    The money and prices must come from a checked round.
 
     If several answers are equally good, the first stock in the list is used first.
     """
     rising = [
         (stock, now, later - now)
         for stock, (now, later) in enumerate(zip(today, tomorrow, strict=True))
-        if later > now
+        if later > now and now <= money
     ]
+    if not rising:
+        return (0,) * len(today)
+
     # gains[cents] is the highest gain when at most that many cents are spent.
     gains = [0] * (money + 1)
     for _, price, gain in rising:
@@ -74,7 +81,13 @@ def best_day(money: int, today: tuple[int, ...], tomorrow: tuple[int, ...]) -> t
 
 
 def orders_for(game: GameRound, best: BestPlay) -> list[list[Order]]:
-    """One move per trading day. It trades only the difference to the day before."""
+    """One move per trading day. It trades only the difference to the day before.
+
+    The orders are played by the normal rules first. If one is broken or the total is different,
+    the answer is wrong and we stop.
+    """
+    if best.round_id != game.round_id:
+        raise BadRoundError("the perfect answer is from another round")
     before = (0,) * len(game.stocks)
     moves = []
     for held in best.shares:
@@ -84,4 +97,7 @@ def orders_for(game: GameRound, best: BestPlay) -> list[list[Order]]:
                 move.append(Order(stock, "buy" if new > old else "sell", abs(new - old)))
         moves.append(move)
         before = held
+    results = play_round(game, moves)
+    if results[-1].total != best.total or any(day.status is Status.BROKEN for day in results):
+        raise BadRoundError("the perfect answer doesn't give its own total")
     return moves

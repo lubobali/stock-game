@@ -8,6 +8,8 @@ MAX_STOCKS = 50
 MIN_DAYS = 2
 MAX_DAYS = 250
 MAX_PRICE = 1_000_000
+# The highest "too big" limit that is tested. Raise it only together with the tests.
+MAX_LIMIT = 10_000_000
 DEFAULT_LIMIT = 10_000_000
 
 

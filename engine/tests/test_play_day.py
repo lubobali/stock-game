@@ -1,5 +1,6 @@
 """One day: every trading rule has a passing test and a rule-breaking test."""
 
+from dataclasses import replace
 from fractions import Fraction
 from typing import Any
 
@@ -24,7 +25,7 @@ def sell(stock: str, shares: int) -> Order:
 def folio(cash: int, a: int = 0, b: int = 0, day: int = 1) -> Portfolio:
     """A portfolio whose shares were bought at 100 cents each."""
     held = (Holding("A", a, Fraction(100 * a)), Holding("B", b, Fraction(100 * b)))
-    return Portfolio(cash=cash, holdings=held, next_day=day)
+    return Portfolio(round_id=flat(AB).round_id, cash=cash, holdings=held, next_day=day)
 
 
 def flat(prices: dict[str, int], days: int = 30) -> GameRound:
@@ -35,7 +36,9 @@ def flat(prices: dict[str, int], days: int = 30) -> GameRound:
 def play(
     start: Portfolio, *orders: Order, days: int = 30, prices: dict[str, int] = AB
 ) -> DayResult:
-    return play_day(flat(prices, days), start, day=start.next_day, orders=orders)
+    game = flat(prices, days)
+    start = replace(start, round_id=game.round_id)
+    return play_day(game, start, day=start.next_day, orders=orders)
 
 
 def test_buying_moves_cash_into_shares() -> None:
@@ -152,7 +155,7 @@ def test_a_badly_loaded_order_is_our_error_and_not_a_broken_move(order: object) 
 
 
 @pytest.mark.parametrize("prices", [{"A": 500}, {"A": 500, "C": 200}, {"B": 200, "A": 500}])
-def test_a_portfolio_from_another_round_is_refused(prices: dict[str, int]) -> None:
+def test_a_portfolio_with_other_stocks_is_refused(prices: dict[str, int]) -> None:
     with pytest.raises(BadRoundError, match="stocks"):
         play(folio(0), prices=prices)
 
@@ -206,10 +209,10 @@ def test_a_bad_portfolio_is_refused() -> None:
     with pytest.raises(BadRoundError, match="shares"):
         folio(0, a=-1)
     with pytest.raises(BadRoundError, match="twice"):
-        Portfolio(cash=0, holdings=(Holding("A"), Holding("A")))
+        Portfolio(round_id="r", cash=0, holdings=(Holding("A"), Holding("A")))
     for count in (0, 51):
         with pytest.raises(BadRoundError, match="stocks"):
-            Portfolio(cash=0, holdings=tuple(Holding(f"S{i}") for i in range(count)))
+            Portfolio(round_id="r", cash=0, holdings=tuple(Holding(f"S{i}") for i in range(count)))
 
 
 @pytest.mark.parametrize(
@@ -242,7 +245,7 @@ def test_a_holding_cannot_buy_less_than_one_share(shares: int) -> None:
 
 def test_changing_the_callers_list_later_does_not_change_the_portfolio() -> None:
     held = [Holding("A")]
-    start = Portfolio(cash=0, holdings=held)
+    start = Portfolio(round_id="r", cash=0, holdings=held)
     held.clear()
     assert start.shares("A") == 0
 
@@ -283,3 +286,22 @@ def test_only_the_last_day_of_any_round_length_is_closed(days: int) -> None:
     for day in range(1, days + 1):
         result = play(folio(0, a=1, day=day), sell("A", 1), days=days)
         assert result.status is (Status.BROKEN if day == days else Status.PLAYED)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        GameRound(("A",), ((10,), (10,)), 10),
+        GameRound(("A",), ((1,), (10,)), 10),
+        GameRound(("A",), ((1,), (1,), (1,)), 10),
+        GameRound(("A",), ((1,), (1,)), 11),
+    ],
+    ids=["other prices", "one other price", "longer", "other cash"],
+)
+def test_a_portfolio_from_another_round_is_refused(other: GameRound) -> None:
+    first = GameRound(("A",), ((1,), (1,)), 10)
+    bought = play_day(first, Portfolio.start(first), day=1, orders=[buy("A", 10)]).portfolio
+    with pytest.raises(BadRoundError, match="another round"):
+        play_day(other, bought, day=2, orders=[])
+    same_again = GameRound(("A",), ((1,), (1,)), 10)
+    assert play_day(same_again, bought, day=2, orders=[]).total == 10
