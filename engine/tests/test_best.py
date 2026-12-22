@@ -205,3 +205,28 @@ def test_an_impossible_order_is_refused_even_if_the_total_is_right() -> None:
     wrong = replace(solved(round_), shares=((3,),))
     with pytest.raises(BadRoundError, match="perfect answer"):
         orders_for(round_, wrong)
+
+
+def test_another_equally_good_answer_is_accepted() -> None:
+    round_ = game((5, 5), (6, 6), cash=10)
+    best = solved(round_)
+    assert best.shares == ((2, 0),)
+    for shares in ((1, 1), (0, 2)):
+        assert orders_for(round_, replace(best, shares=(shares,)))
+
+
+def test_the_highest_price_and_the_highest_limit() -> None:
+    assert solved(game((1,), (1_000_000,), cash=10)).total == 10_000_000
+    assert best_play(game((1,), (1_000_000,), cash=11)) == TooBig(day=2)
+    assert solved(game((1_000_000,), (1_000_000,), cash=10_000_000)).total == 10_000_000
+    assert best_play(game((1_000_000,), (999_999,), (1_000_000,), cash=10_000_000)) == TooBig(3)
+
+
+def test_50_stocks_and_250_days() -> None:
+    """Every day one stock goes from 50 to 51 cents, and the next day back to 50."""
+    rows, money = [(50,) * 50], 100
+    for day in range(1, 250):
+        rows.append(tuple(51 if stock == day % 50 else 50 for stock in range(50)))
+        money += money // 50
+    round_ = GameRound(tuple(f"S{stock}" for stock in range(50)), rows, 100)
+    assert solved(round_).total == money
