@@ -12,6 +12,7 @@ from pathlib import Path
 from fingerprint import FINGERPRINT_FILE, CopyError, check_copy, engine_files, fingerprint
 
 WORK_FOLDER = ".engine-update"
+NEEDED = ("pyproject.toml", "uv.lock", "check.sh", "src/stock_engine", "tests", "tools")
 
 
 def copy_engine(engine: Path, project: Path) -> None:
@@ -26,6 +27,9 @@ def copy_engine(engine: Path, project: Path) -> None:
     if _inside(project, engine) or (target.exists() and _inside(engine, target)):
         raise CopyError(f"the engine can't be copied onto or into itself: {target}")
     approved = fingerprint(engine)
+    missing = [name for name in NEEDED if not (engine / name).exists()]
+    if missing:
+        raise CopyError(f"{engine} is not a whole engine, it has no {missing[0]}")
     if target.exists():
         check_copy(project)
 
@@ -43,6 +47,7 @@ def copy_engine(engine: Path, project: Path) -> None:
             raise CopyError("the new copy is different from the engine")
         saved.write_text(approved + "\n")
         if target.exists():
+            check_copy(project)  # nobody changed it while we were copying
             target.rename(old)
         new.rename(target)
         installed = True

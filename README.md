@@ -11,7 +11,7 @@ Can you out-trade ChatGPT, Claude and Gemini? You get $10,000, 5 real stocks and
 - Money is always whole cents, and averages are exact fractions. Nothing is rounded until it is shown.
 - One broken order cancels the whole move for that day, and the engine says why.
 - The perfect answer is checked by a second, slow program that tries every possible way to play thousands of tiny rounds.
-- Bad data stops the round. It never changes a score.
+- Impossible data, like a missing or negative price, stops the round instead of changing a score.
 
 Run every check, on Python 3.11 and 3.12 (needs [uv](https://docs.astral.sh/uv/)):
 

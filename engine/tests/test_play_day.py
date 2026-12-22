@@ -305,3 +305,12 @@ def test_a_portfolio_from_another_round_is_refused(other: GameRound) -> None:
         play_day(other, bought, day=2, orders=[])
     same_again = GameRound(("A",), ((1,), (1,)), 10)
     assert play_day(same_again, bought, day=2, orders=[]).total == 10
+
+
+def test_the_reason_says_exactly_how_much_is_missing() -> None:
+    assert play(folio(999), buy("A", 2)).reason == "not enough cash, 1 cents short"
+
+
+def test_an_unknown_stock_has_no_shares_to_show() -> None:
+    with pytest.raises(BadRoundError, match="unknown stock 'Z'"):
+        folio(0, a=1).shares("Z")

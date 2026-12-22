@@ -31,6 +31,13 @@ def solved(round_: GameRound) -> BestPlay:
     return best
 
 
+def too_big_day(round_: GameRound) -> int:
+    answer = best_play(round_)
+    assert isinstance(answer, TooBig)
+    assert (answer.round_id, answer.limit) == (round_.round_id, round_.limit)
+    return answer.day
+
+
 # Prices, starting cash, and the highest total. All worked out by hand.
 EXAMPLES = {
     "no money": (((1,), (9,)), 0, 0),
@@ -51,6 +58,17 @@ EXAMPLES = {
     "sixth of six stocks": (((1,) * 6, (1, 1, 1, 1, 1, 2)), 10, 20),
     "mixes two of five stocks": (((7, 3, 40, 40, 40), (11, 4, 40, 40, 40)), 10, 15),
     "rises only on day 31": (((1,),) * 30 + ((2,),), 10, 20),
+    "third of four stocks": (((1, 1, 1, 1), (1, 1, 2, 1)), 10, 20),
+    "fifth of five rising stocks": (
+        (*[(10_000,) * 5] * 29, (10_001, 10_001, 10_001, 10_001, 20_000)),
+        1_000_000,
+        2_000_000,
+    ),
+    "switches stocks at $100": (
+        ((10_000, 10_000), (20_000, 10_000), (20_000, 20_000)),
+        1_000_000,
+        4_000_000,
+    ),
     "switches stocks": (((100, 100), (200, 100), (200, 200)), 1_000_000, 4_000_000),
 }
 
@@ -85,12 +103,12 @@ def test_exactly_the_limit_is_an_answer_and_one_cent_more_is_too_big() -> None:
     at_limit = game((99_999, 10), (999_999, 10), cash=1_000_000)
     assert solved(at_limit).total == DEFAULT_LIMIT == 10_000_000
     over = game((99_999, 10), (999_999, 11), cash=1_000_000)
-    assert best_play(over) == TooBig(day=2)
+    assert too_big_day(over) == 2
 
 
 def test_too_big_stays_too_big_after_a_crash() -> None:
-    assert best_play(game((10,), (21,), (1,), cash=10, limit=20)) == TooBig(day=2)
-    assert best_play(game((10,), (10,), (21,), cash=10, limit=20)) == TooBig(day=3)
+    assert too_big_day(game((10,), (21,), (1,), cash=10, limit=20)) == 2
+    assert too_big_day(game((10,), (10,), (21,), cash=10, limit=20)) == 3
     assert solved(game((10,), (20,), (1,), cash=10, limit=20)).total == 20
 
 
@@ -115,7 +133,7 @@ def test_the_check_program_agrees_on_every_tiny_round(seed: int) -> None:
         round_, highest = tiny_round(rng)
         too_big = [day for day, total in enumerate(highest, start=1) if total > round_.limit]
         if too_big:
-            assert best_play(round_) == TooBig(too_big[0]), round_
+            assert too_big_day(round_) == too_big[0], round_
             seen["too big"] += 1
             continue
         best = solved(round_)
@@ -154,12 +172,13 @@ def test_a_stock_that_does_not_rise_is_never_bought() -> None:
 
 
 def test_too_big_on_a_late_day_names_that_day() -> None:
-    assert best_play(game(*[(1,)] * 4, (2,), cash=1, limit=1)) == TooBig(day=5)
+    assert too_big_day(game(*[(1,)] * 30, (2,), cash=1, limit=1)) == 31
+    assert too_big_day(game(*[(1,)] * 4, (2,), cash=1, limit=1)) == 5
 
 
 def test_numbers_that_do_not_fit_in_16_or_32_bits() -> None:
     assert solved(game((1,), (2,), cash=65_536)).total == 131_072
-    assert best_play(game((1,), (65_537,), cash=65_536)) == TooBig(day=2)
+    assert too_big_day(game((1,), (65_537,), cash=65_536)) == 2
 
 
 def test_an_answer_for_another_round_is_refused() -> None:
@@ -167,6 +186,43 @@ def test_an_answer_for_another_round_is_refused() -> None:
     best = solved(first)
     with pytest.raises(BadRoundError, match="another round"):
         orders_for(other, best)
+
+
+def test_an_answer_for_another_limit_is_refused() -> None:
+    first, other = (game((1,), (2,), cash=10, limit=limit) for limit in (20, 19))
+    assert first.round_id == other.round_id
+    assert too_big_day(other) == 2
+    with pytest.raises(BadRoundError, match="another limit"):
+        orders_for(other, solved(first))
+
+
+def test_a_renamed_stock_makes_it_another_round() -> None:
+    first, other = (GameRound((name,), ((1,), (2,)), 10) for name in ("A", "B"))
+    with pytest.raises(BadRoundError, match="another round"):
+        orders_for(other, solved(first))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"total": 11.0},
+        {"total": 21},
+        {"shares": ((True,),)},
+        {"shares": ((1.0,),)},
+        {"shares": ((-1,),)},
+        {"shares": ((1, 0),)},
+        {"shares": ((),)},
+        {"shares": (1,)},
+        {"shares": ()},
+        {"shares": ((1,), (1,))},
+        {"shares": None},
+    ],
+    ids=str,
+)
+def test_a_badly_loaded_answer_is_refused(change: dict[str, object]) -> None:
+    round_ = game((1,), (2,), cash=1, limit=20)
+    with pytest.raises(BadRoundError):
+        orders_for(round_, replace(solved(round_), **change))
 
 
 def test_an_answer_that_was_changed_is_refused() -> None:
@@ -217,9 +273,9 @@ def test_another_equally_good_answer_is_accepted() -> None:
 
 def test_the_highest_price_and_the_highest_limit() -> None:
     assert solved(game((1,), (1_000_000,), cash=10)).total == 10_000_000
-    assert best_play(game((1,), (1_000_000,), cash=11)) == TooBig(day=2)
+    assert too_big_day(game((1,), (1_000_000,), cash=11)) == 2
     assert solved(game((1_000_000,), (1_000_000,), cash=10_000_000)).total == 10_000_000
-    assert best_play(game((1_000_000,), (999_999,), (1_000_000,), cash=10_000_000)) == TooBig(3)
+    assert too_big_day(game((1_000_000,), (999_999,), (1_000_000,), cash=10_000_000)) == 3
 
 
 def test_50_stocks_and_250_days() -> None:

@@ -19,6 +19,7 @@ from stock_engine.rounding import round_half_away
         (Fraction(0), 0),
         (Fraction(7), 7),
         (Fraction(201, 2) - Fraction(1, 10**40), 100),
+        (Fraction(-1, 2) + Fraction(1, 10**40), 0),
     ],
 )
 def test_half_goes_away_from_zero(exact: Fraction, shown: int) -> None:

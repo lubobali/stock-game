@@ -27,6 +27,12 @@ def test_profit_per_stock_covers_only_shares_still_held() -> None:
     assert end.total - game.start_cash == 2
 
 
+def test_every_held_stock_has_its_own_profit() -> None:
+    game = GameRound(("A", "B"), ((1, 1), (2, 3)), 10)
+    end = play_round(game, [[Order("A", "buy", 1), Order("B", "buy", 1)]])[-1]
+    assert held_profit(end.portfolio, game.prices_on(2)) == {"A": 1, "B": 2}
+
+
 def test_a_stock_that_is_not_held_has_no_profit() -> None:
     game = GameRound(("A",), ((100,), (300,), (500,)), 1_000)
     end = play_round(game, [[Order("A", "buy", 1)], [Order("A", "sell", 1)]])[-1]
@@ -65,6 +71,7 @@ def test_percent_is_shown_with_two_decimals(exact: Fraction | None, shown: str) 
 
 def test_rounds_that_start_with_nothing_are_left_out_of_the_average() -> None:
     assert average_return([Fraction(10), None, Fraction(-5)]) == Fraction(5, 2)
+    assert average_return([Fraction(1), Fraction(2), Fraction(4), Fraction(9)]) == 4
     assert average_return([None]) is None
     assert average_return([]) is None
 
@@ -72,6 +79,7 @@ def test_rounds_that_start_with_nothing_are_left_out_of_the_average() -> None:
 def test_tied_players_share_a_place_and_the_next_place_is_skipped() -> None:
     scores = {"You": 300, "ChatGPT": 500, "Claude": 500, "Gemini": 100}
     assert places(scores) == {"ChatGPT": 1, "Claude": 1, "You": 3, "Gemini": 4}
+    assert list(places(scores)) == ["ChatGPT", "Claude", "You", "Gemini"], "best first"
 
 
 def test_one_cent_decides_even_if_both_show_the_same_percent() -> None:

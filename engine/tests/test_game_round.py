@@ -6,6 +6,7 @@ import pytest
 
 from stock_engine.errors import BadRoundError
 from stock_engine.game_round import GameRound
+from stock_engine.limits import DEFAULT_LIMIT, MAX_LIMIT
 
 
 def make(**changes: object) -> GameRound:
@@ -47,6 +48,7 @@ def test_a_day_outside_the_round_is_refused(day: int) -> None:
         {"start_cash": 0},
         {"start_cash": 10_000_000},
         {"start_cash": 500, "limit": 500},
+        {"start_cash": MAX_LIMIT, "limit": MAX_LIMIT},
     ],
 )
 def test_the_edge_of_every_limit_is_allowed(changes: dict[str, Any]) -> None:
@@ -67,7 +69,7 @@ def test_the_edge_of_every_limit_is_allowed(changes: dict[str, Any]) -> None:
         ({"start_cash": 10_000_001}, "cash"),
         ({"start_cash": 501, "limit": 500}, "cash"),
         ({"limit": 0}, "limit"),
-        ({"limit": 10_000_001}, "limit"),
+        ({"limit": MAX_LIMIT + 1}, "limit"),
     ],
 )
 def test_one_step_past_every_limit_is_refused(changes: dict[str, Any], reason: str) -> None:
@@ -126,3 +128,7 @@ def test_changing_the_callers_lists_later_does_not_change_the_round() -> None:
     game = make(prices=rows)
     rows[0][0] = 999
     assert game.prices_on(1) == {"A": 100, "B": 200}
+
+
+def test_the_highest_limit_is_the_one_we_tested() -> None:
+    assert (DEFAULT_LIMIT, MAX_LIMIT) == (10_000_000, 10_000_000)

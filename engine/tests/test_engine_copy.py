@@ -1,6 +1,8 @@
 """Each project has a copy of the engine. A changed copy must never go unnoticed."""
 
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,7 +13,10 @@ from fingerprint import FINGERPRINT_FILE, CopyError, check_copy, fingerprint
 @pytest.fixture
 def engine(tmp_path: Path) -> Path:
     folder = tmp_path / "engine"
-    (folder / "src").mkdir(parents=True)
+    for name in ("src/stock_engine", "tests", "tools"):
+        (folder / name).mkdir(parents=True)
+    for name in ("pyproject.toml", "uv.lock", "check.sh"):
+        (folder / name).write_text(name)
     (folder / "src" / "a.py").write_text("one")
     (folder / "b.py").write_text("two")
     return folder
@@ -119,6 +124,10 @@ def test_the_engine_is_never_copied_onto_or_into_itself(
 def test_an_empty_or_missing_engine_is_refused(tmp_path: Path, project: Path) -> None:
     before = everything(project)
     (tmp_path / "empty").mkdir()
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "notes.md").write_text("not an engine")
+    with pytest.raises(CopyError, match="not a whole engine"):
+        copy_engine(tmp_path / "notes", project)
     for source in ("empty", "missing"):
         with pytest.raises(CopyError, match="no engine"):
             copy_engine(tmp_path / source, project)
@@ -191,3 +200,17 @@ def test_compare_notices_an_old_copy_and_a_lost_run_permission(engine: Path, pro
     (engine / "b.py").write_text("newer")
     with pytest.raises(CopyError, match="older"):
         compare(engine, project)
+
+
+def test_the_check_command_reports_an_old_copy_and_changes_nothing(tmp_path: Path) -> None:
+    real = Path(__file__).resolve().parent.parent
+    project = tmp_path / "game"
+    project.mkdir()
+    copy_engine(real, project)
+    command = [sys.executable, "-B", str(real / "tools" / "copy_engine.py"), "--check", project]
+    assert subprocess.run(command, check=False).returncode == 0
+    (project / "engine" / "README.md").write_text("another version")
+    (project / FINGERPRINT_FILE).write_text(fingerprint(project / "engine"))
+    before = everything(project)
+    assert subprocess.run(command, check=False).returncode == 1
+    assert everything(project) == before

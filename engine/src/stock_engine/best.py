@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from stock_engine.errors import BadRoundError
 from stock_engine.game_round import GameRound
+from stock_engine.limits import check_whole
 from stock_engine.play import Order, Status, play_round
 
 
@@ -17,6 +18,7 @@ class BestPlay:
     """The highest total, and the shares of each stock to hold after every trading day."""
 
     round_id: str
+    limit: int
     total: int
     shares: tuple[tuple[int, ...], ...]
 
@@ -25,6 +27,8 @@ class BestPlay:
 class TooBig:
     """The highest total passes the limit. day is the first day that it does."""
 
+    round_id: str
+    limit: int
     day: int
 
 
@@ -38,9 +42,9 @@ def best_play(game: GameRound) -> BestPlay | TooBig:
         for count, now, later in zip(held, today, tomorrow, strict=True):
             money += count * (later - now)
         if money > game.limit:
-            return TooBig(day + 1)
+            return TooBig(game.round_id, game.limit, day + 1)
         shares.append(held)
-    return BestPlay(game.round_id, money, tuple(shares))
+    return BestPlay(game.round_id, game.limit, money, tuple(shares))
 
 
 def best_day(money: int, today: tuple[int, ...], tomorrow: tuple[int, ...]) -> tuple[int, ...]:
@@ -84,10 +88,9 @@ def orders_for(game: GameRound, best: BestPlay) -> list[list[Order]]:
     """One move per trading day. It trades only the difference to the day before.
 
     The orders are played by the normal rules first. If one is broken or the total is different,
-    the answer is wrong and we stop.
+    the answer is wrong and we stop. This can't show that no better answer exists.
     """
-    if best.round_id != game.round_id:
-        raise BadRoundError("the perfect answer is from another round")
+    _check_loaded(game, best)
     before = (0,) * len(game.stocks)
     moves = []
     for held in best.shares:
@@ -101,3 +104,19 @@ def orders_for(game: GameRound, best: BestPlay) -> list[list[Order]]:
     if results[-1].total != best.total or any(day.status is Status.BROKEN for day in results):
         raise BadRoundError("the perfect answer doesn't give its own total")
     return moves
+
+
+def _check_loaded(game: GameRound, best: BestPlay) -> None:
+    """A saved answer must fit this round and this limit, with only whole numbers."""
+    if best.round_id != game.round_id:
+        raise BadRoundError("the perfect answer is from another round")
+    if best.limit != game.limit:
+        raise BadRoundError("the perfect answer is for another limit")
+    check_whole(best.total, "perfect total", 0, game.limit)
+    if not isinstance(best.shares, list | tuple) or len(best.shares) != game.days - 1:
+        raise BadRoundError("the perfect answer must have shares for every trading day")
+    for row in best.shares:
+        if not isinstance(row, list | tuple) or len(row) != len(game.stocks):
+            raise BadRoundError("the perfect answer must have one number of shares per stock")
+        for count in row:
+            check_whole(count, "shares", 0)
