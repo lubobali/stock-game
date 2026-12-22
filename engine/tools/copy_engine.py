@@ -4,32 +4,75 @@ python engine/tools/copy_engine.py databricks          copy
 python engine/tools/copy_engine.py --check databricks  only compare with this engine
 """
 
+import os
 import shutil
 import sys
 from pathlib import Path
 
 from fingerprint import FINGERPRINT_FILE, CopyError, check_copy, engine_files, fingerprint
 
+WORK_FOLDER = ".engine-update"
+
 
 def copy_engine(engine: Path, project: Path) -> None:
-    """Replace the project's copy. Refuses if someone edited the old copy."""
+    """Replace the project's copy. If anything fails, the old copy stays as it was.
+
+    Refuses if someone edited the old copy. The new copy is built and checked in a work folder
+    first. If the computer stops in the middle, the old copy is still in that work folder.
+    """
     if not project.is_dir():
         raise CopyError(f"{project} doesn't exist")
     target = project / "engine"
+    if _inside(project, engine) or (target.exists() and _inside(engine, target)):
+        raise CopyError(f"the engine can't be copied onto or into itself: {target}")
+    approved = fingerprint(engine)
     if target.exists():
         check_copy(project)
-        shutil.rmtree(target)
-    for path in engine_files(engine):
-        (target / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(engine / path, target / path)
-    (project / FINGERPRINT_FILE).write_text(fingerprint(engine) + "\n")
+
+    work = project / WORK_FOLDER
+    if work.exists():
+        raise CopyError(f"{work} is left from a copy that was stopped. Look inside it first")
+    work.mkdir()
+    new, old, saved = work / "new", work / "old", work / FINGERPRINT_FILE
+    installed = False
+    try:
+        for path in engine_files(engine):
+            (new / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(engine / path, new / path)
+        if fingerprint(new) != approved:
+            raise CopyError("the new copy is different from the engine")
+        saved.write_text(approved + "\n")
+        if target.exists():
+            target.rename(old)
+        new.rename(target)
+        installed = True
+        saved.replace(project / FINGERPRINT_FILE)
+    except BaseException:
+        if installed:
+            target.rename(new)
+        if old.exists():
+            old.rename(target)
+        shutil.rmtree(work)
+        raise
+    shutil.rmtree(work)
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    """True if path is the folder or is somewhere in it. Spelling and links don't matter."""
+    path = path.resolve()
+    places = [place for place in (path, *path.parents) if place.exists()]
+    return folder.exists() and any(place.samefile(folder) for place in places)
 
 
 def compare(engine: Path, project: Path) -> None:
     """The copy must match its own fingerprint and the engine that we edit."""
     check_copy(project)
-    if fingerprint(project / "engine") != fingerprint(engine):
-        raise CopyError(f"{project / 'engine'} is older than {engine}. Copy it again")
+    copy = project / "engine"
+    if fingerprint(copy) != fingerprint(engine):
+        raise CopyError(f"{copy} is older than {engine}. Copy it again")
+    for path in engine_files(engine):
+        if os.access(copy / path, os.X_OK) != os.access(engine / path, os.X_OK):
+            raise CopyError(f"{copy / path} has a different run permission")
 
 
 if __name__ == "__main__":

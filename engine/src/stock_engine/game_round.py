@@ -10,6 +10,7 @@ from stock_engine.limits import (
     MAX_STOCKS,
     MIN_DAYS,
     check_whole,
+    short,
 )
 
 
@@ -23,6 +24,14 @@ class GameRound:
     limit: int = DEFAULT_LIMIT
 
     def __post_init__(self) -> None:
+        # Only lists have an order. A set or a dictionary could mix up the prices.
+        if not isinstance(self.stocks, list | tuple):
+            raise BadRoundError(f"stocks must be a list, got {short(self.stocks)}")
+        if not isinstance(self.prices, list | tuple):
+            raise BadRoundError(f"prices must be a list of days, got {short(self.prices)}")
+        for day, row in enumerate(self.prices, start=1):
+            if not isinstance(row, list | tuple):
+                raise BadRoundError(f"prices of day {day} must be a list, got {short(row)}")
         # Copy the data, so changing the caller's lists later can't change the round.
         object.__setattr__(self, "stocks", tuple(self.stocks))
         object.__setattr__(self, "prices", tuple(tuple(row) for row in self.prices))

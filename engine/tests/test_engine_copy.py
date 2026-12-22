@@ -1,9 +1,10 @@
 """Each project has a copy of the engine. A changed copy must never go unnoticed."""
 
+import shutil
 from pathlib import Path
 
 import pytest
-from copy_engine import copy_engine
+from copy_engine import WORK_FOLDER, compare, copy_engine
 from fingerprint import FINGERPRINT_FILE, CopyError, check_copy, fingerprint
 
 
@@ -98,3 +99,95 @@ def test_a_copy_that_someone_edited_is_not_overwritten(engine: Path, project: Pa
 def test_the_project_folder_must_exist(engine: Path, tmp_path: Path) -> None:
     with pytest.raises(CopyError):
         copy_engine(engine, tmp_path / "typo")
+
+
+def everything(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("place", [".", "engine", "engine/src"])
+def test_the_engine_is_never_copied_onto_or_into_itself(
+    engine: Path, tmp_path: Path, place: str
+) -> None:
+    (tmp_path / FINGERPRINT_FILE).write_text(fingerprint(engine))
+    before = everything(tmp_path)
+    with pytest.raises(CopyError, match="itself"):
+        copy_engine(engine, tmp_path / place)
+    assert everything(tmp_path) == before
+
+
+def test_an_empty_or_missing_engine_is_refused(tmp_path: Path, project: Path) -> None:
+    before = everything(project)
+    (tmp_path / "empty").mkdir()
+    for source in ("empty", "missing"):
+        with pytest.raises(CopyError, match="no engine"):
+            copy_engine(tmp_path / source, project)
+    assert everything(project) == before
+    shutil.rmtree(project / "engine")
+    with pytest.raises(CopyError, match="no engine"):
+        check_copy(project)
+
+
+@pytest.mark.parametrize(
+    ("stop_at", "call"),
+    [("copy2", 1), ("copy2", 2), ("rename", 1), ("rename", 2), ("replace", 1)],
+)
+def test_a_copy_that_fails_leaves_the_old_one_untouched(
+    engine: Path, project: Path, monkeypatch: pytest.MonkeyPatch, stop_at: str, call: int
+) -> None:
+    before = everything(project)
+    (engine / "b.py").write_text("newer")
+    owner = shutil if stop_at == "copy2" else Path
+    real, calls = getattr(owner, stop_at), []
+
+    def fail_once(*args: object) -> object:
+        calls.append(args)
+        if len(calls) == call:
+            raise OSError("disk full")
+        return real(*args)
+
+    monkeypatch.setattr(owner, stop_at, fail_once)
+    with pytest.raises(OSError, match="disk full"):
+        copy_engine(engine, project)
+    assert everything(project) == before
+    check_copy(project)
+
+
+def test_leftovers_of_a_stopped_copy_are_never_deleted(engine: Path, project: Path) -> None:
+    (project / WORK_FOLDER).mkdir()
+    (project / WORK_FOLDER / "old.py").write_text("maybe the only copy")
+    before = everything(project)
+    with pytest.raises(CopyError, match="stopped"):
+        copy_engine(engine, project)
+    assert everything(project) == before
+
+
+def test_nothing_is_left_over_after_a_good_copy(engine: Path, project: Path) -> None:
+    copy_engine(engine, project)
+    assert {path.name for path in project.iterdir()} == {"engine", FINGERPRINT_FILE}
+
+
+def test_links_are_refused(tmp_path: Path, project: Path) -> None:
+    (tmp_path / "outside").mkdir()
+    (project / "engine" / "link").symlink_to(tmp_path / "outside")
+    with pytest.raises(CopyError, match="link"):
+        check_copy(project)
+
+
+def test_an_engine_folder_that_is_a_link_is_refused(engine: Path, project: Path) -> None:
+    shutil.rmtree(project / "engine")
+    (project / "engine").symlink_to(engine)
+    with pytest.raises(CopyError, match="link"):
+        check_copy(project)
+    with pytest.raises(CopyError):
+        copy_engine(engine, project)
+
+
+def test_compare_notices_an_old_copy_and_a_lost_run_permission(engine: Path, project: Path) -> None:
+    compare(engine, project)
+    (engine / "b.py").chmod(0o755)
+    with pytest.raises(CopyError, match="permission"):
+        compare(engine, project)
+    (engine / "b.py").write_text("newer")
+    with pytest.raises(CopyError, match="older"):
+        compare(engine, project)

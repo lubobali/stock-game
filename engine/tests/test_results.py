@@ -105,3 +105,21 @@ def test_a_round_is_na_for_everyone_or_for_no_one() -> None:
 def test_players_cannot_be_ranked_without_a_single_score() -> None:
     with pytest.raises(BadRoundError, match="score"):
         average_return_per_player({"You": {"r1": None}, "Claude": {"r1": None}})
+
+
+@pytest.mark.parametrize("bad", [float("nan"), 1.5, "5", True, None])
+def test_only_exact_scores_can_be_ranked(bad: object) -> None:
+    with pytest.raises(BadRoundError, match="exact"):
+        places({"You": bad, "Claude": 1})
+
+
+@pytest.mark.parametrize("bad", [float("nan"), 1.5, "5", True])
+def test_only_exact_returns_can_be_averaged(bad: object) -> None:
+    with pytest.raises(BadRoundError, match="exact"):
+        average_return([Fraction(1), bad])
+
+
+@pytest.mark.parametrize(("total", "start"), [(1.5, 1), (1, 1.5), (-1, 1), (1, -1), (True, 1)])
+def test_a_percent_needs_whole_cents(total: object, start: object) -> None:
+    with pytest.raises(BadRoundError, match=r"cash|total"):
+        percent_return(total, start)

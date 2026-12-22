@@ -90,6 +90,30 @@ def test_every_day_needs_one_price_per_stock(prices: object) -> None:
         make(prices=prices)
 
 
+@pytest.mark.parametrize("row", [{110: 1, 190: 2}, {110, 190}, None, 5, "ab", iter((110, 190))])
+def test_every_row_must_be_a_list_in_stock_order(row: object) -> None:
+    with pytest.raises(BadRoundError, match="day 2"):
+        make(prices=((100, 200), row))
+
+
+@pytest.mark.parametrize("prices", [None, 5, {1: (100, 200), 2: (110, 190)}, "ab"])
+def test_prices_must_be_a_list_of_rows(prices: object) -> None:
+    with pytest.raises(BadRoundError, match="prices"):
+        make(prices=prices)
+
+
+@pytest.mark.parametrize("stocks", [None, 5, "AB", {"A", "B"}, {"A": 1, "B": 2}])
+def test_stocks_must_be_a_list(stocks: object) -> None:
+    with pytest.raises(BadRoundError, match="stocks"):
+        make(stocks=stocks)
+
+
+def test_a_giant_number_is_refused_with_a_short_message() -> None:
+    with pytest.raises(BadRoundError, match="price") as error:
+        make(prices=((100, 200), (10**5_000, 190)))
+    assert len(str(error.value)) < 200
+
+
 @pytest.mark.parametrize("stocks", [("A", "A"), ("A", ""), ("A", 7)])
 def test_stock_names_must_be_different_and_not_empty(stocks: object) -> None:
     with pytest.raises(BadRoundError, match="stock"):

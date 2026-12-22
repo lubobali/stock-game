@@ -4,8 +4,15 @@ from collections.abc import Iterable, Mapping
 from fractions import Fraction
 
 from stock_engine.errors import BadRoundError
+from stock_engine.limits import check_whole, is_whole, short
 from stock_engine.portfolio import Portfolio
 from stock_engine.rounding import round_half_away
+
+
+def _check_exact(value: object) -> None:
+    """Only exact numbers may decide a place. A decimal like 0.1 is already rounded."""
+    if not isinstance(value, Fraction) and not is_whole(value):
+        raise BadRoundError(f"a score must be exact, got {short(value)}")
 
 
 def held_profit(portfolio: Portfolio, prices: Mapping[str, int]) -> dict[str, Fraction]:
@@ -15,6 +22,8 @@ def held_profit(portfolio: Portfolio, prices: Mapping[str, int]) -> dict[str, Fr
 
 def percent_return(total: int, start_cash: int) -> Fraction | None:
     """The exact return in percent. None (N/A) if the round started with no money."""
+    check_whole(total, "total", 0)
+    check_whole(start_cash, "starting cash", 0)
     return Fraction(100 * (total - start_cash), start_cash) if start_cash else None
 
 
@@ -34,6 +43,8 @@ def show_percent(exact: Fraction | None) -> str:
 def average_return(returns: Iterable[Fraction | None]) -> Fraction | None:
     """The exact average, without N/A rounds. None if nothing is left."""
     known = [value for value in returns if value is not None]
+    for value in known:
+        _check_exact(value)
     return sum(known, Fraction(0)) / len(known) if known else None
 
 
@@ -58,6 +69,8 @@ def average_return_per_player(
 
 def places(scores: Mapping[str, int | Fraction]) -> dict[str, int]:
     """Each player's place, best first. Equal scores share a place: 1, 1, 3."""
+    for score in scores.values():
+        _check_exact(score)
     best_first = sorted(scores, key=lambda player: scores[player], reverse=True)
     return {
         player: 1 + sum(other > scores[player] for other in scores.values())

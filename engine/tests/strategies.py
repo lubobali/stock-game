@@ -1,26 +1,29 @@
 """Random rounds and random moves, good and bad, for the random tests."""
 
+from random import Random
+
 from hypothesis import strategies as st
 
 from stock_engine.game_round import GameRound
 from stock_engine.play import Order
 
-NAMES = ("A", "B", "C")
+NAMES = ("A", "B", "C", "D", "E")
 SIDES = st.sampled_from(["buy", "sell"])
 
 
 @st.composite
 def rounds(draw: st.DrawFn) -> GameRound:
-    stocks = NAMES[: draw(st.integers(1, 3))]
-    row = st.tuples(*[st.integers(1, 40)] * len(stocks))
+    stocks = NAMES[: draw(st.integers(1, 5))]
+    highest_price, most_cash = draw(st.sampled_from([(40, 600), (1_000_000, 10_000_000)]))
+    row = st.tuples(*[st.integers(1, highest_price)] * len(stocks))
     prices = draw(st.lists(row, min_size=2, max_size=6))
-    return GameRound(stocks, tuple(prices), draw(st.integers(0, 600)))
+    return GameRound(stocks, tuple(prices), draw(st.integers(0, most_cash)))
 
 
 def careless_moves(stocks: tuple[str, ...]) -> st.SearchStrategy[list[Order]]:
     """Any orders at all. Most of them break a rule."""
     names = st.sampled_from([*stocks, "Z"])
-    return st.lists(st.builds(Order, names, SIDES, st.integers(0, 40)), min_size=1, max_size=3)
+    return st.lists(st.builds(Order, names, SIDES, st.integers(0, 40)), min_size=1, max_size=5)
 
 
 @st.composite
@@ -46,4 +49,34 @@ def rounds_with_moves(draw: st.DrawFn) -> tuple[GameRound, list[list[Order]]]:
                 held[stock] += change
                 cash -= change * price
         moves.append(draw(st.permutations(move)))
+    return game, moves
+
+
+def long_round(seed: int, days: int) -> tuple[GameRound, list[list[Order]]]:
+    """A long round with up to 5 orders a day. Every 7th move buys one share too many.
+
+    The same seed always gives the same round.
+    """
+    rng = Random(seed)
+    cheap = seed % 2 == 0
+    prices = tuple(
+        tuple(rng.randint(1, 300 if cheap else 90_000) for _ in NAMES) for _ in range(days)
+    )
+    game = GameRound(NAMES, prices, 10_000_000 if cheap else 1_000_000)
+    cash, held = game.start_cash, dict.fromkeys(NAMES, 0)
+    moves: list[list[Order]] = []
+    for number, row in enumerate(prices[:-1], start=1):
+        if number % 7 == 0:
+            total = cash + sum(held[name] * price for name, price in zip(NAMES, row, strict=True))
+            moves.append([Order(NAMES[0], "buy", total // row[0] + 1)])
+            continue
+        move = []
+        for name, price in zip(NAMES, row, strict=True):
+            change = rng.randint(-held[name], cash // price) if rng.random() < 0.7 else 0
+            if change:
+                move.append(Order(name, "buy" if change > 0 else "sell", abs(change)))
+                held[name] += change
+                cash -= change * price
+        rng.shuffle(move)
+        moves.append(move)
     return game, moves

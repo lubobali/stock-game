@@ -24,9 +24,21 @@ class CopyError(Exception):
 
 
 def engine_files(engine: Path) -> list[Path]:
-    """Every engine file except caches, always in the same order."""
-    paths = (path.relative_to(engine) for path in engine.rglob("*") if path.is_file())
-    return sorted((p for p in paths if IGNORED.isdisjoint(p.parts)), key=lambda p: p.as_posix())
+    """Every engine file except caches, always in the same order. Links are refused."""
+    if engine.is_symlink():
+        raise CopyError(f"{engine} is a link, not a real folder")
+    files = []
+    for path in engine.rglob("*"):
+        short = path.relative_to(engine)
+        if not IGNORED.isdisjoint(short.parts):
+            continue
+        if path.is_symlink():
+            raise CopyError(f"{path} is a link, not a real file or folder")
+        if path.is_file():
+            files.append(short)
+    if not files:
+        raise CopyError(f"there is no engine in {engine}")
+    return sorted(files, key=lambda path: path.as_posix())
 
 
 def fingerprint(engine: Path) -> str:

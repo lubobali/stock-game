@@ -6,6 +6,7 @@ from strategies import rounds_with_moves
 
 from stock_engine.errors import BadRoundError
 from stock_engine.game_round import GameRound
+from stock_engine.limits import MAX_PRICE
 from stock_engine.play import Order, Status, play_day, play_round
 from stock_engine.portfolio import Portfolio
 
@@ -41,9 +42,9 @@ def test_day_by_day_gives_the_same_as_the_full_round(
     case: tuple[GameRound, list[list[Order]]],
 ) -> None:
     game, moves = case
-    now, one_by_one = Portfolio.start(game.stocks, game.start_cash), []
+    now, one_by_one = Portfolio.start(game), []
     for day, orders in enumerate([*moves, []], start=1):
-        result = play_day(now, day=day, days=game.days, prices=game.prices_on(day), orders=orders)
+        result = play_day(game, now, day=day, orders=orders)
         one_by_one.append(result)
         now = result.portfolio
     assert list(play_round(game, moves)) == one_by_one
@@ -57,6 +58,6 @@ def test_future_prices_never_change_earlier_days(
     game, moves = case
     original = play_round(game, moves)
     for day in range(1, game.days):
-        future = tuple(tuple(price + 7 for price in row) for row in game.prices[day:])
+        future = tuple(tuple(MAX_PRICE + 1 - price for price in row) for row in game.prices[day:])
         changed = GameRound(game.stocks, game.prices[:day] + future, game.start_cash)
         assert play_round(changed, moves)[:day] == original[:day]

@@ -16,8 +16,17 @@ def is_whole(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def short(value: object) -> str:
+    """The value for a message, cut if it is long. Python can't print giant numbers at all."""
+    try:
+        text = repr(value)
+    except ValueError:
+        return "a giant number"
+    return text if len(text) <= 40 else text[:40] + "..."
+
+
 def check_whole(value: object, name: str, low: int, high: int | None = None) -> None:
     """Refuse anything that isn't a whole number from low to high."""
     if not is_whole(value) or value < low or (high is not None and value > high):
         allowed = f"at least {low}" if high is None else f"from {low} to {high}"
-        raise BadRoundError(f"{name} must be a whole number {allowed}, got {value!r}")
+        raise BadRoundError(f"{name} must be a whole number {allowed}, got {short(value)}")
