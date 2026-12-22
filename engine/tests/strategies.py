@@ -53,25 +53,26 @@ def rounds_with_moves(draw: st.DrawFn) -> tuple[GameRound, list[list[Order]]]:
 
 
 def long_round(seed: int, days: int) -> tuple[GameRound, list[list[Order]]]:
-    """A long round with up to 5 orders a day. Every 7th move buys one share too many.
-
-    The same seed always gives the same round.
-    """
+    """A long round with up to 5 orders a day. The same seed always gives the same round."""
     rng = Random(seed)
-    cheap = seed % 2 == 0
-    prices = tuple(
-        tuple(rng.randint(1, 300 if cheap else 90_000) for _ in NAMES) for _ in range(days)
-    )
-    game = GameRound(NAMES, prices, 10_000_000 if cheap else 1_000_000)
-    cash, held = game.start_cash, dict.fromkeys(NAMES, 0)
+    highest, cash = (300, 10_000_000) if seed % 2 == 0 else (90_000, 1_000_000)
+    prices = tuple(tuple(rng.randint(1, highest) for _ in NAMES) for _ in range(days))
+    game = GameRound(NAMES, prices, cash)
+    return game, random_moves(rng, game)
+
+
+def random_moves(rng: Random, game: GameRound) -> list[list[Order]]:
+    """Legal moves, but every 7th move buys one share too many."""
+    cash, held = game.start_cash, dict.fromkeys(game.stocks, 0)
     moves: list[list[Order]] = []
-    for number, row in enumerate(prices[:-1], start=1):
+    for number, row in enumerate(game.prices[:-1], start=1):
+        priced = list(zip(game.stocks, row, strict=True))
         if number % 7 == 0:
-            total = cash + sum(held[name] * price for name, price in zip(NAMES, row, strict=True))
-            moves.append([Order(NAMES[0], "buy", total // row[0] + 1)])
+            total = cash + sum(held[name] * price for name, price in priced)
+            moves.append([Order(game.stocks[0], "buy", total // row[0] + 1)])
             continue
         move = []
-        for name, price in zip(NAMES, row, strict=True):
+        for name, price in priced:
             change = rng.randint(-held[name], cash // price) if rng.random() < 0.7 else 0
             if change:
                 move.append(Order(name, "buy" if change > 0 else "sell", abs(change)))
@@ -79,4 +80,4 @@ def long_round(seed: int, days: int) -> tuple[GameRound, list[list[Order]]]:
                 cash -= change * price
         rng.shuffle(move)
         moves.append(move)
-    return game, moves
+    return moves

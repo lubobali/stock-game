@@ -2,7 +2,7 @@
 
 Can you out-trade ChatGPT, Claude and Gemini? You get $10,000, 5 real stocks and 30 trading days. Nobody knows tomorrow's prices.
 
-**Status:** in progress. The engine that plays a round and counts the money works. The perfect answer, the data pipeline, the AI players and the game screen come next.
+**Status:** in progress. The engine plays a round, counts the money and finds the perfect answer: the most anyone could have made. The data pipeline, the AI players and the game screen come next.
 
 ## The engine
 
@@ -10,6 +10,7 @@ Can you out-trade ChatGPT, Claude and Gemini? You get $10,000, 5 real stocks and
 
 - Money is always whole cents, and averages are exact fractions. Nothing is rounded until it is shown.
 - One broken order cancels the whole move for that day, and the engine says why.
+- The perfect answer is checked by a second, slow program that tries every possible way to play thousands of tiny rounds.
 - Bad data stops the round. It never changes a score.
 
 Run every check, on Python 3.11 and 3.12 (needs [uv](https://docs.astral.sh/uv/)):
