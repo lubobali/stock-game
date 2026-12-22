@@ -1,0 +1,19 @@
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Prices and AI messages that contain prices never go to GitHub
+data/
+*.csv
+*.parquet
+*.jsonl
+
+# Caches
+.DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/

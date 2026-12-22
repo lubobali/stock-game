@@ -1,0 +1,23 @@
+# stock-game
+
+Can you out-trade ChatGPT, Claude and Gemini? You get $10,000, 5 real stocks and 30 trading days. Nobody knows tomorrow's prices.
+
+**Status:** in progress. The engine that plays a round and counts the money works. The perfect answer, the data pipeline, the AI players and the game screen come next.
+
+## The engine
+
+`engine/` holds the game rules and the money math, in plain Python with no extra packages.
+
+- Money is always whole cents, and averages are exact fractions. Nothing is rounded until it is shown.
+- One broken order cancels the whole move for that day, and the engine says why.
+- Bad data stops the round. It never changes a score.
+
+Run every check, on Python 3.11 and 3.12 (needs [uv](https://docs.astral.sh/uv/)):
+
+```
+./engine/check.sh
+```
+
+`ENGINE_FINGERPRINT` is a hash of the approved engine. CI fails if any engine file is changed, added, renamed or removed without a new approved copy.
+
+Past prices only. Not financial advice.
