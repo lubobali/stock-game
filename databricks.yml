@@ -39,6 +39,50 @@ resources:
             database: ${resources.postgres_projects.game_database.id}/branches/production/databases/databricks-postgres
             permission: CAN_CONNECT_AND_CREATE
 
+  schemas:
+    backup:
+      catalog_name: workspace
+      name: stock_game_backup
+      comment: Nightly copies of the players' progress.
+      lifecycle:
+        prevent_destroy: true
+
+  volumes:
+    progress:
+      catalog_name: workspace
+      schema_name: ${resources.schemas.backup.name}
+      name: progress
+      volume_type: MANAGED
+      lifecycle:
+        prevent_destroy: true
+
+  jobs:
+    nightly:
+      name: stock-game-nightly
+      description: Copies the players' progress and restarts the app before its 24 hours are over.
+      schedule:
+        quartz_cron_expression: "0 0 5 * * ?"
+        timezone_id: America/Chicago
+      max_concurrent_runs: 1
+      timeout_seconds: 2400
+      email_notifications:
+        on_failure: ["${workspace.current_user.userName}"]
+      tasks:
+        - task_key: copy_and_restart
+          max_retries: 1
+          spark_python_task:
+            python_file: ./app/jobs/nightly.py
+            parameters:
+              - ${resources.apps.stock_game.name}
+              - ${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary
+              - /Volumes/workspace/${resources.schemas.backup.name}/${resources.volumes.progress.name}
+          environment_key: small
+      environments:
+        - environment_key: small
+          spec:
+            environment_version: "4"
+            dependencies: ["databricks-sdk==0.176.0", "psycopg[binary]==3.3.10"]
+
 targets:
   main:
     default: true

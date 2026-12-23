@@ -20,9 +20,16 @@ async function ask(path, options) {
   button.disabled = true;
   try {
     const answer = await fetch(path, options);
+    if (answer.status === 401 && !sessionStorage.getItem("logging-in")) {
+      // The login is over, for example after the nightly restart. A fresh page logs in again.
+      sessionStorage.setItem("logging-in", "yes");
+      location.reload();
+      return;
+    }
     // 409 means: this day was already played, for example in another tab. It brings the real day.
     if (!answer.ok && answer.status !== 409) throw new Error(`Server said ${answer.status}`);
     show(await answer.json());
+    sessionStorage.removeItem("logging-in");
   } catch (error) {
     console.error(error);
     message.textContent = "No connection. Please try again.";

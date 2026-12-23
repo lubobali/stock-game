@@ -27,7 +27,7 @@ exclude-newer = "2026-12-15T00:00:00Z"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tools"]
+pythonpath = ["jobs", "tools"]
 addopts = "--strict-markers --strict-config"
 xfail_strict = true
 filterwarnings = ["error"]
