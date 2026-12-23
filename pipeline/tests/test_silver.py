@@ -40,7 +40,22 @@ def test_a_price_becomes_the_same_cents_as_in_the_other_program(
 
 
 @pytest.mark.parametrize(
-    "price", ["", "0.0", "0.004", "abc", "nan", "-1.0", "1,5", " 5.0", "0x10", None]
+    "price",
+    [
+        "",
+        "0.0",
+        "0.004",
+        "10000.001",  # Rounded it would be exactly the highest price.
+        "0.0149999999999999999999999",  # More digits than a real price has
+        "1e99",
+        "abc",
+        "nan",
+        "-1.0",
+        "1,5",
+        " 5.0",
+        "0x10",
+        None,
+    ],
 )
 def test_nonsense_becomes_empty_and_never_a_number(spark: SparkSession, price: str | None) -> None:
     market = Market(spark)
@@ -77,3 +92,7 @@ def test_a_file_with_other_columns_stops(spark: SparkSession, tmp_path: Path) ->
     file.write_text(file.read_text().replace("Open,High", "High,Open", 1))
     with pytest.raises(Exception, match="header"):
         bronze(spark, str(tmp_path / "prices")).collect()
+
+
+def test_no_saved_column_has_a_space(spark: SparkSession) -> None:
+    assert not [name for name in Market(spark).bronze().columns if " " in name]

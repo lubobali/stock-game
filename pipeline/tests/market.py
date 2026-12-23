@@ -7,11 +7,14 @@ from pathlib import Path
 
 import exchange_calendars
 from pyspark.sql import DataFrame, SparkSession
+from stock_engine.best import BestPlay
 from stock_prices.clean import Prices, clean
 from stock_prices.rounds import Pick
-from stock_prices.tables import Table, levels, write
+from stock_prices.tables import Table, answer_key, levels, write
+from stock_prices.totals import perfect_total, to_round
 
-from stock_pipeline.silver import COLUMNS
+from stock_pipeline.publish import TABLES
+from stock_pipeline.silver import COLUMNS, SAVED_COLUMNS
 
 STOCKS = ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF")
 NEW_YORK = exchange_calendars.get_calendar("XNYS", start="2017-01-03", end="2018-12-31")
@@ -62,7 +65,9 @@ class Market:
             for stock, lines in self.files.items()
             for row in lines
         ]
-        columns = ", ".join(f"`{name}` string" for name in (*COLUMNS, "_rescued_data", "file"))
+        columns = ", ".join(
+            f"`{name}` string" for name in (*SAVED_COLUMNS, "_rescued_data", "file")
+        )
         return self.spark.createDataFrame(rows, columns)
 
     def write(self, folder: Path) -> None:
@@ -84,6 +89,15 @@ class Market:
             table.rows,
             "level int, slot string, stock string, name string, first_date date, last_date date",
         )
+
+    def answer_key(self, engine: str) -> dict[str, list[tuple]]:
+        """Every table for the game, calculated by the other program."""
+        prices, names = self.key(), {stock: stock.title() for stock in STOCKS}
+        games = [to_round(prices, pick) for pick in PICKS]
+        best = [perfect_total(game) for game in games]
+        assert all(isinstance(answer, BestPlay) for answer in best)
+        key = answer_key(PICKS, prices, names, engine, games, best)
+        return {name: key[name].rows for name in TABLES}
 
     def key(self) -> Prices:
         """The same prices, cleaned by the other program."""

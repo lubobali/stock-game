@@ -7,7 +7,7 @@ row says which version is live. The game reads that row first, so it never sees 
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 import psycopg
 from psycopg import sql
@@ -17,6 +17,8 @@ from stock_pipeline.checks import CHECKS
 
 Rows = Sequence[Sequence[Any]]
 Tables = Mapping[str, Rows]
+# The name of every check, and how many rows are bad
+Results = Sequence[tuple[str, int | None]]
 
 # The columns of every table, without the version. The first one is always the level.
 COLUMNS = {
@@ -46,7 +48,9 @@ CREATE TABLE IF NOT EXISTS market.versions (
 );
 CREATE TABLE IF NOT EXISTS market.live (
     only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
-    version text REFERENCES market.versions
+    version text REFERENCES market.versions,
+    -- Goes up with every change, so going back to an old version is a change too.
+    changes bigint NOT NULL DEFAULT 0
 );
 INSERT INTO market.live (version) VALUES (NULL) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS market.levels (
@@ -64,7 +68,7 @@ CREATE TABLE IF NOT EXISTS market.level_prices (
 CREATE TABLE IF NOT EXISTS market.level_clues (
     version text NOT NULL REFERENCES market.versions,
     level integer NOT NULL, slot text NOT NULL, day integer NOT NULL,
-    trend integer NOT NULL, low integer NOT NULL, high integer NOT NULL,
+    trend bigint NOT NULL, low integer NOT NULL, high integer NOT NULL,
     activity bigint, risk integer NOT NULL, risk_word text NOT NULL,
     PRIMARY KEY (version, level, slot, day)
 );
@@ -94,11 +98,20 @@ def set_up(connection: psycopg.Connection) -> None:
         connection.execute(CREATE)
 
 
-def live_version(connection: psycopg.Connection) -> str | None:
-    row = connection.execute("SELECT version FROM market.live").fetchone()
+class Live(NamedTuple):
+    """The version that the game shows, and how often it was changed."""
+
+    version: str | None
+    changes: int
+
+
+def live(connection: psycopg.Connection, *, lock: bool = False) -> Live:
+    """With `lock`, other jobs wait until this change is finished."""
+    question = "SELECT version, changes FROM market.live" + (" FOR UPDATE" if lock else "")
+    row = connection.execute(question).fetchone()
     if row is None:
         raise GateError("the database is not set up")
-    return row[0]
+    return Live(*row)
 
 
 def version_of(tables: Tables) -> str:
@@ -114,24 +127,27 @@ def version_of(tables: Tables) -> str:
 def publish(
     connection: psycopg.Connection,
     tables: Tables,
-    results: Mapping[str, int],
-    expected: str | None,
-) -> str:
-    """Save the tables as a version and make it live. Returns the version.
+    results: Results,
+    approved: str,
+    expected: Live,
+) -> Live:
+    """Save the tables as a version and make it live.
 
-    `results` has the number of bad rows for every check. `expected` is the version that was
-    live when this job started: if it changed since then, this job is too late.
+    `approved` is the fingerprint of the correct rows, calculated before by another program.
+    `expected` is what was live when this job started: if it changed since then, this job is too
+    late.
     """
     if connection.info.transaction_status is not TransactionStatus.IDLE:
         raise GateError("another change is still open on this connection")
-    _check_results(results)
+    check_results(results)
     _check_complete(tables)
     version = version_of(tables)
+    if version != approved:
+        raise GateError("these are not the approved rows")
     try:
         with connection.transaction():
-            # Other jobs wait here until this one is finished.
-            row = connection.execute("SELECT version FROM market.live FOR UPDATE").fetchone()
-            if row is None or row[0] != expected:
+            now = live(connection, lock=True)
+            if now != expected:
                 raise GateError("another job changed the live version")
             new = connection.execute(
                 "INSERT INTO market.versions (version) VALUES (%s) ON CONFLICT DO NOTHING",
@@ -142,19 +158,24 @@ def publish(
                     copy_rows(connection, name, version, tables[name])
             if version_of({name: _read(connection, name, version) for name in TABLES}) != version:
                 raise GateError("the saved rows are not the same as the checked rows")
-            connection.execute("UPDATE market.live SET version = %s", [version])
+            if now.version != version:
+                connection.execute(
+                    "UPDATE market.live SET version = %s, changes = changes + 1", [version]
+                )
+            return live(connection)
     except psycopg.Error as problem:
         # The message of the database can have a whole row in it, with the price.
         raise GateError(f"the database refused: {type(problem).__name__}") from None
-    return version
 
 
-def _check_results(results: Mapping[str, int]) -> None:
-    missing = sorted(set(CHECKS) - set(results))
-    unknown = sorted(set(results) - set(CHECKS))
-    failed = sorted(name for name in CHECKS if name in results and results[name] != 0)
+def check_results(results: Results) -> None:
+    """Every check must be there exactly once, with 0 bad rows."""
+    names = [name for name, _ in results]
+    missing = sorted(set(CHECKS) - set(names))
+    unknown = sorted({name for name in names if name not in CHECKS or names.count(name) > 1})
+    failed = sorted({name for name, bad in results if name in CHECKS and bad != 0})
     if missing or unknown or failed:
-        raise GateError(f"checks failed: {failed}, missing: {missing}, unknown: {unknown}")
+        raise GateError(f"checks failed: {failed}, missing: {missing}, not expected: {unknown}")
 
 
 def _check_complete(tables: Tables) -> None:

@@ -5,11 +5,11 @@ The result has only the names of the checks and how many rows are bad. It never 
 
 from functools import reduce
 
-from pyspark.sql import DataFrame
+from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as f
 
 from stock_pipeline.gold import DAYS_BEFORE, DAYS_PLAYED
-from stock_pipeline.silver import cents, stock
+from stock_pipeline.silver import HIGHEST_PRICE, cents, stock
 
 FITS = "every line fits the columns"
 COMPLETE = "every stock has every trading day once"
@@ -17,12 +17,10 @@ PRICE = "price is between 1 cent and $10,000"
 RANGE = "price is inside the range of the day"
 VOLUME = "volume is over 0"
 SPLITS = "splits are already in the prices"
-LEVELS = "levels are complete"
-SAME = "level prices are the clean prices"
+LEVELS = "every level has 5 different stocks and the right dates"
+SAME = "every level has the right price on every day"
 CLUES = "clues are complete"
 CHECKS = (FITS, COMPLETE, PRICE, RANGE, VOLUME, SPLITS, LEVELS, SAME, CLUES)
-
-HIGHEST_PRICE = 1_000_000
 
 
 def _bad(name: str, rows: DataFrame) -> DataFrame:
@@ -41,7 +39,7 @@ def _differences(one: DataFrame, two: DataFrame) -> DataFrame:
 
 def _broken_splits(bronze: DataFrame) -> DataFrame:
     """A 10-for-1 split must not look like a 90% loss."""
-    text = f.when(f.col("Stock Splits").rlike(r"^[0-9]+(\.[0-9]+)?$"), f.col("Stock Splits"))
+    text = f.when(f.col("Stock_Splits").rlike(r"^[0-9]+(\.[0-9]+)?$"), f.col("Stock_Splits"))
     rows = bronze.select(
         stock().alias("stock"),
         "Date",
@@ -50,6 +48,45 @@ def _broken_splits(bronze: DataFrame) -> DataFrame:
     ).withColumn("change", f.expr("ln(c / lag(c) OVER (PARTITION BY stock ORDER BY Date))"))
     return rows.where(
         "split IS NULL OR (split NOT IN (0, 1) AND abs(change + ln(split)) < abs(change))"
+    )
+
+
+def _expected_prices(
+    silver: DataFrame, levels: DataFrame, trading_days: DataFrame, every_day: DataFrame
+) -> DataFrame:
+    """Every row that a level must have. The date of each day comes from the approved list."""
+    numbers = trading_days.select("date", f.row_number().over(Window.orderBy("date")).alias("n"))
+    first = numbers.select(f.col("date").alias("first_date"), f.col("n").alias("one"))
+    return (
+        levels.join(first, "first_date")
+        .crossJoin(every_day)
+        .join(numbers, f.expr("n = one + day - 1"))
+        .join(silver, ["stock", "date"], "left")
+        .select("level", "slot", "day", "date", "cents", "volume")
+    )
+
+
+def _wrong_levels(
+    levels: DataFrame, stocks: DataFrame, trading_days: DataFrame, every_slot: DataFrame
+) -> DataFrame:
+    """The slots, the names, 5 different stocks, and the same 30 days for all of them."""
+    order = Window.orderBy("date")
+    lasts = trading_days.select(
+        f.col("date").alias("first_date"),
+        f.lead("date", DAYS_PLAYED - 1).over(order).alias("last_date"),
+        f.lag("date", DAYS_BEFORE).over(order).isNotNull().alias("has_history"),
+    )
+    good = (
+        levels.join(stocks, ["stock", "name"])
+        .join(lasts.where("has_history"), ["first_date", "last_date"])
+        .select("level", "slot")
+    )
+    mixed = levels.groupBy("level").agg(
+        f.countDistinct("stock").alias("stocks"), f.countDistinct("first_date").alias("dates")
+    )
+    broken = mixed.where("stocks <> 5 OR dates <> 1")
+    return _differences(good, every_slot).unionByName(
+        broken.selectExpr("level", "CAST(NULL AS STRING) AS slot")
     )
 
 
@@ -71,10 +108,7 @@ def checks(
     ranges = bronze.select(
         cents("Low").alias("low"), cents("Close").alias("close"), cents("High").alias("high")
     )
-    clean = level_prices.join(levels, ["level", "slot"], "left").select(
-        "stock", "date", level_prices["cents"], level_prices["volume"]
-    )
-    filled = level_clues.dropna(subset=[c for c in level_clues.columns if c != "activity"])
+    good_clues = level_clues.where("risk_word IN ('low', 'medium', 'high')").dropna()
     results = [
         _bad(FITS, bronze.where("_rescued_data IS NOT NULL")),
         _bad(
@@ -88,17 +122,15 @@ def checks(
         _bad(RANGE, _not_good(ranges, "close BETWEEN low AND high")),
         _bad(VOLUME, _not_good(silver, "volume > 0")),
         _bad(SPLITS, _broken_splits(bronze)),
+        _bad(LEVELS, _wrong_levels(levels, stocks, trading_days, every_slot)),
         _bad(
-            LEVELS,
-            _differences(
-                level_prices.select("level", "slot", "day"), every_slot.crossJoin(every_day)
-            ),
+            SAME,
+            _differences(level_prices, _expected_prices(silver, levels, trading_days, every_day)),
         ),
-        _bad(SAME, clean.distinct().exceptAll(silver.distinct())),
         _bad(
             CLUES,
             _differences(
-                filled.select("level", "slot", "day"),
+                good_clues.select("level", "slot", "day"),
                 every_slot.crossJoin(every_day.where("day >= 1")),
             ),
         ),

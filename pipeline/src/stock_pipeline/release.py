@@ -58,3 +58,13 @@ def check_folder(folder: Path, approved: str) -> str:
     engine, expected = read_manifest(manifest.read_bytes(), approved)
     compare(expected, fingerprints(folder))
     return engine
+
+
+def approved_rows(file: Path, release: str, level_count: int) -> str:
+    """The fingerprint of the correct rows. `approved.json` is in git and shows no prices."""
+    approved = json.loads(file.read_text("utf-8"))
+    if release != approved["release"]:
+        raise WrongFilesError("this is not the approved release")
+    if str(level_count) not in approved["rows"]:
+        raise WrongFilesError(f"there are no approved rows for {level_count} levels")
+    return approved["rows"][str(level_count)]

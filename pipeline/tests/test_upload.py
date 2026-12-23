@@ -1,9 +1,12 @@
 import json
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from upload_release import LocalFolder, upload
+from databricks.sdk.errors import NotFound
+from upload_release import LocalFolder, VolumeFolder, upload
 
 from stock_pipeline.release import WrongFilesError, check_folder, fingerprints
 
@@ -93,3 +96,46 @@ def test_a_file_that_is_damaged_on_the_way_is_found(release: Path, tmp_path: Pat
     with pytest.raises(WrongFilesError, match=r"changed: prices/BBB\.csv"):
         upload(release, release.name, there)
     assert "manifest.json" not in there.names()
+
+
+class Volume:
+    """Like the file service of Databricks: a file needs its folder first."""
+
+    def __init__(self) -> None:
+        self.folders, self.saved = {"/Volumes/a/b/files"}, {}
+
+    def create_directory(self, path: str) -> None:
+        parts = path.split("/")
+        self.folders |= {"/".join(parts[:end]) for end in range(5, len(parts) + 1)}
+
+    def upload(self, path: str, contents: BytesIO, *, overwrite: bool) -> None:
+        if path.rsplit("/", 1)[0] not in self.folders:
+            raise NotFound("no such folder")
+        assert path not in self.saved or overwrite
+        self.saved[path] = contents.read()
+
+    def download(self, path: str) -> SimpleNamespace:
+        return SimpleNamespace(contents=BytesIO(self.saved[path]))
+
+    def list_directory_contents(self, path: str) -> list[SimpleNamespace]:
+        if path not in self.folders:
+            raise NotFound("no such folder")
+        inside = {
+            **dict.fromkeys(self.folders, True),
+            **dict.fromkeys(self.saved, False),
+        }
+        return [
+            SimpleNamespace(path=name, is_directory=folder)
+            for name, folder in inside.items()
+            if name.rsplit("/", 1)[0] == path
+        ]
+
+
+def test_the_real_way_to_databricks_puts_every_file_in_its_place(release: Path) -> None:
+    volume = Volume()
+    folder = f"/Volumes/a/b/files/{release.name}"
+    there = VolumeFolder(SimpleNamespace(files=volume), folder)  # type: ignore[arg-type]
+    assert upload(release, release.name, there) == 4
+    files = {f.relative_to(release).as_posix(): f.read_bytes() for f in release.rglob("*.*")}
+    assert volume.saved == {f"{folder}/{name}": content for name, content in files.items()}
+    assert upload(release, release.name, there) == 0

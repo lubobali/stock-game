@@ -3,22 +3,32 @@ from collections.abc import Callable
 import pytest
 from market import DAYS, STOCKS, Market
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.functions import expr, lit
 
 from stock_pipeline.checks import CHECKS, checks
 from stock_pipeline.gold import level_clues, level_prices
 from stock_pipeline.silver import silver
 
+RIGHT_PRICES = "every level has the right price on every day"
+
 
 def problems(
-    market: Market, change: Callable[[DataFrame], DataFrame] = lambda table: table
+    market: Market,
+    change: Callable[[DataFrame], DataFrame] = lambda table: table,
+    change_levels: Callable[[DataFrame], DataFrame] = lambda table: table,
+    change_clues: Callable[[DataFrame], DataFrame] = lambda table: table,
 ) -> set[str]:
-    """The names of the checks that failed. `change` damages the finished level prices."""
-    bronze, levels = market.bronze(), market.levels()
+    """The names of the checks that failed. The changes damage finished tables."""
+    bronze, levels = market.bronze(), change_levels(market.levels())
     clean = silver(bronze)
     prices = change(level_prices(clean, levels))
-    stocks = market.spark.createDataFrame([(stock,) for stock in STOCKS], "stock string")
+    stocks = market.spark.createDataFrame(
+        [(stock, stock.title()) for stock in STOCKS], "stock string, name string"
+    )
     days = market.spark.createDataFrame([(day,) for day in DAYS], "date date")
-    result = checks(bronze, clean, levels, prices, level_clues(prices), stocks, days, 2)
+    result = checks(
+        bronze, clean, levels, prices, change_clues(level_clues(prices)), stocks, days, 2
+    )
     assert result.columns == ["name", "bad"]
     rows = result.collect()
     assert sorted(row["name"] for row in rows) == sorted(CHECKS)
@@ -104,10 +114,10 @@ def test_a_line_that_does_not_fit_the_columns_is_found(spark: SparkSession) -> N
         "High",
         "Low",
         "Close",
-        "`Adj Close`",
+        "Adj_Close",
         "Volume",
         "Dividends",
-        "`Stock Splits`",
+        "Stock_Splits",
         "IF(file = 'CCC.csv', '{}', NULL) AS _rescued_data",
         "file",
     )
@@ -119,10 +129,13 @@ def test_a_line_that_does_not_fit_the_columns_is_found(spark: SparkSession) -> N
     [
         (
             lambda table: table.where("NOT (level = 2 AND slot = 'B' AND day = 7)"),
-            "levels are complete",
+            RIGHT_PRICES,
         ),
-        (lambda table: table.where("level = 1"), "levels are complete"),
-        (lambda table: table.unionByName(table.where("day = 30")), "levels are complete"),
+        (lambda table: table.where("level = 1"), RIGHT_PRICES),
+        (
+            lambda table: table.unionByName(table.where("day = 30")),
+            RIGHT_PRICES,
+        ),
         (
             lambda table: table.selectExpr(
                 "level",
@@ -132,7 +145,7 @@ def test_a_line_that_does_not_fit_the_columns_is_found(spark: SparkSession) -> N
                 "cents",
                 "volume",
             ),
-            "level prices are the clean prices",
+            RIGHT_PRICES,
         ),
     ],
 )
@@ -140,3 +153,82 @@ def test_damaged_levels_are_found(
     spark: SparkSession, change: Callable[[DataFrame], DataFrame], found_by: str
 ) -> None:
     assert found_by in problems(Market(spark), change)
+
+
+def day_from(day: int, other: int) -> Callable[[DataFrame], DataFrame]:
+    """The date, price and volume of `day` become those of the `other` day."""
+
+    def change(table: DataFrame) -> DataFrame:
+        moved = table.where(f"day = {other}").withColumn("day", lit(day))
+        return table.where(f"day <> {day}").unionByName(moved)
+
+    return change
+
+
+def test_tomorrows_price_on_today_is_found(spark: SparkSession) -> None:
+    found = problems(Market(spark), day_from(1, 2))
+    assert RIGHT_PRICES in found
+
+
+def test_two_days_that_changed_places_are_found(spark: SparkSession) -> None:
+    swap = "CASE day WHEN 3 THEN 4 WHEN 4 THEN 3 ELSE day END"
+    found = problems(Market(spark), lambda table: table.withColumn("day", expr(swap)))
+    assert RIGHT_PRICES in found
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("stock", "IF(slot = 'B', 'BBB', stock)"),  # BBB is slot A of level 1 already.
+        ("stock", "IF(slot = 'B', 'XXX', stock)"),
+        ("name", "IF(slot = 'B', 'Other', name)"),
+        ("first_date", "IF(slot = 'B', date_add(first_date, 1), first_date)"),
+        ("first_date", "DATE'2017-01-07'"),
+        ("last_date", "date_add(last_date, 1)"),
+        ("slot", "IF(slot = 'B', 'A', slot)"),
+        ("level", "IF(level = 2, 3, level)"),
+    ],
+)
+def test_a_wrong_list_of_levels_is_found(spark: SparkSession, column: str, value: str) -> None:
+    def change(table: DataFrame) -> DataFrame:
+        return table.withColumn(column, expr(value))
+
+    found = problems(Market(spark), change_levels=change)
+    assert "every level has 5 different stocks and the right dates" in found
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        # Everything about the stock is right, but level 1 has it already in slot A.
+        {"stock": "'BBB'", "name": "'Bbb'"},
+        # 30 real trading days, but one day later than the other stocks of the level.
+        {"first_date": f"DATE'{DAYS[252]}'", "last_date": f"DATE'{DAYS[281]}'"},
+    ],
+)
+def test_stocks_that_do_not_fit_together_are_found(
+    spark: SparkSession, values: dict[str, str]
+) -> None:
+    def change(table: DataFrame) -> DataFrame:
+        here = "level = 1 AND slot = 'B'"
+        return table.withColumns({c: expr(f"IF({here}, {v}, {c})") for c, v in values.items()})
+
+    market = Market(spark)
+    prices = level_prices(silver(market.bronze()), change(market.levels()))
+    found = problems(market, lambda _: prices, change_levels=change)
+    assert found == {"every level has 5 different stocks and the right dates"}
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("activity", "NULL"), ("risk_word", "'huge'"), ("trend", "NULL"), ("day", "31")],
+)
+def test_a_clue_that_is_missing_or_impossible_is_found(
+    spark: SparkSession, column: str, value: str
+) -> None:
+    where = "level = 2 AND slot = 'B' AND day = 7"
+
+    def change(table: DataFrame) -> DataFrame:
+        return table.withColumn(column, expr(f"IF({where}, {value}, {column})"))
+
+    assert problems(Market(spark), change_clues=change) == {"clues are complete"}

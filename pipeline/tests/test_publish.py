@@ -9,14 +9,28 @@ from stock_pipeline.checks import CHECKS
 from stock_pipeline.publish import (
     TABLES,
     GateError,
+    Live,
     Rows,
-    live_version,
-    publish,
+    Tables,
+    live,
     set_up,
     version_of,
 )
 
-GOOD = dict.fromkeys(CHECKS, 0)
+GOOD = [(name, 0) for name in CHECKS]
+NOTHING = Live(None, 0)
+
+
+def publish(
+    connection: psycopg.Connection,
+    tables: Tables,
+    results: list[tuple[str, int | None]],
+    expected: Live,
+    approved: str | None = None,
+) -> Live:
+    """Without `approved`, exactly these tables are the approved ones."""
+    name = approved or (version_of(tables) if set(tables) == set(TABLES) else "x")
+    return module.publish(connection, tables, results, name, expected)
 
 
 @pytest.fixture(scope="session")
@@ -52,54 +66,56 @@ def count(database: psycopg.Connection, table: str) -> int:
 
 
 def test_the_first_version_goes_live(database: psycopg.Connection) -> None:
-    assert live_version(database) is None
-    version = publish(database, tables(), GOOD, expected=None)
-    assert live_version(database) == version == version_of(tables())
+    assert live(database) == NOTHING
+    version = publish(database, tables(), GOOD, expected=NOTHING)
+    assert live(database) == version == Live(version_of(tables()), 1)
     row = database.execute("SELECT * FROM market.level_clues").fetchone()
-    assert row == (version, 1, "A", 1, -5, 90, 110, None, 250, "medium")
+    assert row == (version.version, 1, "A", 1, -5, 90, 110, None, 250, "medium")
 
 
 def test_the_same_data_again_changes_nothing(database: psycopg.Connection) -> None:
-    first = publish(database, tables(), GOOD, expected=None)
+    first = publish(database, tables(), GOOD, expected=NOTHING)
     shuffled = {name: rows[::-1] for name, rows in tables().items()}
     assert publish(database, shuffled, GOOD, expected=first) == first
     assert count(database, "level_prices") == 3
 
 
 def test_an_old_version_stays_and_can_come_back(database: psycopg.Connection) -> None:
-    old = publish(database, tables(100), GOOD, expected=None)
+    old = publish(database, tables(100), GOOD, expected=NOTHING)
     new = publish(database, tables(200), GOOD, expected=old)
-    assert (live_version(database), count(database, "level_prices")) == (new, 6)
-    assert publish(database, tables(100), GOOD, expected=new) == old
-    assert (live_version(database), count(database, "level_prices")) == (old, 6)
+    assert (live(database), count(database, "level_prices")) == (new, 6)
+    assert publish(database, tables(100), GOOD, expected=new) == Live(old.version, 3)
+    assert count(database, "level_prices") == 6
 
 
 @pytest.mark.parametrize(
     "results",
     [
-        {},
-        {**GOOD, CHECKS[0]: 1},
-        dict.fromkeys(CHECKS[1:], 0),
-        {**GOOD, "unknown": 0},
-        {**GOOD, CHECKS[0]: None},
+        [],
+        [(CHECKS[0], 1), *GOOD[1:]],
+        GOOD[1:],
+        [*GOOD, ("unknown", 0)],
+        [(CHECKS[0], None), *GOOD[1:]],
+        [(CHECKS[0], 1), *GOOD],  # Bad first, and good later
+        [*GOOD, GOOD[0]],
     ],
 )
 def test_a_failed_or_missing_check_keeps_the_old_version(
-    database: psycopg.Connection, results: dict[str, int]
+    database: psycopg.Connection, results: list[tuple[str, int | None]]
 ) -> None:
-    old = publish(database, tables(100), GOOD, expected=None)
+    old = publish(database, tables(100), GOOD, expected=NOTHING)
     with pytest.raises(GateError):
         publish(database, tables(200), results, expected=old)
-    assert (live_version(database), count(database, "level_prices")) == (old, 3)
+    assert (live(database), count(database, "level_prices")) == (old, 3)
 
 
 @pytest.mark.parametrize("name", TABLES)
 def test_an_empty_or_missing_table_is_refused(database: psycopg.Connection, name: str) -> None:
     with pytest.raises(GateError, match=name):
-        publish(database, {**tables(), name: []}, GOOD, expected=None)
+        publish(database, {**tables(), name: []}, GOOD, expected=NOTHING)
     with pytest.raises(GateError, match=name):
-        publish(database, {n: r for n, r in tables().items() if n != name}, GOOD, expected=None)
-    assert live_version(database) is None
+        publish(database, {n: r for n, r in tables().items() if n != name}, GOOD, expected=NOTHING)
+    assert live(database) == NOTHING
 
 
 @pytest.mark.parametrize("name", TABLES)
@@ -107,28 +123,48 @@ def test_a_table_with_other_levels_is_refused(database: psycopg.Connection, name
     more = tables()
     more[name] = [*more[name], (2, *more[name][0][1:])]
     with pytest.raises(GateError, match="same levels"):
-        publish(database, more, GOOD, expected=None)
+        publish(database, more, GOOD, expected=NOTHING)
+
+
+def test_rows_that_are_not_the_approved_rows_are_refused(database: psycopg.Connection) -> None:
+    old = publish(database, tables(100), GOOD, expected=NOTHING)
+    approved = version_of(tables(200))
+    for name in TABLES:
+        less = {**tables(200), name: [*tables(200)[name], tables(200)[name][0]]}
+        with pytest.raises(GateError, match="not the approved"):
+            publish(database, less, GOOD, old, approved)
+    assert (live(database), count(database, "level_prices")) == (old, 3)
+
+
+def test_an_old_job_is_refused_after_a_change_and_back(database: psycopg.Connection) -> None:
+    start = publish(database, tables(100), GOOD, expected=NOTHING)
+    other = publish(database, tables(200), GOOD, expected=start)
+    back = publish(database, tables(100), GOOD, expected=other)
+    assert back.version == start.version
+    with pytest.raises(GateError, match="another job"):
+        publish(database, tables(300), GOOD, expected=start)
+    assert live(database) == back
 
 
 def test_an_open_change_is_refused(database: psycopg.Connection) -> None:
     # Inside another change nothing would be saved yet, although publish says so.
     with database.transaction(), pytest.raises(GateError, match="still open"):
-        publish(database, tables(), GOOD, expected=None)
+        publish(database, tables(), GOOD, expected=NOTHING)
 
 
 def test_an_old_job_that_finishes_late_changes_nothing(database: psycopg.Connection) -> None:
-    start = publish(database, tables(100), GOOD, expected=None)
+    start = publish(database, tables(100), GOOD, expected=NOTHING)
     newer = publish(database, tables(200), GOOD, expected=start)
     with pytest.raises(GateError, match="another job"):
         publish(database, tables(300), GOOD, expected=start)
-    assert (live_version(database), count(database, "level_prices")) == (newer, 6)
+    assert (live(database), count(database, "level_prices")) == (newer, 6)
 
 
 @pytest.mark.parametrize("table", TABLES)
 def test_a_copy_that_stops_in_the_middle_changes_nothing(
     database: psycopg.Connection, monkeypatch: pytest.MonkeyPatch, table: str
 ) -> None:
-    old = publish(database, tables(100), GOOD, expected=None)
+    old = publish(database, tables(100), GOOD, expected=NOTHING)
     copy = module.copy_rows
 
     def broken(connection: psycopg.Connection, name: str, *rest: object) -> None:
@@ -139,7 +175,7 @@ def test_a_copy_that_stops_in_the_middle_changes_nothing(
     monkeypatch.setattr(module, "copy_rows", broken)
     with pytest.raises(OSError, match="connection lost"):
         publish(database, tables(200), GOOD, expected=old)
-    assert live_version(database) == old
+    assert live(database) == old
     assert [count(database, name) for name in TABLES] == [len(tables()[name]) for name in TABLES]
 
 
@@ -151,21 +187,21 @@ def test_a_row_that_changed_on_the_way_is_found(database: psycopg.Connection) ->
         FOR EACH ROW EXECUTE FUNCTION market.damage();
     """)
     with pytest.raises(GateError, match="not the same"):
-        publish(database, tables(), GOOD, expected=None)
-    assert (live_version(database), count(database, "level_prices")) == (None, 0)
+        publish(database, tables(), GOOD, expected=NOTHING)
+    assert (live(database), count(database, "level_prices")) == (NOTHING, 0)
 
 
 def test_other_people_see_only_complete_versions(
     database: psycopg.Connection, server: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    old = publish(database, tables(100), GOOD, expected=None)
+    old = publish(database, tables(100), GOOD, expected=NOTHING)
     seen = []
     copy = module.copy_rows
 
     def look(connection: psycopg.Connection, name: str, *rest: object) -> None:
         copy(connection, name, *rest)  # type: ignore[arg-type]
         with psycopg.connect(host=server["PGHOST"], user="game", dbname="postgres") as player:
-            seen.append((live_version(player), count(player, "level_prices")))
+            seen.append((live(player), count(player, "level_prices")))
 
     monkeypatch.setattr(module, "copy_rows", look)
     publish(database, tables(200), GOOD, expected=old)
@@ -176,7 +212,7 @@ def test_messages_never_show_a_price(database: psycopg.Connection) -> None:
     double = tables(cents=987_654)
     double["level_prices"] = double["level_prices"] * 2
     with pytest.raises(GateError) as problem:
-        publish(database, double, GOOD, expected=None)
+        publish(database, double, GOOD, expected=NOTHING)
     assert "987654" not in str(problem.value)
     assert problem.value.__cause__ is None
     assert problem.value.__suppress_context__

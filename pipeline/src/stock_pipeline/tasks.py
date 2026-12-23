@@ -4,36 +4,66 @@ Every step gets the number of the run. `start` writes down what was true when th
 a later step can't mix up two runs.
 """
 
+from typing import NamedTuple
+
 import psycopg
 from pyspark.sql import SparkSession
 
 from stock_pipeline.perfect import Answer, OrderRow, PriceRow, perfect_answers
-from stock_pipeline.publish import COLUMNS, GateError, live_version, publish, set_up
+from stock_pipeline.publish import (
+    COLUMNS,
+    GateError,
+    Live,
+    check_results,
+    live,
+    publish,
+    set_up,
+)
 
 ANSWERS = "level int, round_id string, limit int, engine string, total int"
 ORDERS = "level int, day int, slot string, side string, shares int"
 
 
+class Start(NamedTuple):
+    """What was true when the run began."""
+
+    run: str
+    engine: str
+    approved: str
+    """The fingerprint of the correct rows."""
+    live: Live
+
+
 def start(
-    spark: SparkSession, schema: str, run: str, engine: str, game: psycopg.Connection
+    spark: SparkSession, schema: str, run: str, engine: str, approved: str, game: psycopg.Connection
 ) -> None:
-    """Remember the live version and the engine of this run."""
     set_up(game)
-    row = [(run, live_version(game), engine)]
-    table = spark.createDataFrame(row, "run string, live_version string, engine string")
+    row = [(run, engine, approved, *live(game))]
+    columns = "run string, engine string, approved string, version string, changes long"
+    table = spark.createDataFrame(row, columns)
     table.write.mode("overwrite").saveAsTable(f"{schema}.job_start")
 
 
-def _started(spark: SparkSession, schema: str, run: str) -> tuple[str | None, str]:
+def _started(spark: SparkSession, schema: str, run: str) -> Start:
     rows = spark.table(f"{schema}.job_start").collect()
     if len(rows) != 1 or rows[0]["run"] != run:
         raise GateError("this run didn't start, or a newer one did")
-    return rows[0]["live_version"], rows[0]["engine"]
+    row = rows[0]
+    return Start(row["run"], row["engine"], row["approved"], Live(row["version"], row["changes"]))
+
+
+def _results(spark: SparkSession, schema: str) -> list[tuple[str, int]]:
+    return [(row["name"], row["bad"]) for row in spark.table(f"{schema}.checks").collect()]
 
 
 def solve(spark: SparkSession, schema: str, run: str) -> None:
-    """Find the perfect answers that are missing, and play all of them again."""
-    _, engine = _started(spark, schema, run)
+    """Find the perfect answers that are missing, and play all of them again.
+
+    A saved answer can still be damaged so that it is possible, but not the best. The gate finds
+    that, because the answers are part of the approved fingerprint.
+    """
+    engine = _started(spark, schema, run).engine
+    check_results(_results(spark, schema))
     answers_table, orders_table = f"{schema}.perfect_answers", f"{schema}.perfect_orders"
     known_answers, known_orders = [], []
     if spark.catalog.tableExists(answers_table) and spark.catalog.tableExists(orders_table):
@@ -46,12 +76,11 @@ def solve(spark: SparkSession, schema: str, run: str) -> None:
     spark.createDataFrame(orders, ORDERS).write.mode("overwrite").saveAsTable(orders_table)
 
 
-def send(spark: SparkSession, schema: str, run: str, game: psycopg.Connection) -> str:
-    """Put everything through the gate. Returns the live version."""
-    expected, _ = _started(spark, schema, run)
-    results = {row["name"]: row["bad"] for row in spark.table(f"{schema}.checks").collect()}
+def send(spark: SparkSession, schema: str, run: str, game: psycopg.Connection) -> Live:
+    """Put everything through the gate. Returns what is live now."""
+    begin = _started(spark, schema, run)
     tables = {name: _rows(spark, schema, name) for name in COLUMNS}
-    return publish(game, tables, results, expected)
+    return publish(game, tables, _results(spark, schema), begin.approved, begin.live)
 
 
 def _rows(spark: SparkSession, schema: str, name: str) -> list[tuple]:

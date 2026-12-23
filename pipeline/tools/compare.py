@@ -7,11 +7,11 @@ import sys
 from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql import functions as f
 
 from stock_pipeline.checks import checks
 from stock_pipeline.gold import level_clues, level_prices
-from stock_pipeline.silver import COLUMNS, silver
+from stock_pipeline.silver import bronze as read_bronze
+from stock_pipeline.silver import silver
 
 LEVELS = "level int, slot string, stock string, name string, first_date date, last_date date"
 
@@ -29,10 +29,7 @@ def main(release: str, key: str) -> None:
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("ERROR")
-    text = ", ".join(f"`{name}` string" for name in COLUMNS)
-    bronze = spark.read.csv(f"{release}/prices", schema=text, header=True, enforceSchema=False)
-    bronze = bronze.withColumn("_rescued_data", f.lit(None).cast("string"))
-    bronze = bronze.withColumn("file", f.input_file_name())
+    bronze = read_bronze(spark, f"{release}/prices").cache()
     levels = spark.read.csv(f"{release}/levels.csv", schema=LEVELS, header=True)
     clean = silver(bronze).cache()
     prices = level_prices(clean, levels).cache()

@@ -75,8 +75,10 @@ class VolumeFolder:
             return content.read()
 
     def write(self, name: str, content: bytes) -> None:
-        # It also makes the folders on the way.
-        self.files.upload(f"{self.folder}/{name}", io.BytesIO(content), overwrite=False)
+        path = f"{self.folder}/{name}"
+        # Like mkdir -p: it makes all folders on the way, and an existing one is fine.
+        self.files.create_directory(path.rsplit("/", 1)[0])
+        self.files.upload(path, io.BytesIO(content), overwrite=False)
 
 
 def upload(release: Path, approved: str, there: Folder) -> int:

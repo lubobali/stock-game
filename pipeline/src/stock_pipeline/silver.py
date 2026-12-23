@@ -15,7 +15,11 @@ COLUMNS = (
     "Dividends",
     "Stock Splits",
 )
-NUMBER = r"^[0-9]+(\.[0-9]+)?(e-?[0-9]+)?$"
+# A Databricks table may refuse a name with a space.
+SAVED_COLUMNS = tuple(name.replace(" ", "_") for name in COLUMNS)
+# At most 27 decimals with the exponent, so 28 decimals hold every one of these numbers exactly.
+NUMBER = r"^[0-9]{1,8}(\.[0-9]{1,18})?(e-?[0-9])?$"
+HIGHEST_PRICE = 1_000_000
 
 
 def bronze(spark: SparkSession, folder: str) -> DataFrame:
@@ -31,17 +35,19 @@ def bronze(spark: SparkSession, folder: str) -> DataFrame:
         enforceSchema=False,
         columnNameOfCorruptRecord="_rescued_data",
     )
-    return lines.selectExpr("*", "_metadata.file_name AS file")
+    file = lines.select("*", "_metadata.file_name")
+    return file.toDF(*SAVED_COLUMNS, "_rescued_data", "file")
 
 
 def cents(column: str) -> Column:
     """The nearest whole cent, half a cent goes up. Empty if the text is not a price.
 
-    Less than one cent is empty too, so nothing later divides by zero.
+    Under one cent and over the highest price is empty too. The highest price is compared before
+    rounding.
     """
-    exact = f.when(f.col(column).rlike(NUMBER), f.expr(f"try_cast(`{column}` AS DECIMAL(30, 20))"))
-    whole = f.round(exact * 100, 0).cast("int")
-    return f.when(whole >= 1, whole)
+    exact = f.when(f.col(column).rlike(NUMBER), f.expr(f"try_cast({column} AS DECIMAL(38, 28))"))
+    whole = (f.round(exact, 2) * 100).cast("int")
+    return f.when((exact <= HIGHEST_PRICE // 100) & (exact >= f.expr("0.005")), whole)
 
 
 def stock() -> Column:

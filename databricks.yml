@@ -120,7 +120,7 @@ resources:
           disable_auto_optimization: true
           spark_python_task:
             python_file: ./pipeline/jobs/run_step.py
-            parameters: ["${workspace.file_path}", start, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release]
+            parameters: ["${workspace.file_path}", start, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release, "${var.level_count}"]
           environment_key: small
         - task_key: build
           depends_on:
@@ -135,7 +135,7 @@ resources:
           disable_auto_optimization: true
           spark_python_task:
             python_file: ./pipeline/jobs/run_step.py
-            parameters: ["${workspace.file_path}", solve, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release]
+            parameters: ["${workspace.file_path}", solve, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release, "${var.level_count}"]
           environment_key: small
         - task_key: send
           depends_on:
@@ -144,7 +144,7 @@ resources:
           disable_auto_optimization: true
           spark_python_task:
             python_file: ./pipeline/jobs/run_step.py
-            parameters: ["${workspace.file_path}", send, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release]
+            parameters: ["${workspace.file_path}", send, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release, "${var.level_count}"]
           environment_key: small
       environments: &small
         - environment_key: small

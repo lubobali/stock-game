@@ -24,10 +24,15 @@ def level_prices(silver: DataFrame, levels: DataFrame) -> DataFrame:
     )
 
 
-def _hundredths(above: Column, below: Column) -> Column:
-    """100 x above / below, rounded to a whole number. Halves go away from zero."""
-    exact = (above * 100).cast("decimal(38, 0)") / below.cast("decimal(20, 0)")
-    return f.round(exact, 0)
+# Every daily change is saved as a whole number of these parts of a percent. The error of 30
+# changes together is far below one part, so rounding to whole parts gives an exact border back.
+PARTS = 10**20
+
+
+def _round_half_away(above: str, below: str) -> Column:
+    """above / below, rounded to a whole number, only with whole numbers. below is over 0."""
+    size = f"(2 * abs({above}) + {below}) div (2 * {below})"
+    return f.expr(f"CASE WHEN {above} < 0 THEN -({size}) ELSE {size} END")
 
 
 def clues(prices: DataFrame) -> DataFrame:
@@ -35,30 +40,30 @@ def clues(prices: DataFrame) -> DataFrame:
     days = Window.partitionBy("level", "slot").orderBy("day")
     year = days.rowsBetween(-DAYS_BEFORE, 0)
     last_30, before_30 = days.rowsBetween(-29, 0), days.rowsBetween(-30, -1)
-    today = f.col("cents").cast("long")
-    week_ago, yesterday = f.lag("cents", 5).over(days), f.lag("cents", 1).over(days)
-    before = f.sum("volume").over(before_30)
-    change = (f.abs(today - yesterday) * 100).cast("decimal(18, 0)") / yesterday.cast(
-        "decimal(10, 0)"
-    )
+    change = f"""
+        CAST(CAST(abs(today - yesterday) * 100 AS DECIMAL(38, 0)) * {PARTS} AS DECIMAL(38, 0))
+        / CAST(yesterday AS DECIMAL(10, 0))
+    """
     return (
-        prices.withColumn("change", change)
-        # The 30 changes together. A third has endless digits, so exact borders would be missed
-        # by a tiny bit. Rounding to 6 digits brings them back.
-        .withColumn("sum", f.round(f.sum("change").over(last_30), 6))
+        prices.withColumn("today", f.col("cents").cast("long"))
+        .withColumn("yesterday", f.lag("today", 1).over(days))
+        .withColumn("week_ago", f.lag("today", 5).over(days))
+        .withColumn("before", f.sum("volume").over(before_30))
+        .withColumn("change", f.expr(change))
+        .withColumn("sum", f.round(f.sum("change").over(last_30), 0).cast("decimal(38, 0)"))
         .select(
             "level",
             "slot",
             "day",
-            _hundredths((today - week_ago) * 100, week_ago).cast("int").alias("trend"),
+            _round_half_away("(10000 * (today - week_ago))", "week_ago").alias("trend"),
             f.min("cents").over(year).alias("low"),
             f.max("cents").over(year).alias("high"),
-            f.when(before > 0, _hundredths(f.col("volume") * 30, before))
-            .cast("long")
-            .alias("activity"),
-            f.round(f.col("sum") * 100 / 30, 0).cast("int").alias("risk"),
-            f.when(f.col("sum") < 30, "low")
-            .when(f.col("sum") <= 75, "medium")
+            f.when(f.col("before") > 0, _round_half_away("(volume * 3000)", "before")).alias(
+                "activity"
+            ),
+            _round_half_away("(sum * 100)", f"(30 * {PARTS})").alias("risk"),
+            f.when(f.expr(f"sum < 30 * {PARTS}"), "low")
+            .when(f.expr(f"sum <= 75 * {PARTS}"), "medium")
             .otherwise("high")
             .alias("risk_word"),
         )

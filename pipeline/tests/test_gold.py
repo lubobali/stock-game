@@ -1,3 +1,5 @@
+from fractions import Fraction
+
 import pytest
 from market import DAYS, PICKS, Market
 from pyspark.sql import SparkSession
@@ -41,6 +43,22 @@ def test_changing_every_later_day_never_changes_the_clues(spark: SparkSession, d
 
 
 FLAT = [10_000] * 252
+# The average risk in percent, and on which side of it the prices are.
+NEAR = [(Fraction(n, 200), side) for n in (1, 200, 201, 500) for side in (-1, 1)]
+
+
+def near(border: Fraction, side: int) -> list[int]:
+    """Prices with an average risk that is as close as possible to the border, but not on it."""
+    target, best = border * 30 / 100, None
+    for old in range(500_000, 500_060):
+        for new in range(old, old + 60):
+            rest = (target - Fraction(new - old, old)) * new
+            last = new + (int(rest) if side < 0 else int(rest) + 1)
+            gap = abs(Fraction(new - old, old) + Fraction(last - new, new) - target)
+            if gap and last <= 1_000_000 and (best is None or gap < best[0]):
+                best = gap, [*[old] * 250, new, last]
+    assert best is not None
+    return best[1]
 
 
 @pytest.mark.parametrize(
@@ -54,6 +72,16 @@ FLAT = [10_000] * 252
         ([3] * 222 + [3, 4] * 15, [1] * 252),  # Thirds, which no decimal number can hold
         # 20% and three times 3.333...% are exactly 30%, so the risk is exactly 1%: medium.
         ([22_500] * 248 + [27_000, 27_900, 28_830, 29_791], [100] * 252),
+        # Two rises that are together less than 0.000001% away from a border.
+        *[(near(*border), [100] * 252) for border in NEAR],
+        # 1.00499999...x and 1.005x
+        (FLAT, [*[10_000_000] * 250, 10_000_001, 10_050_000]),
+        (FLAT, [*[10_000_000] * 251, 10_050_000]),
+        # 25.7142...x: one more in the calculation and it would be rounded up.
+        (FLAT, [*[100] * 221, *[0] * 23, *[1] * 7, 6]),
+        # The biggest possible jumps
+        ([1] * 251 + [1_000_000], [100] * 252),
+        ([1, 1_000_000] * 126, [100] * 252),
         (FLAT, [*[100] * 221, *[0] * 30, 5]),  # No volume before
         (FLAT, [*[100] * 251, 0]),
         ([1_000_000] * 251 + [1], [10**12] * 252),
