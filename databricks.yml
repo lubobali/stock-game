@@ -28,6 +28,10 @@ resources:
       name: stock-game
       description: Trade five stocks for 30 days against three AI players.
       source_code_path: ./app
+      permissions:
+        # Everybody we add to the workspace may play, and nothing more.
+        - group_name: users
+          level: CAN_USE
       resources:
         - name: postgres
           postgres:
