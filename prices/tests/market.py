@@ -12,6 +12,13 @@ def weekdays(count: int, first: date = date(2017, 1, 2)) -> list[date]:
 
 def rows(days: list[date], close: str = "100.0") -> list[Row]:
     return [
-        {"Date": day.isoformat(), "Close": close, "Volume": "1000", "Stock Splits": "0.0"}
+        {
+            "Date": day.isoformat(),
+            "Close": close,
+            # Changed for dividends too, so our code must never use it.
+            "Adj Close": "1.0",
+            "Volume": "1000",
+            "Stock Splits": "0.0",
+        }
         for day in days
     ]
