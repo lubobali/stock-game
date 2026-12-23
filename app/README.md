@@ -13,10 +13,26 @@ How it works:
 - The player is the ID from the Databricks login. We don't save an email or a name.
 - The database logs in with a password that is valid for one hour, and it sleeps when nobody plays.
 
-Every night at 5:00 (Chicago time) the job `stock-game-nightly`:
+Two jobs keep the game online and the progress safe:
 
-1. copies the progress of all players to a new CSV file in the volume `workspace.stock_game_backup.progress`,
-2. turns the app off and on, because Free Edition stops an app after 24 hours. The game is away for a few minutes.
+- `stock-game-nightly`, at 1:00 and 5:00 at night (Chicago time): copies the progress of all players to the volume `workspace.stock_game_backup.progress`, then turns the app off and on, because Free Edition stops an app after 24 hours. The game is away for a few minutes. If the copy fails, the restart still happens.
+- `stock-game-keep-on`, every 30 minutes: turns the app on again if it is off for any reason. When Databricks blocks the whole account for the day, this can't help.
 
-If the job fails, Databricks sends an email. To bring a copy back into an empty table:
-`\copy game.finished_days FROM 'copy.csv' (FORMAT csv, HEADER)` in `psql`. A test does the same with every change.
+If a job fails, Databricks sends an email.
+
+Bring a copy back:
+
+1. Download the `.csv` and the `.sha256` file with the same name.
+2. `uvx uv@0.13.15 run python jobs/copy_progress.py check copy.csv`. It refuses a copy that is cut off, changed or has a missing day.
+3. Into an empty table, in `psql`: `\copy game.finished_days FROM 'copy.csv' (FORMAT csv, HEADER)`. A test does the same with every change.
+
+Two checks by hand against the real Databricks:
+
+- `tools/speed_test.py`: 10 made-up players save 290 days, in a database of their own that is removed afterwards.
+- `tools/rights_test.py`: a normal player tries to open the database, read the copies and run the jobs.
+
+Invite a player:
+
+1. In Databricks: Settings, Identity and access, Users, add the email. Give no other rights: everybody in the workspace may open the app.
+2. Send the player the address of the app. They log in with the same email.
+3. The first time, Databricks shows "Permission Requested". The player clicks "Authorize".

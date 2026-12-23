@@ -59,29 +59,68 @@ resources:
   jobs:
     nightly:
       name: stock-game-nightly
-      description: Copies the players' progress and restarts the app before its 24 hours are over.
+      description: Copies the players' progress and restarts the app. Free Edition stops an app after 24 hours.
       schedule:
-        quartz_cron_expression: "0 0 5 * * ?"
+        # Twice a night: the app never comes closer than 4 hours to its limit.
+        quartz_cron_expression: "0 0 1,5 * * ?"
         timezone_id: America/Chicago
       max_concurrent_runs: 1
-      timeout_seconds: 2400
-      email_notifications:
+      timeout_seconds: 7200
+      email_notifications: &email_me
         on_failure: ["${workspace.current_user.userName}"]
       tasks:
-        - task_key: copy_and_restart
-          max_retries: 1
+        - task_key: copy
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          timeout_seconds: 600
+          disable_auto_optimization: true
+          # A failed copy followed by a good restart is not a failed job, so the task reports itself.
+          email_notifications: *email_me
+          notification_settings: &after_last_try
+            alert_on_last_attempt: true
           spark_python_task:
-            python_file: ./app/jobs/nightly.py
+            python_file: ./app/jobs/copy_progress.py
             parameters:
-              - ${resources.apps.stock_game.name}
+              - copy
               - ${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary
               - /Volumes/workspace/${resources.schemas.backup.name}/${resources.volumes.progress.name}
           environment_key: small
-      environments:
+        - task_key: restart
+          depends_on:
+            - task_key: copy
+          run_if: ALL_DONE
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          timeout_seconds: 1500
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./app/jobs/app_power.py
+            parameters: [restart, "${resources.apps.stock_game.name}"]
+          environment_key: small
+      environments: &small
         - environment_key: small
           spec:
             environment_version: "4"
             dependencies: ["databricks-sdk==0.176.0", "psycopg[binary]==3.3.10"]
+
+    keep_on:
+      name: stock-game-keep-on
+      description: Turns the app on again if it is off for any reason.
+      schedule:
+        # Between the nightly restarts, so the two never meet.
+        quartz_cron_expression: "0 15,45 * * * ?"
+        timezone_id: America/Chicago
+      max_concurrent_runs: 1
+      timeout_seconds: 1500
+      email_notifications: *email_me
+      tasks:
+        - task_key: keep_on
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./app/jobs/app_power.py
+            parameters: [keep_on, "${resources.apps.stock_game.name}"]
+          environment_key: small
+      environments: *small
 
 targets:
   main:
