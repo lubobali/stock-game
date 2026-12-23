@@ -3,7 +3,7 @@ name = "stock-pipeline"
 version = "0.1.0"
 description = "Turns price files into checked levels for the stock game."
 requires-python = ">=3.11.5"
-dependencies = []
+dependencies = ["psycopg[binary]==3.3.10", "stock-engine"]
 
 [dependency-groups]
 # Databricks brings its own Spark. This one is for the tests.
@@ -18,10 +18,13 @@ build-backend = "uv_build"
 exclude-newer = "2026-12-15T00:00:00Z"
 
 [tool.uv.sources]
+stock-engine = { path = "../engine", editable = true }
 stock-prices = { path = "../prices", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The small Postgres for tests is shared with the app.
+pythonpath = ["../app/tools"]
 addopts = "--strict-markers --strict-config -n 3"
 xfail_strict = true
 

@@ -98,9 +98,16 @@ jobs:
         run: uv run --locked pytest
 
   pipeline:
-    name: Pipeline on Python 3.12
+    name: Pipeline, ${{ matrix.part.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two parts at the same time. The second one runs every test that is not in the first.
+        part:
+          - { name: checks, tests: tests/test_checks.py }
+          - { name: all other tests, tests: --ignore=tests/test_checks.py }
     env:
       UV_PYTHON: "3.12"
     defaults:
@@ -121,8 +128,8 @@ jobs:
         run: uv run --locked ruff check .
       - name: Ruff format
         run: uv run --locked ruff format --check .
-      - name: All tests, with made-up prices
-        run: uv run --locked pytest
+      - name: Tests, with made-up prices
+        run: uv run --locked pytest ${{ matrix.part.tests }}
 
   secrets:
     name: No passwords or keys
