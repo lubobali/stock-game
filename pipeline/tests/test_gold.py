@@ -1,0 +1,72 @@
+import pytest
+from market import DAYS, PICKS, Market
+from pyspark.sql import SparkSession
+from stock_prices.clues import clues_on
+from stock_prices.tables import level_clues as clues_key
+from stock_prices.tables import level_prices as prices_key
+
+from stock_pipeline.gold import clues, level_clues, level_prices
+from stock_pipeline.silver import silver
+
+
+def test_level_prices_are_equal_to_the_other_program(spark: SparkSession) -> None:
+    market = Market(spark)
+    table = level_prices(silver(market.bronze()), market.levels())
+    rows = [tuple(row) for row in table.orderBy("level", "slot", "day").collect()]
+    assert rows == prices_key(PICKS, market.key()).rows
+    assert len(rows) == 2 * 5 * 281
+
+
+def test_level_clues_are_equal_to_the_other_program(spark: SparkSession) -> None:
+    market = Market(spark)
+    table = level_clues(level_prices(silver(market.bronze()), market.levels()))
+    rows = [tuple(row) for row in table.orderBy("level", "slot", "day").collect()]
+    assert rows == clues_key(PICKS, market.key()).rows
+    assert len(rows) == 2 * 5 * 30
+
+
+@pytest.mark.parametrize("day", [1, 15, 29])
+def test_changing_every_later_day_never_changes_the_clues(spark: SparkSession, day: int) -> None:
+    normal, changed = Market(spark), Market(spark)
+    after = PICKS[0].day_1 + day - 1
+    for lines in changed.files.values():
+        for row in lines[after + 1 :]:
+            row.update({"Close": "7.0", "High": "8.0", "Low": "6.0", "Volume": "5"})
+    until = f"level = 1 AND day <= {day}"
+    tables = [level_clues(level_prices(silver(m.bronze()), m.levels())) for m in (normal, changed)]
+    visible = [table.where(until).orderBy("slot", "day").collect() for table in tables]
+    assert visible[0] == visible[1]
+    assert len(visible[0]) == 5 * day
+    assert tables[0].where("level = 1").exceptAll(tables[1]).count() > 0
+
+
+FLAT = [10_000] * 252
+
+
+@pytest.mark.parametrize(
+    ("cents", "volume"),
+    [
+        ([*FLAT[:-1], 12_999], [100] * 252),  # Risk is shown as 1.00%, but it is low.
+        ([*FLAT[:-1], 13_000], [100] * 252),  # Exactly 1%
+        ([*FLAT[:-1], 17_500], [100] * 252),  # Exactly 2.5%
+        ([*FLAT[:-1], 17_501], [100] * 252),
+        ([*FLAT[:-6], 20_000, 1, 2, 3, 4, 19_999], [100] * 252),  # -0.005% is shown as -0.01%
+        ([3] * 222 + [3, 4] * 15, [1] * 252),  # Thirds, which no decimal number can hold
+        # 20% and three times 3.333...% are exactly 30%, so the risk is exactly 1%: medium.
+        ([22_500] * 248 + [27_000, 27_900, 28_830, 29_791], [100] * 252),
+        (FLAT, [*[100] * 221, *[0] * 30, 5]),  # No volume before
+        (FLAT, [*[100] * 251, 0]),
+        ([1_000_000] * 251 + [1], [10**12] * 252),
+    ],
+)
+def test_the_borders_are_equal_to_the_exact_fractions(
+    spark: SparkSession, cents: list[int], volume: list[int]
+) -> None:
+    rows = [(1, "A", n - 250, DAYS[n], cents[n], volume[n]) for n in range(1, 252)]
+    rows.insert(0, (1, "A", -250, DAYS[0], cents[0], volume[0]))
+    table = spark.createDataFrame(
+        rows, "level int, slot string, day int, date date, cents int, volume long"
+    )
+    found = clues(table).where("day = 1").collect()
+    assert len(found) == 1
+    assert tuple(found[0])[3:] == tuple(vars(clues_on(cents, volume)).values())
