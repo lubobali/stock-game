@@ -1,1 +1,4 @@
 command: ["python", "-m", "stock_app"]
+env:
+  - name: LAKEBASE_ENDPOINT
+    value: projects/stock-game/branches/production/endpoints/primary

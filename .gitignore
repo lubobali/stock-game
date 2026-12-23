@@ -17,3 +17,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .hypothesis/
+
+# The small database for trying the app on this computer
+.local/

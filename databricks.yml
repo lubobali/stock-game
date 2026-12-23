@@ -7,14 +7,33 @@ bundle:
 sync:
   # Only the app goes to Databricks: no tests, and never the price files.
   paths: [app]
-  exclude: [app/tests/**, app/check.sh]
+  exclude: [app/tests/**, app/tools/**, app/check.sh]
 
 resources:
+  postgres_projects:
+    # Saves the progress of the players. It sleeps after 5 minutes without players.
+    game_database:
+      project_id: stock-game
+      display_name: stock-game
+      pg_version: 17
+      default_endpoint_settings:
+        autoscaling_limit_min_cu: 1
+        autoscaling_limit_max_cu: 1
+        suspend_timeout_duration: 300s
+      lifecycle:
+        prevent_destroy: true
+
   apps:
     stock_game:
       name: stock-game
       description: Trade five stocks for 30 days against three AI players.
       source_code_path: ./app
+      resources:
+        - name: postgres
+          postgres:
+            branch: ${resources.postgres_projects.game_database.id}/branches/production
+            database: ${resources.postgres_projects.game_database.id}/branches/production/databases/databricks-postgres
+            permission: CAN_CONNECT_AND_CREATE
 
 targets:
   main:

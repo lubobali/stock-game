@@ -2,13 +2,14 @@
 
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StrictInt
 
-from stock_app.progress import LAST_DAY, Progress, WrongDay
+from stock_app.progress import LAST_DAY, Progress
 
 STATIC = Path(__file__).parent / "static"
 
@@ -22,9 +23,18 @@ class Click(BaseModel):
     day: StrictInt
 
 
-def create_app() -> FastAPI:
+def create_app(progress: Progress, local_player: str | None = None) -> FastAPI:
+    """`local_player` is only for our own computer, where nobody logs in."""
     app = FastAPI(title="Stock game", docs_url=None, redoc_url=None, openapi_url=None)
-    progress = Progress()
+
+    def who_plays(x_forwarded_user: Annotated[str | None, Header()] = None) -> str:
+        """Databricks checks the login and tells us who it is."""
+        player = local_player or x_forwarded_user
+        if not player:
+            raise HTTPException(401, "Please log in.")
+        return player
+
+    Player = Annotated[str, Depends(who_plays)]
 
     @app.middleware("http")
     async def always_newest(
@@ -34,21 +44,19 @@ def create_app() -> FastAPI:
         response.headers["Cache-Control"] = "no-cache"
         return response
 
-    @app.exception_handler(WrongDay)
-    def wrong_day(request: Request, error: WrongDay) -> JSONResponse:
-        return JSONResponse(Game(day=progress.day).model_dump(), status_code=409)
-
     @app.get("/")
     def page() -> FileResponse:
         return FileResponse(STATIC / "index.html")
 
     @app.get("/api/game")
-    def game() -> Game:
-        return Game(day=progress.day)
+    def game(player: Player) -> Game:
+        return Game(day=progress.day(player))
 
     @app.post("/api/next-day")
-    def next_day(click: Click) -> Game:
-        return Game(day=progress.next_day(click.day))
+    def next_day(click: Click, player: Player, response: Response) -> Game:
+        if not progress.finish_day(player, click.day):
+            response.status_code = 409  # Not the current day. The answer brings the real one.
+        return Game(day=progress.day(player))
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
