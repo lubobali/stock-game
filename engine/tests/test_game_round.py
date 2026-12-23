@@ -131,4 +131,4 @@ def test_changing_the_callers_lists_later_does_not_change_the_round() -> None:
 
 
 def test_the_highest_limit_is_the_one_we_tested() -> None:
-    assert (DEFAULT_LIMIT, MAX_LIMIT) == (10_000_000, 10_000_000)
+    assert (DEFAULT_LIMIT, MAX_LIMIT) == (10_000_000, 20_000_000)

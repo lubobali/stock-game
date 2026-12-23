@@ -1,6 +1,6 @@
 """Measure the time and memory of the perfect answer. All prices are made up.
 
-python tools/measure.py CASE [RUNS]     CASE is normal, slow or largest
+python tools/measure.py CASE [RUNS]     CASE is normal, slow, highest or largest
 """
 
 import platform
@@ -13,6 +13,7 @@ from statistics import median
 
 from stock_engine.best import BestPlay, best_play, orders_for
 from stock_engine.game_round import GameRound
+from stock_engine.limits import MAX_LIMIT
 
 
 def normal(run: int) -> GameRound:
@@ -31,8 +32,14 @@ def slow(_run: int) -> GameRound:
     return GameRound(tuple("ABCDE"), rows, 1_000_000)
 
 
+def highest(_run: int) -> GameRound:
+    """Like the slow round, but close to the highest limit, $200,000."""
+    rows = [(205,) * 5, *slow(1).prices[1:]]
+    return GameRound(tuple("ABCDE"), rows, 1_000_000, MAX_LIMIT)
+
+
 def largest(_run: int) -> GameRound:
-    """The most stocks and days we allow, close to the limit all the time.
+    """The most stocks and days we allow, close to the $100,000 limit all the time.
 
     Every stock rises 1 cent every day, so no stock and no day can be skipped.
 
@@ -45,7 +52,7 @@ def largest(_run: int) -> GameRound:
     return GameRound(names, rows, 9_870_000)
 
 
-CASES = {"normal": normal, "slow": slow, "largest": largest}
+CASES = {"normal": normal, "slow": slow, "highest": highest, "largest": largest}
 
 
 def measure(case: str, run: int) -> tuple[float, float]:

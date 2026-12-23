@@ -11,7 +11,7 @@ from strategies import NAMES, random_moves
 from stock_engine.best import BestPlay, TooBig, best_day, best_play, orders_for
 from stock_engine.errors import BadRoundError
 from stock_engine.game_round import GameRound
-from stock_engine.limits import DEFAULT_LIMIT
+from stock_engine.limits import DEFAULT_LIMIT, MAX_LIMIT
 from stock_engine.play import Order, Status, play_round
 
 
@@ -286,3 +286,20 @@ def test_50_stocks_and_250_days() -> None:
         money += money // 50
     round_ = GameRound(tuple(f"S{stock}" for stock in range(50)), rows, 100)
     assert solved(round_).total == money
+
+
+def test_exactly_the_highest_limit_has_an_answer_and_one_cent_more_is_too_big() -> None:
+    prices = ((950_000,), (1_000_000,))
+    assert solved(game(*prices, cash=19_000_000, limit=MAX_LIMIT)).total == MAX_LIMIT == 20_000_000
+    assert too_big_day(game(*prices, cash=19_000_001, limit=MAX_LIMIT)) == 2
+
+
+@pytest.mark.parametrize("cash", [19_000_000, 19_123_457])
+def test_close_to_the_highest_limit_two_stocks_match_a_full_count(cash: int) -> None:
+    # Try every possible number of A shares, and put the rest in B.
+    now, later = (7_919, 6_133), (8_101, 6_277)
+    gains = [
+        a * (later[0] - now[0]) + (cash - a * now[0]) // now[1] * (later[1] - now[1])
+        for a in range(cash // now[0] + 1)
+    ]
+    assert solved(game(now, later, cash=cash, limit=MAX_LIMIT)).total == cash + max(gains)
