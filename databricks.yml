@@ -1,0 +1,26 @@
+# Puts the game on a Databricks account.
+#   databricks bundle deploy && databricks bundle run stock_game
+# Another account is only another target below. Its login is a profile on your own computer.
+bundle:
+  name: stock-game
+
+sync:
+  # Only the app goes to Databricks: no tests, and never the price files.
+  paths: [app]
+  exclude: [app/tests/**, app/check.sh]
+
+resources:
+  apps:
+    stock_game:
+      name: stock-game
+      description: Trade five stocks for 30 days against three AI players.
+      source_code_path: ./app
+
+targets:
+  main:
+    default: true
+    workspace:
+      profile: stock-game
+  backup:
+    workspace:
+      profile: stock-game-backup
