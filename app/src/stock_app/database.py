@@ -22,6 +22,8 @@ def open_pool(settings: Mapping[str, str]) -> ConnectionPool:
         "dbname": settings["PGDATABASE"],
         "user": settings["PGUSER"],
         "sslmode": settings.get("PGSSLMODE", "prefer"),
+        # Every save is one statement, so it is safe without the extra trips of a transaction.
+        "autocommit": True,
     }
     return ConnectionPool(
         # A function, so every new connection logs in with a fresh password.
