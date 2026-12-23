@@ -91,7 +91,8 @@ resources:
           run_if: ALL_DONE
           max_retries: 2
           min_retry_interval_millis: 60000
-          timeout_seconds: 1500
+          retry_on_timeout: true
+          timeout_seconds: 1500  # app_power.py must fit in
           disable_auto_optimization: true
           spark_python_task:
             python_file: ./app/jobs/app_power.py
@@ -105,20 +106,23 @@ resources:
 
     keep_on:
       name: stock-game-keep-on
-      description: Turns the app on again if it is off for any reason.
+      description: Turns the app on again if it is off for any reason, and fails if the game doesn't work.
       schedule:
-        # Between the nightly restarts, so the two never meet.
+        # Between the nightly restarts. If the two still meet, this one never turns the app off.
         quartz_cron_expression: "0 15,45 * * * ?"
         timezone_id: America/Chicago
       max_concurrent_runs: 1
-      timeout_seconds: 1500
+      timeout_seconds: 1500  # app_power.py must fit in
       email_notifications: *email_me
       tasks:
         - task_key: keep_on
           disable_auto_optimization: true
           spark_python_task:
             python_file: ./app/jobs/app_power.py
-            parameters: [keep_on, "${resources.apps.stock_game.name}"]
+            parameters:
+              - keep_on
+              - ${resources.apps.stock_game.name}
+              - ${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary
           environment_key: small
       environments: *small
 

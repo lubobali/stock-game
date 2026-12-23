@@ -17,6 +17,10 @@ from pathlib import Path
 
 import psycopg
 from databricks.sdk import WorkspaceClient
+from lakebase import open_database
+
+# Always this order, whatever the order in the table is. The restore names the same columns.
+COLUMNS = "player, game, level, day, finished_at"
 
 
 class BadCopyError(Exception):
@@ -25,6 +29,9 @@ class BadCopyError(Exception):
 
 def count_days(content: bytes) -> int:
     """Count the finished days. Every level must have day 1, 2, 3 and so on, without a hole."""
+    first_line = content.split(b"\n", 1)[0].decode()
+    if first_line != COLUMNS.replace(" ", ""):
+        raise BadCopyError(f"wrong first line: {first_line}")
     levels = defaultdict(list)
     for row in csv.DictReader(io.StringIO(content.decode(), newline="")):
         levels[row["player"], row["game"], row["level"]].append(int(row["day"]))
@@ -52,7 +59,9 @@ def check_copy(file: Path) -> int:
 def copy_progress(connection: psycopg.Connection, folder: Path) -> Path:
     file = folder / f"finished_days_{datetime.now(UTC):%Y-%m-%dT%H%M%S.%fZ}.csv"
     with connection.cursor() as cursor:
-        with cursor.copy("COPY game.finished_days TO STDOUT (FORMAT csv, HEADER)") as rows:
+        with cursor.copy(
+            f"COPY game.finished_days ({COLUMNS}) TO STDOUT (FORMAT csv, HEADER)"
+        ) as rows:
             content = b"".join(rows)
         sent = cursor.rowcount
     fingerprint = hashlib.sha256(content).hexdigest()
@@ -67,14 +76,7 @@ def copy_progress(connection: psycopg.Connection, folder: Path) -> Path:
 
 
 def copy_from_databricks(endpoint: str, folder: str) -> None:
-    databricks = WorkspaceClient()
-    with psycopg.connect(
-        host=databricks.postgres.get_endpoint(name=endpoint).status.hosts.host,
-        user=databricks.current_user.me().user_name,
-        password=databricks.postgres.generate_database_credential(endpoint=endpoint).token,
-        dbname="databricks_postgres",
-        sslmode="require",
-    ) as connection:
+    with open_database(WorkspaceClient(), endpoint) as connection:
         copy_progress(connection, Path(folder))
 
 
