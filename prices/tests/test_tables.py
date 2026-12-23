@@ -1,0 +1,107 @@
+from pathlib import Path
+
+from market import weekdays
+from stock_engine.best import BestPlay
+from stock_engine.play import Order
+
+from stock_prices.clean import Prices
+from stock_prices.clues import clues_on
+from stock_prices.rounds import Pick
+from stock_prices.tables import (
+    Table,
+    level_clues,
+    level_prices,
+    levels,
+    perfect_orders,
+    silver,
+    write,
+)
+from stock_prices.totals import perfect_total, to_round
+
+STOCKS = ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF")
+SIZE = 300
+PICK = Pick(7, ("BBB", "CCC", "AAA", "DDD", "EEE"), 251)
+
+
+def prices(change_after: int | None = None) -> Prices:
+    """Every stock moves in its own way. All days after `change_after` can be different."""
+    cents = {
+        stock: tuple(1000 + (day * (7 + number)) % 311 for day in range(SIZE))
+        for number, stock in enumerate(STOCKS)
+    }
+    volume = {stock: tuple(100 + (day * 13) % 97 for day in range(SIZE)) for stock in STOCKS}
+    if change_after is not None:
+        cents = {
+            s: v[: change_after + 1] + (9,) * (SIZE - change_after - 1) for s, v in cents.items()
+        }
+        volume = {
+            s: v[: change_after + 1] + (9,) * (SIZE - change_after - 1) for s, v in volume.items()
+        }
+    return Prices(tuple(weekdays(SIZE)), cents, volume)
+
+
+def test_silver_has_one_row_per_stock_and_day() -> None:
+    table = silver(prices())
+    assert table.columns == ("stock", "date", "cents", "volume")
+    assert len(table.rows) == 6 * SIZE
+    assert table.rows[0] == ("AAA", weekdays(1)[0], 1000, 100)
+
+
+def test_levels_keep_the_random_order_as_a_to_e() -> None:
+    names = {stock: stock.title() for stock in STOCKS}
+    rows = levels([PICK], names, prices().days).rows
+    assert [row[:4] for row in rows] == [
+        (7, "A", "BBB", "Bbb"),
+        (7, "B", "CCC", "Ccc"),
+        (7, "C", "AAA", "Aaa"),
+        (7, "D", "DDD", "Ddd"),
+        (7, "E", "EEE", "Eee"),
+    ]
+    assert rows[0][4:] == (prices().days[251], prices().days[280])
+
+
+def test_level_prices_go_from_day_minus_250_to_day_30() -> None:
+    rows = level_prices([PICK], prices()).rows
+    assert len(rows) == 5 * 281
+    slot_a = [row for row in rows if row[1] == "A"]
+    assert [row[2] for row in slot_a] == list(range(-250, 31))
+    day_1 = slot_a[250 + 1]
+    assert day_1 == (
+        7,
+        "A",
+        1,
+        prices().days[251],
+        prices().cents["BBB"][251],
+        prices().volume["BBB"][251],
+    )
+
+
+def test_level_clues_are_the_clues_of_the_30_days() -> None:
+    rows = level_clues([PICK], prices()).rows
+    assert len(rows) == 5 * 30
+    expected = clues_on(prices().cents["BBB"][:252], prices().volume["BBB"][:252])
+    assert rows[0] == (7, "A", 1, *vars(expected).values())
+
+
+def test_the_clues_never_know_the_future() -> None:
+    normal = level_clues([PICK], prices()).rows
+    for day in (1, 2, 15, 29):
+        changed = level_clues([PICK], prices(change_after=251 + day - 1)).rows
+        assert [r for r in changed if r[2] <= day] == [r for r in normal if r[2] <= day]
+        assert changed != normal
+
+
+def test_perfect_orders_have_a_row_for_every_trading_day() -> None:
+    game = to_round(prices(), PICK)
+    best = perfect_total(game)
+    assert isinstance(best, BestPlay)
+    rows = perfect_orders([PICK], [game], [best]).rows
+    assert {row[1] for row in rows} == set(range(1, 30))
+    sides = {row[3] for row in rows}
+    assert sides <= {"buy", "sell", "wait"}
+    assert Order("BBB", "buy", 1).side in sides
+
+
+def test_an_empty_clue_is_written_as_an_empty_field(tmp_path: Path) -> None:
+    write(tmp_path / "x.csv", Table(("a", "b"), [(None, "c,d")]))
+    assert (tmp_path / "x.csv").read_text() == 'a,b\n,"c,d"\n'

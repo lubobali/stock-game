@@ -45,6 +45,12 @@ def all_totals(games: Sequence[GameRound], workers: int) -> list[Answer]:
         return list(pool.map(_timed, games))
 
 
+def all_answers(games: Sequence[GameRound], workers: int) -> list[BestPlay | TooBig]:
+    """The complete answers with their shares, in the same order as the games."""
+    with ProcessPoolExecutor(workers) as pool:
+        return list(pool.map(perfect_total, games))
+
+
 def _timed(game: GameRound) -> Answer:
     start = time.perf_counter()
     best = perfect_total(game)

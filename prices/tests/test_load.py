@@ -9,7 +9,8 @@ from stock_prices.clean import BadPriceError
 from stock_prices.load import load_prices
 from stock_prices.plan import Plan
 
-DAYS = weekdays(10)
+# Ten real trading days without a holiday.
+DAYS = weekdays(10, date(2017, 2, 1))
 
 
 def plan(first: date = DAYS[0], last: date = DAYS[-1]) -> Plan:
@@ -38,7 +39,7 @@ def test_a_missing_file_stops(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "dates", [(date(2017, 1, 1), DAYS[-1]), (DAYS[0], date(2017, 1, 14)), (DAYS[1], DAYS[-1])]
+    "dates", [(date(2017, 1, 31), DAYS[-1]), (DAYS[0], date(2017, 2, 15)), (DAYS[1], DAYS[-1])]
 )
 def test_the_first_and_the_last_day_must_be_the_planned_ones(
     tmp_path: Path, dates: tuple[date, date]
@@ -55,3 +56,11 @@ def test_a_day_that_is_missing_for_every_stock_is_found(tmp_path: Path) -> None:
     save(tmp_path, "AAA", "BBB", days=days)
     with pytest.raises(BadPriceError, match="2017 has 249"):
         load_prices(plan(first, last), tmp_path)
+
+
+def test_a_day_when_the_market_was_closed_is_found(tmp_path: Path) -> None:
+    saturday = date(2017, 2, 4)
+    days = [saturday if day == date(2017, 2, 6) else day for day in DAYS]
+    save(tmp_path, "AAA", "BBB", days=days)
+    with pytest.raises(BadPriceError, match="2017-02-04"):
+        load_prices(plan(), tmp_path)
