@@ -4,11 +4,12 @@ speed_test.py PROFILE              290 clicks
 speed_test.py PROFILE after_sleep  Wait until the database sleeps, then measure one first click
 
 The real web server runs on this computer and saves in the real Lakebase, in a database of its
-own (`speed_test`), so no real player is touched. The way from here to Lakebase is longer than
-from the app, so the app itself should not be slower. The Databricks login page and proxy in
-front of the app are not part of this test. The test database is removed at the end.
+own (`speed_test`), so no real player is touched. The Databricks login page, the proxy and the
+machine of the live app are not part of this test. The test database is removed at the end.
+It fails if a goal is missed.
 """
 
+import math
 import os
 import socket
 import statistics
@@ -36,8 +37,29 @@ PLAYERS = [f"made-up-{number}" for number in range(1, 11)]
 
 def click(client: httpx2.Client, player: str, day: int) -> tuple[int, float]:
     start = time.perf_counter()
-    answer = client.post("/api/next-day", json={"day": day}, headers={"X-Forwarded-User": player})
-    return answer.status_code, time.perf_counter() - start
+    try:
+        status = client.post(
+            "/api/next-day", json={"day": day}, headers={"X-Forwarded-User": player}
+        ).status_code
+    except httpx2.HTTPError as error:
+        print(f"{player}, day {day}: {error}")
+        status = 0
+    return status, time.perf_counter() - start
+
+
+def problems(clicks: list[tuple[int, float]], rows: list[tuple[str, int, int]]) -> list[str]:
+    """What is wrong with this run? `rows` are: player, number of saved days, highest saved day."""
+    wanted = len(PLAYERS) * (LAST_DAY - 1)
+    saved = [seconds for status, seconds in clicks if status == 200]
+    fast = sum(seconds < 1 for seconds in saved)
+    found = []
+    if len(saved) != wanted:
+        found.append(f"only {len(saved)} of {wanted} clicks saved")
+    if sorted(rows) != sorted((player, LAST_DAY - 1, LAST_DAY - 1) for player in PLAYERS):
+        found.append("the saved days are not right")
+    if fast < 0.95 * wanted:
+        found.append(f"only {fast} of {wanted} saves under 1 second")
+    return found
 
 
 @contextmanager
@@ -62,14 +84,14 @@ def play(address: str, player: str) -> list[tuple[int, float]]:
         return [click(client, player, day) for day in range(1, LAST_DAY)]
 
 
-def play_all(address: str, settings: dict[str, str], login: dict[str, str]) -> None:
+def play_all(address: str, settings: dict[str, str], login: dict[str, str]) -> list[str]:
     with ThreadPoolExecutor(len(PLAYERS)) as pool:
         clicks = [one for player in pool.map(lambda p: play(address, p), PLAYERS) for one in player]
     with psycopg.connect(**login, dbname=settings["PGDATABASE"]) as connection:
         rows = connection.execute(
             "SELECT player, count(*), max(day) FROM game.finished_days GROUP BY player"
         ).fetchall()
-    times = sorted(seconds for status, seconds in clicks if status == 200)
+    times = sorted(seconds for status, seconds in clicks if status == 200) or [math.inf]
     print(f"Answers: {dict(Counter(status for status, _ in clicks))}")
     print(f"Players with 29 saved days: {sum(row[1:] == (29, 29) for row in rows)} of 10")
     print(f"Saves under 1 second: {sum(t < 1 for t in times)} of {len(clicks)}")
@@ -77,9 +99,10 @@ def play_all(address: str, settings: dict[str, str], login: dict[str, str]) -> N
         f"Middle {statistics.median(times):.3f} s, 95% under "
         f"{times[int(len(times) * 0.95)]:.3f} s, slowest {times[-1]:.3f} s"
     )
+    return problems(clicks, rows)
 
 
-def first_click(address: str, databricks: WorkspaceClient) -> None:
+def first_click(address: str, databricks: WorkspaceClient) -> list[str]:
     start = time.monotonic()
     while str(databricks.postgres.get_endpoint(name=ENDPOINT).status.current_state.value) != "IDLE":
         if time.monotonic() - start > 1500:
@@ -87,8 +110,10 @@ def first_click(address: str, databricks: WorkspaceClient) -> None:
         time.sleep(15)
     print(f"The database sleeps after {time.monotonic() - start:.0f} s")
     with httpx2.Client(base_url=address, timeout=60) as client:
-        print("First click after the sleep: status {}, {:.2f} s".format(*click(client, "early", 1)))
-        print("Second click: status {}, {:.2f} s".format(*click(client, "early", 2)))
+        first, second = click(client, "early", 1), click(client, "early", 2)
+    print("First click after the sleep: status {}, {:.2f} s".format(*first))
+    print("Second click: status {}, {:.2f} s".format(*second))
+    return [] if first[0] == second[0] == 200 else ["a click after the sleep was not saved"]
 
 
 def main(profile: str, what: str = "play") -> None:
@@ -115,15 +140,16 @@ def main(profile: str, what: str = "play") -> None:
             progress.create_table()
             with server(progress) as address:
                 if what == "after_sleep":
-                    first_click(address, databricks)
+                    found = first_click(address, databricks)
                 else:
-                    play_all(address, settings, login)
+                    found = play_all(address, settings, login)
     finally:
         login["password"] = databricks.postgres.generate_database_credential(
             endpoint=ENDPOINT
         ).token
         with psycopg.connect(**login, dbname="databricks_postgres", autocommit=True) as admin:
             admin.execute(f"DROP DATABASE {DATABASE} WITH (FORCE)")
+    sys.exit("FAILED: " + ", ".join(found) if found else 0)
 
 
 if __name__ == "__main__":
