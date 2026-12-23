@@ -136,9 +136,10 @@ def run_tests(code: str) -> tuple[int, int, int]:
         copytree(ENGINE, copy, ignore=ignore_patterns(".*", "__pycache__"))
         (copy / SOLVER.relative_to(ENGINE)).write_text(code)
         command = [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-        # Only these tests use the solver.
+        # Only these tests use the solver. A different choice between equally good answers is no
+        # money bug, so those tests don't count here.
         done = subprocess.run(
-            [*command, f"--junitxml={report}", "tests/test_best.py"],
+            [*command, f"--junitxml={report}", "-m", "not tie", "tests/test_best.py"],
             cwd=copy,
             env={"PYTHONPATH": str(copy / "src"), "PATH": "/usr/bin:/bin"},
             capture_output=True,

@@ -12,7 +12,36 @@ from pathlib import Path
 from fingerprint import FINGERPRINT_FILE, CopyError, check_copy, engine_files, fingerprint
 
 WORK_FOLDER = ".engine-update"
-NEEDED = ("pyproject.toml", "uv.lock", "check.sh", "src/stock_engine", "tests", "tools")
+NEEDED = (
+    "pyproject.toml",
+    "uv.lock",
+    "check.sh",
+    "src/stock_engine/__init__.py",
+    "src/stock_engine/best.py",
+    "src/stock_engine/errors.py",
+    "src/stock_engine/game_round.py",
+    "src/stock_engine/limits.py",
+    "src/stock_engine/play.py",
+    "src/stock_engine/portfolio.py",
+    "src/stock_engine/results.py",
+    "src/stock_engine/rounding.py",
+    "tests/full_search.py",
+    "tests/simple_rules.py",
+    "tests/strategies.py",
+    "tests/test_best.py",
+    "tests/test_engine_copy.py",
+    "tests/test_game_round.py",
+    "tests/test_planted_bugs.py",
+    "tests/test_play_day.py",
+    "tests/test_play_round.py",
+    "tests/test_random_days.py",
+    "tests/test_results.py",
+    "tests/test_rounding.py",
+    "tools/copy_engine.py",
+    "tools/fingerprint.py",
+    "tools/measure.py",
+    "tools/planted_bugs.py",
+)
 
 
 def copy_engine(engine: Path, project: Path) -> None:
@@ -27,7 +56,7 @@ def copy_engine(engine: Path, project: Path) -> None:
     if _inside(project, engine) or (target.exists() and _inside(engine, target)):
         raise CopyError(f"the engine can't be copied onto or into itself: {target}")
     approved = fingerprint(engine)
-    missing = [name for name in NEEDED if not (engine / name).exists()]
+    missing = [name for name in NEEDED if not (engine / name).is_file()]
     if missing:
         raise CopyError(f"{engine} is not a whole engine, it has no {missing[0]}")
     if target.exists():

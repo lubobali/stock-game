@@ -21,6 +21,7 @@ pythonpath = ["tests", "tools"]
 testpaths = ["tests", "src"]
 addopts = "--strict-markers --strict-config --doctest-modules"
 xfail_strict = true
+markers = ["tie: which of several equally good answers comes back, never the money"]
 filterwarnings = ["error"]
 
 [tool.ruff]

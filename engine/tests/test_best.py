@@ -161,6 +161,7 @@ def test_no_random_player_beats_the_perfect_answer_on_a_30_day_round(seed: int) 
         assert max(result.total for result in results) <= best.total
 
 
+@pytest.mark.tie
 def test_the_same_round_always_gives_the_same_shares() -> None:
     # Both stocks are equally good. The first one in the list wins.
     assert best_day(10, (5, 5), (6, 6)) == (2, 0)
@@ -263,6 +264,7 @@ def test_an_impossible_order_is_refused_even_if_the_total_is_right() -> None:
         orders_for(round_, wrong)
 
 
+@pytest.mark.tie
 def test_another_equally_good_answer_is_accepted() -> None:
     round_ = game((5, 5), (6, 6), cash=10)
     best = solved(round_)
@@ -303,3 +305,48 @@ def test_close_to_the_highest_limit_two_stocks_match_a_full_count(cash: int) -> 
         for a in range(cash // now[0] + 1)
     ]
     assert solved(game(now, later, cash=cash, limit=MAX_LIMIT)).total == cash + max(gains)
+
+
+def test_a_saved_answer_that_goes_over_the_limit_on_the_way_is_refused() -> None:
+    round_ = game((1,), (2,), (1,), cash=10, limit=10)
+    assert too_big_day(round_) == 2
+    fake = BestPlay(round_.round_id, 10, 10, ((10,), (10,)))
+    with pytest.raises(BadRoundError, match="limit"):
+        orders_for(round_, fake)
+
+
+def test_a_saved_answer_that_once_had_more_money_than_at_the_end_is_refused() -> None:
+    round_ = game((1,), (2,), (1,), cash=10, limit=100)
+    fake = BestPlay(round_.round_id, 100, 10, ((10,), (10,)))
+    with pytest.raises(BadRoundError, match="more money"):
+        orders_for(round_, fake)
+
+
+@pytest.mark.parametrize(("limit", "same"), [(20, 20.0), (1, True)])
+def test_a_saved_limit_must_be_a_whole_number(limit: int, same: object) -> None:
+    round_ = game((1,), (1,), cash=1, limit=limit)
+    with pytest.raises(BadRoundError, match="limit"):
+        orders_for(round_, replace(solved(round_), limit=same))
+
+
+def test_above_the_normal_limit_every_day_uses_the_limit_of_the_round() -> None:
+    round_ = game((1,), (1,), (1,), cash=10_000_001, limit=MAX_LIMIT)
+    assert solved(round_).total == 10_000_001
+
+
+def test_above_the_normal_limit_every_stock_counts() -> None:
+    prices = ((10_000,) * 5, (10_000, 10_000, 10_000, 10_000, 10_001))
+    assert solved(game(*prices, cash=10_000_001, limit=MAX_LIMIT)).total == 10_001_001
+
+
+def test_reaching_the_highest_limit_is_fine_until_a_later_day_goes_over_it() -> None:
+    prices = ((950_000,), (1_000_000,), (1_000_000,))
+    at_limit = game(*prices, cash=19_000_000, limit=MAX_LIMIT)
+    assert solved(at_limit).total == MAX_LIMIT
+    over = game((950_000,), (999_999,), (1_000_000,), (1,), cash=19_000_020, limit=MAX_LIMIT)
+    # Day 2: 20 shares make 999,980, so the total is exactly the limit. Day 3 adds 20 cents.
+    assert too_big_day(over) == 3
+
+
+def test_the_biggest_possible_jump_is_too_big_at_once() -> None:
+    assert too_big_day(game((1,), (1_000_000,), cash=MAX_LIMIT, limit=MAX_LIMIT)) == 2

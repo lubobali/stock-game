@@ -6,16 +6,15 @@ import sys
 from pathlib import Path
 
 import pytest
-from copy_engine import WORK_FOLDER, compare, copy_engine
+from copy_engine import NEEDED, WORK_FOLDER, compare, copy_engine
 from fingerprint import FINGERPRINT_FILE, CopyError, check_copy, fingerprint
 
 
 @pytest.fixture
 def engine(tmp_path: Path) -> Path:
     folder = tmp_path / "engine"
-    for name in ("src/stock_engine", "tests", "tools"):
-        (folder / name).mkdir(parents=True)
-    for name in ("pyproject.toml", "uv.lock", "check.sh"):
+    for name in NEEDED:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(name)
     (folder / "src" / "a.py").write_text("one")
     (folder / "b.py").write_text("two")
@@ -214,3 +213,26 @@ def test_the_check_command_reports_an_old_copy_and_changes_nothing(tmp_path: Pat
     before = everything(project)
     assert subprocess.run(command, check=False).returncode == 1
     assert everything(project) == before
+
+
+@pytest.mark.parametrize("name", NEEDED)
+def test_an_engine_without_a_needed_file_is_refused(engine: Path, project: Path, name: str) -> None:
+    before = everything(project)
+    (engine / name).unlink()
+    with pytest.raises(CopyError, match=name):
+        copy_engine(engine, project)
+    (engine / name).mkdir()  # a folder with the right name is not enough
+    (engine / name / "x").write_text("")
+    with pytest.raises(CopyError, match=name):
+        copy_engine(engine, project)
+    assert everything(project) == before
+
+
+def test_every_file_of_the_real_engine_that_does_work_is_needed() -> None:
+    real = Path(__file__).parents[1]
+    code = {
+        path.relative_to(real).as_posix()
+        for folder in ("src", "tests", "tools")
+        for path in (real / folder).rglob("*.py")
+    }
+    assert code < set(NEEDED)

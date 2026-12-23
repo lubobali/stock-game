@@ -87,8 +87,9 @@ def best_day(money: int, today: tuple[int, ...], tomorrow: tuple[int, ...]) -> t
 def orders_for(game: GameRound, best: BestPlay) -> list[list[Order]]:
     """One move per trading day. It trades only the difference to the day before.
 
-    The orders are played by the normal rules first. If one is broken or the total is different,
-    the answer is wrong and we stop. This can't show that no better answer exists.
+    The orders are played by the normal rules first. If one is broken, the total is different or
+    a day before had more money, the answer is wrong and we stop. This can't show that no better
+    answer exists.
     """
     _check_loaded(game, best)
     before = (0,) * len(game.stocks)
@@ -103,6 +104,12 @@ def orders_for(game: GameRound, best: BestPlay) -> list[list[Order]]:
     results = play_round(game, moves)
     if results[-1].total != best.total or any(day.status is Status.BROKEN for day in results):
         raise BadRoundError("the perfect answer doesn't give its own total")
+    highest = max(day.total for day in results)
+    if highest > game.limit:
+        raise BadRoundError("the perfect answer goes over the limit on the way")
+    if highest > best.total:
+        # Selling everything on that day and waiting would be better.
+        raise BadRoundError("the perfect answer had more money before the end")
     return moves
 
 
@@ -110,6 +117,7 @@ def _check_loaded(game: GameRound, best: BestPlay) -> None:
     """A saved answer must fit this round and this limit, with only whole numbers."""
     if best.round_id != game.round_id:
         raise BadRoundError("the perfect answer is from another round")
+    check_whole(best.limit, "limit of the perfect answer", 1)
     if best.limit != game.limit:
         raise BadRoundError("the perfect answer is for another limit")
     check_whole(best.total, "perfect total", 0, game.limit)
