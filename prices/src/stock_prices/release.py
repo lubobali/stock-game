@@ -6,7 +6,7 @@ git (`release.txt`), so a changed file can't hide behind a changed list.
 
 import json
 import shutil
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from hashlib import sha256
 from pathlib import Path
 
@@ -28,14 +28,15 @@ def _fingerprints(folder: Path) -> dict[str, str]:
 
 
 def make_release(
-    prices: Path, stocks: Sequence[str], levels: Table, engine: str, releases: Path
+    prices: Path, stocks: Sequence[str], lists: Mapping[str, Table], engine: str, releases: Path
 ) -> Path:
     unfinished = releases / "unfinished"
     shutil.rmtree(unfinished, ignore_errors=True)
     (unfinished / "prices").mkdir(parents=True)
     for stock in stocks:
         shutil.copyfile(prices / f"{stock}.csv", unfinished / "prices" / f"{stock}.csv")
-    write(unfinished / "levels.csv", levels)
+    for name, table in lists.items():
+        write(unfinished / f"{name}.csv", table)
     manifest = json.dumps({"engine": engine, "files": _fingerprints(unfinished)}, indent=1)
     (unfinished / MANIFEST).write_text(manifest + "\n", encoding="utf-8")
     release = releases / sha256((unfinished / MANIFEST).read_bytes()).hexdigest()

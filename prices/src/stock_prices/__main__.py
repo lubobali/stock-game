@@ -75,9 +75,13 @@ def _key(plan: Plan) -> None:
 def _release(plan: Plan) -> None:
     prices = load_prices(plan, FOLDER)
     picks = pick_rounds(tuple(plan.stocks), len(prices.days), plan.seed, plan.rounds)
-    levels = tables.levels(picks, plan.stocks, prices.days)
+    lists = {
+        "levels": tables.levels(picks, plan.stocks, prices.days),
+        "stocks": tables.Table(("stock", "name"), sorted(plan.stocks.items())),
+        "trading_days": tables.Table(("date",), [(day,) for day in prices.days]),
+    }
     engine = (DATA.parent / "ENGINE_FINGERPRINT").read_text("utf-8").strip()
-    release = make_release(FOLDER, list(plan.stocks), levels, engine, DATA / "releases")
+    release = make_release(FOLDER, list(plan.stocks), lists, engine, DATA / "releases")
     print(release.name)
     if release.name != (DATA.parent / "prices" / "release.txt").read_text("utf-8").strip():
         sys.exit("This is not the approved release in release.txt.")

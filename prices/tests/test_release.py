@@ -6,7 +6,7 @@ import pytest
 from stock_prices.release import BadReleaseError, check_release, make_release
 from stock_prices.tables import Table
 
-LEVELS = Table(("level", "slot", "stock"), [(1, "A", "AAA"), (1, "B", "BBB")])
+LEVELS = {"levels": Table(("level", "slot", "stock"), [(1, "A", "AAA"), (1, "B", "BBB")])}
 
 
 @pytest.fixture
