@@ -6,6 +6,7 @@ git (`release.txt`), so a changed file can't hide behind a changed list.
 
 import json
 import shutil
+import tempfile
 from collections.abc import Mapping, Sequence
 from hashlib import sha256
 from pathlib import Path
@@ -30,21 +31,23 @@ def _fingerprints(folder: Path) -> dict[str, str]:
 def make_release(
     prices: Path, stocks: Sequence[str], lists: Mapping[str, Table], engine: str, releases: Path
 ) -> Path:
-    unfinished = releases / "unfinished"
-    shutil.rmtree(unfinished, ignore_errors=True)
-    (unfinished / "prices").mkdir(parents=True)
-    for stock in stocks:
-        shutil.copyfile(prices / f"{stock}.csv", unfinished / "prices" / f"{stock}.csv")
-    for name, table in lists.items():
-        write(unfinished / f"{name}.csv", table)
-    manifest = json.dumps({"engine": engine, "files": _fingerprints(unfinished)}, indent=1)
-    (unfinished / MANIFEST).write_text(manifest + "\n", encoding="utf-8")
-    release = releases / sha256((unfinished / MANIFEST).read_bytes()).hexdigest()
-    if release.exists():
-        check_release(release, release.name)
-        shutil.rmtree(unfinished)
-    else:
-        unfinished.replace(release)
+    releases.mkdir(parents=True, exist_ok=True)
+    # Every build has its own folder, so two builds can't touch each other's files.
+    with tempfile.TemporaryDirectory(prefix="unfinished_", dir=releases) as temporary:
+        unfinished = Path(temporary) / "release"
+        (unfinished / "prices").mkdir(parents=True)
+        for stock in stocks:
+            shutil.copyfile(prices / f"{stock}.csv", unfinished / "prices" / f"{stock}.csv")
+        for name, table in lists.items():
+            write(unfinished / f"{name}.csv", table)
+        manifest = json.dumps({"engine": engine, "files": _fingerprints(unfinished)}, indent=1)
+        (unfinished / MANIFEST).write_text(manifest + "\n", encoding="utf-8")
+        name = sha256((unfinished / MANIFEST).read_bytes()).hexdigest()
+        check_release(unfinished, name)
+        release = releases / name
+        if not release.exists():
+            unfinished.replace(release)
+    check_release(release, name)
     return release
 
 

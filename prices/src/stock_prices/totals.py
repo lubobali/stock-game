@@ -9,7 +9,7 @@ from stock_engine.best import BestPlay, TooBig, best_play, orders_for
 from stock_engine.game_round import GameRound
 
 from stock_prices.clean import Prices
-from stock_prices.rounds import DAYS_PLAYED, Pick
+from stock_prices.rounds import DAYS_PLAYED, SLOTS, Pick
 
 START_CASH = 1_000_000
 
@@ -28,7 +28,7 @@ def to_round(prices: Prices, pick: Pick) -> GameRound:
     if end > len(prices.days):
         raise ValueError(f"round {pick.number} goes past the last day")
     rows = zip(*(prices.cents[stock][pick.day_1 : end] for stock in pick.stocks), strict=True)
-    return GameRound(pick.stocks, tuple(rows), START_CASH)
+    return GameRound(SLOTS[: len(pick.stocks)], tuple(rows), START_CASH)
 
 
 def perfect_total(game: GameRound) -> BestPlay | TooBig:

@@ -42,6 +42,10 @@ def main(command: str) -> None:
         sys.exit(__doc__)
 
 
+def _engine() -> str:
+    return (DATA.parent / "ENGINE_FINGERPRINT").read_text("utf-8").strip()
+
+
 def _totals(plan: Plan) -> None:
     prices = load_prices(plan, FOLDER)
     picks = pick_rounds(tuple(plan.stocks), len(prices.days), plan.seed, plan.rounds)
@@ -58,15 +62,7 @@ def _key(plan: Plan) -> None:
     best = [answer for answer in answers if isinstance(answer, BestPlay)]
     if len(best) < len(answers):
         sys.exit(f"{len(answers) - len(best)} rounds are too big")
-    totals = [(p.number, b.round_id, b.limit, b.total) for p, b in zip(picks, best, strict=True)]
-    key = {
-        "silver": tables.silver(prices),
-        "levels": tables.levels(picks, plan.stocks, prices.days),
-        "level_prices": tables.level_prices(picks, prices),
-        "level_clues": tables.level_clues(picks, prices),
-        "perfect_answers": tables.Table(("level", "round_id", "limit", "total"), totals),
-        "perfect_orders": tables.perfect_orders(picks, games, best),
-    }
+    key = tables.answer_key(picks, prices, plan.stocks, _engine(), games, best)
     for name, table in key.items():
         tables.write(DATA / "key" / f"{name}.csv", table)
         print(f"{name}: {len(table.rows)} rows")
@@ -80,8 +76,7 @@ def _release(plan: Plan) -> None:
         "stocks": tables.Table(("stock", "name"), sorted(plan.stocks.items())),
         "trading_days": tables.Table(("date",), [(day,) for day in prices.days]),
     }
-    engine = (DATA.parent / "ENGINE_FINGERPRINT").read_text("utf-8").strip()
-    release = make_release(FOLDER, list(plan.stocks), lists, engine, DATA / "releases")
+    release = make_release(FOLDER, list(plan.stocks), lists, _engine(), DATA / "releases")
     print(release.name)
     if release.name != (DATA.parent / "prices" / "release.txt").read_text("utf-8").strip():
         sys.exit("This is not the approved release in release.txt.")

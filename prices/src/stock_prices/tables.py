@@ -15,9 +15,7 @@ from stock_engine.game_round import GameRound
 
 from stock_prices.clean import Prices
 from stock_prices.clues import clues_on
-from stock_prices.rounds import DAYS_BEFORE, DAYS_PLAYED, Pick
-
-SLOTS = "ABCDE"
+from stock_prices.rounds import DAYS_BEFORE, DAYS_PLAYED, SLOTS, Pick
 
 
 @dataclass(frozen=True)
@@ -83,12 +81,34 @@ def perfect_orders(
     """Every trading day has a row, also a day without an order."""
     rows: list[tuple[Any, ...]] = []
     for pick, game, best in zip(picks, games, answers, strict=True):
-        slot_of = dict(zip(pick.stocks, SLOTS, strict=True))
         for day, move in enumerate(orders_for(game, best), start=1):
             if not move:
                 rows.append((pick.number, day, None, "wait", 0))
-            rows += [(pick.number, day, slot_of[o.stock], o.side, o.shares) for o in move]
+            rows += [(pick.number, day, o.stock, o.side, o.shares) for o in move]
     return Table(("level", "day", "slot", "side", "shares"), rows)
+
+
+def answer_key(
+    picks: Sequence[Pick],
+    prices: Prices,
+    names: Mapping[str, str],
+    engine: str,
+    games: Sequence[GameRound],
+    answers: Sequence[BestPlay],
+) -> dict[str, Table]:
+    """Everything that Databricks must calculate, with the fingerprint of the engine."""
+    totals = [
+        (pick.number, best.round_id, best.limit, engine, best.total)
+        for pick, best in zip(picks, answers, strict=True)
+    ]
+    return {
+        "silver": silver(prices),
+        "levels": levels(picks, names, prices.days),
+        "level_prices": level_prices(picks, prices),
+        "level_clues": level_clues(picks, prices),
+        "perfect_answers": Table(("level", "round_id", "limit", "engine", "total"), totals),
+        "perfect_orders": perfect_orders(picks, games, answers),
+    }
 
 
 def write(file: Path, table: Table) -> None:

@@ -24,7 +24,7 @@ PICK = Pick(1, ("BBB", "CCC", "AAA", "DDD", "EEE"), 251)
 
 def test_a_round_has_exactly_the_30_days_from_day_1_in_the_picked_order() -> None:
     game = to_round(prices(list(range(1, 301)), list(range(1_001, 1_301))), PICK)
-    assert game.stocks == ("BBB", "CCC", "AAA", "DDD", "EEE")
+    assert game.stocks == ("A", "B", "C", "D", "E")
     assert game.start_cash == 1_000_000
     assert len(game.prices) == 30
     assert game.prices[0] == (1_252, 1_000, 252, 1_000, 1_000)

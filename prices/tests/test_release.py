@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -55,3 +56,30 @@ def test_a_changed_manifest_is_found(release: Path) -> None:
 def test_a_missing_price_file_stops(tmp_path: Path, release: Path) -> None:
     with pytest.raises(FileNotFoundError, match="DDD"):
         make_release(tmp_path / "yahoo", ["DDD"], LEVELS, "engine-1", tmp_path / "releases")
+
+
+def test_two_builds_at_the_same_time_both_work(
+    release: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, copy, inside = tmp_path / "three", shutil.copyfile, []
+
+    def build() -> Path:
+        return make_release(tmp_path / "yahoo", ["AAA", "BBB"], LEVELS, "engine-1", folder)
+
+    def slow_copy(source: Path, target: Path) -> None:
+        copy(source, target)
+        if not inside:
+            inside.append(None)
+            inside.append(build())  # The second build starts and ends during the first one.
+
+    monkeypatch.setattr("stock_prices.release.shutil.copyfile", slow_copy)
+    assert build() == inside[1]
+    check_release(folder / release.name, release.name)
+    assert [file.name for file in folder.iterdir()] == [release.name]
+
+
+def test_a_build_that_stops_leaves_nothing_behind(tmp_path: Path) -> None:
+    (tmp_path / "yahoo").mkdir()
+    with pytest.raises(FileNotFoundError):
+        make_release(tmp_path / "yahoo", ["AAA"], LEVELS, "engine-1", tmp_path / "four")
+    assert list((tmp_path / "four").iterdir()) == []

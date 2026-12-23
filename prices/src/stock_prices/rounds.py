@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 STOCKS_PER_ROUND = 5
+# The engine and the AI players see these names, never the real ones.
+SLOTS = ("A", "B", "C", "D", "E")
 DAYS_BEFORE = 251
 DAYS_PLAYED = 30
 

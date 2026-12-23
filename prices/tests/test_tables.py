@@ -9,6 +9,7 @@ from stock_prices.clues import clues_on
 from stock_prices.rounds import Pick
 from stock_prices.tables import (
     Table,
+    answer_key,
     level_clues,
     level_prices,
     levels,
@@ -105,3 +106,25 @@ def test_perfect_orders_have_a_row_for_every_trading_day() -> None:
 def test_an_empty_clue_is_written_as_an_empty_field(tmp_path: Path) -> None:
     write(tmp_path / "x.csv", Table(("a", "b"), [(None, "c,d")]))
     assert (tmp_path / "x.csv").read_text() == 'a,b\n,"c,d"\n'
+
+
+def test_the_complete_key_has_the_real_answer_of_the_engine() -> None:
+    names = {stock: stock.title() for stock in STOCKS}
+    game = to_round(prices(), PICK)
+    best = perfect_total(game)
+    assert isinstance(best, BestPlay)
+    key = answer_key([PICK], prices(), names, "engine-1", [game], [best])
+    assert key["perfect_answers"] == Table(
+        ("level", "round_id", "limit", "engine", "total"),
+        [(7, game.round_id, game.limit, "engine-1", best.total)],
+    )
+    assert best.total not in (game.limit, game.start_cash)
+    assert key["silver"] == silver(prices())
+    assert key["levels"] == levels([PICK], names, prices().days)
+    assert key["level_prices"] == level_prices([PICK], prices())
+    assert key["level_clues"] == level_clues([PICK], prices())
+    assert key["perfect_orders"] == perfect_orders([PICK], [game], [best])
+
+
+def test_the_engine_knows_the_stocks_only_as_a_to_e() -> None:
+    assert to_round(prices(), PICK).stocks == ("A", "B", "C", "D", "E")
