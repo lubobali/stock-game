@@ -2,7 +2,7 @@
 name = "stock-prices"
 version = "0.1.0"
 description = "Gets real past prices, checks them and picks the rounds of the stock game."
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 dependencies = ["stock-engine", "yfinance==1.8.0"]
 
 [dependency-groups]
