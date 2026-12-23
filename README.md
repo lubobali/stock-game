@@ -1,6 +1,6 @@
 # stock-game
 
-Can you out-trade ChatGPT, Claude and Gemini? You get $10,000, 5 real stocks and 30 trading days. Nobody knows tomorrow's prices.
+Can you out-trade ChatGPT, Claude and Grok? You get $10,000, 5 real stocks and 30 trading days. Nobody knows tomorrow's prices.
 
 **Status:** in progress. The engine plays a round, counts the money and finds the perfect answer: the most anyone could have made. The data pipeline, the AI players and the game screen come next.
 
