@@ -1,13 +1,15 @@
 """A made-up stock market: 6 stocks, 300 trading days and 2 levels."""
 
+import csv
 import random
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import exchange_calendars
 from pyspark.sql import DataFrame, SparkSession
 from stock_prices.clean import Prices, clean
 from stock_prices.rounds import Pick
-from stock_prices.tables import levels
+from stock_prices.tables import Table, levels, write
 
 from stock_pipeline.silver import COLUMNS
 
@@ -62,6 +64,19 @@ class Market:
         ]
         columns = ", ".join(f"`{name}` string" for name in (*COLUMNS, "_rescued_data", "file"))
         return self.spark.createDataFrame(rows, columns)
+
+    def write(self, folder: Path) -> None:
+        """The same as files, like a release."""
+        (folder / "prices").mkdir(parents=True, exist_ok=True)
+        for stock, lines in self.files.items():
+            with (folder / "prices" / f"{stock}.csv").open("w", newline="") as file:
+                out = csv.DictWriter(file, COLUMNS)
+                out.writeheader()
+                out.writerows(lines)
+        names = {stock: stock.title() for stock in STOCKS}
+        write(folder / "levels.csv", levels(PICKS, names, DAYS))
+        write(folder / "stocks.csv", Table(("stock", "name"), list(names.items())))
+        write(folder / "trading_days.csv", Table(("date",), [(day,) for day in DAYS]))
 
     def levels(self) -> DataFrame:
         table = levels(PICKS, {stock: stock.title() for stock in STOCKS}, DAYS)

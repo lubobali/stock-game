@@ -1,6 +1,6 @@
-"""Silver: one checked row for every stock and trading day, with whole cents."""
+"""Bronze: every line as it is. Silver: one row per stock and trading day, in whole cents."""
 
-from pyspark.sql import Column, DataFrame
+from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as f
 
 # Exactly the columns of a price file, in this order. Bronze keeps them all as text.
@@ -16,6 +16,22 @@ COLUMNS = (
     "Stock Splits",
 )
 NUMBER = r"^[0-9]+(\.[0-9]+)?(e-?[0-9]+)?$"
+
+
+def bronze(spark: SparkSession, folder: str) -> DataFrame:
+    """Every line unchanged, as text. A line that doesn't fit is kept in `_rescued_data`.
+
+    It stops if the first line of a file has other column names.
+    """
+    columns = ", ".join(f"`{name}` STRING" for name in (*COLUMNS, "_rescued_data"))
+    lines = spark.read.csv(
+        folder,
+        schema=columns,
+        header=True,
+        enforceSchema=False,
+        columnNameOfCorruptRecord="_rescued_data",
+    )
+    return lines.selectExpr("*", "_metadata.file_name AS file")
 
 
 def cents(column: str) -> Column:

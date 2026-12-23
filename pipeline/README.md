@@ -19,4 +19,14 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 - Compare with the real files on this computer: `uvx uv@0.13.15 run python tools/compare.py RELEASE_FOLDER KEY_FOLDER`
 - Try the perfect answers and the gate with the real levels, in a temporary database on this computer (about 2 minutes): `PYTHONPATH=../app/tools uvx uv@0.13.15 run python tools/rehearse.py KEY_FOLDER`. On December 23, 2026, 100 of 100 totals and all 5,919 orders were equal.
 
+## The job
+
+`start` checks that the uploaded files and the engine are exactly the approved ones. `build` is the pipeline: it makes the tables and runs the checks. `solve` finds the perfect answers. `send` is the gate. Only one run at a time is possible, and every step has a time limit.
+
+- Upload the approved files. It never overwrites, and reads every file back:
+  `uvx uv@0.13.15 run python tools/upload_release.py PROFILE ../data/releases APPROVED_NAME VOLUME_FOLDER`
+- `databricks.yml` starts with 3 levels. The weekly schedule is paused until the first runs are checked by hand.
+
+**A change from the plan:** every run reads the complete release again, without Auto Loader. Auto Loader adds only new files, so a second release would mix with the first one.
+
 Not on Databricks yet: that is the next step.

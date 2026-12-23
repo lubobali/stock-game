@@ -5,9 +5,24 @@ bundle:
   name: stock-game
 
 sync:
-  # Only the app goes to Databricks: no tests, and never the price files.
-  paths: [app]
-  exclude: [app/tests/**, app/tools/**, app/check.sh]
+  # Only code goes to Databricks, and never the price files. The engine goes complete, with its
+  # tests, because its fingerprint covers every file.
+  paths: [app, engine, ENGINE_FINGERPRINT, pipeline]
+  exclude:
+    - app/tests/**
+    - app/tools/**
+    - app/check.sh
+    - pipeline/tests/**
+    - pipeline/tools/**
+    - pipeline/check.sh
+
+variables:
+  release:
+    description: The approved price files, the same name as in prices/release.txt.
+    default: 094718abafaa80eef0f483bb5bfc5b1af8c711c9f86acae4032296f2af38d3d2
+  level_count:
+    description: How many levels the pipeline builds, from level 1.
+    default: 3
 
 resources:
   postgres_projects:
@@ -47,7 +62,21 @@ resources:
       lifecycle:
         prevent_destroy: true
 
+    price_tables:
+      catalog_name: workspace
+      name: stock_game_prices
+      comment: Stock prices and levels. Private, because they show the future of every level.
+      lifecycle:
+        prevent_destroy: true
+
   volumes:
+    price_files:
+      catalog_name: workspace
+      schema_name: ${resources.schemas.price_tables.name}
+      name: files
+      volume_type: MANAGED
+      lifecycle:
+        prevent_destroy: true
     progress:
       catalog_name: workspace
       schema_name: ${resources.schemas.backup.name}
@@ -56,7 +85,73 @@ resources:
       lifecycle:
         prevent_destroy: true
 
+  pipelines:
+    price_pipeline:
+      name: stock-game-prices
+      catalog: workspace
+      schema: ${resources.schemas.price_tables.name}
+      serverless: true
+      continuous: false
+      libraries:
+        - file:
+            path: ./pipeline/src/stock_pipeline/pipeline.py
+      configuration:
+        stock_game.code: ${workspace.file_path}/pipeline/src
+        stock_game.release: &release /Volumes/workspace/${resources.schemas.price_tables.name}/${resources.volumes.price_files.name}/${var.release}
+        stock_game.level_count: ${var.level_count}
+
   jobs:
+    price_job:
+      name: stock-game-prices
+      description: Builds the levels from the price files. The game gets them only if every check passed.
+      schedule:
+        # Paused until the first runs are checked by hand.
+        quartz_cron_expression: "0 30 2 ? * SUN"
+        timezone_id: America/Chicago
+        pause_status: PAUSED
+      max_concurrent_runs: 1
+      timeout_seconds: 7200
+      performance_target: STANDARD
+      email_notifications: &email_me
+        on_failure: ["${workspace.current_user.userName}"]
+      tasks:
+        - task_key: start
+          timeout_seconds: 900
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./pipeline/jobs/run_step.py
+            parameters: ["${workspace.file_path}", start, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release]
+          environment_key: small
+        - task_key: build
+          depends_on:
+            - task_key: start
+          timeout_seconds: 2400
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.price_pipeline.id}
+        - task_key: solve
+          depends_on:
+            - task_key: build
+          timeout_seconds: 2700
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./pipeline/jobs/run_step.py
+            parameters: ["${workspace.file_path}", solve, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release]
+          environment_key: small
+        - task_key: send
+          depends_on:
+            - task_key: solve
+          timeout_seconds: 900
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./pipeline/jobs/run_step.py
+            parameters: ["${workspace.file_path}", send, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release]
+          environment_key: small
+      environments: &small
+        - environment_key: small
+          spec:
+            environment_version: "4"
+            dependencies: ["databricks-sdk==0.176.0", "psycopg[binary]==3.3.10"]
+
     nightly:
       name: stock-game-nightly
       description: Copies the players' progress and restarts the app. Free Edition stops an app after 24 hours.
@@ -66,8 +161,7 @@ resources:
         timezone_id: America/Chicago
       max_concurrent_runs: 1
       timeout_seconds: 7200
-      email_notifications: &email_me
-        on_failure: ["${workspace.current_user.userName}"]
+      email_notifications: *email_me
       tasks:
         - task_key: copy
           max_retries: 2
@@ -98,11 +192,7 @@ resources:
             python_file: ./app/jobs/app_power.py
             parameters: [restart, "${resources.apps.stock_game.name}"]
           environment_key: small
-      environments: &small
-        - environment_key: small
-          spec:
-            environment_version: "4"
-            dependencies: ["databricks-sdk==0.176.0", "psycopg[binary]==3.3.10"]
+      environments: *small
 
     keep_on:
       name: stock-game-keep-on
