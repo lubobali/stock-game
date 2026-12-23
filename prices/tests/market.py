@@ -15,10 +15,12 @@ def rows(days: list[date], close: str = "100.0") -> list[Row]:
         {
             "Date": day.isoformat(),
             "Close": close,
+            "High": "10000.0",
+            "Low": "0.01",
             # Changed for dividends too, so our code must never use it.
             "Adj Close": "1.0",
-            "Volume": "1000",
+            "Volume": str(1000 + number),
             "Stock Splits": "0.0",
         }
-        for day in days
+        for number, day in enumerate(days)
     ]

@@ -58,6 +58,7 @@ def test_it_asks_for_split_adjusted_prices_and_includes_the_last_day(
     assert options["back_adjust"] is False
     assert options["repair"] is False
     assert options["keepna"] is True
+    assert options["actions"] is True
     assert (options["start"], options["end"]) == ("2024-06-06", "2024-06-11")
 
 

@@ -29,7 +29,20 @@ def test_prices_become_the_nearest_whole_cent(text: str, cents: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["", "nan", "inf", "-inf", "0.0", "0.004", "-5.0", "10000.01", "abc", "1_000"]
+    "text",
+    [
+        "",
+        "nan",
+        "inf",
+        "-inf",
+        "0.0",
+        "0.004",
+        "-5.0",
+        "10000.01",
+        "abc",
+        "1_000",
+        "1.004" + "9" * 30,
+    ],
 )
 def test_an_impossible_price_is_refused(text: str) -> None:
     with pytest.raises(BadPriceError):
@@ -40,7 +53,7 @@ def test_good_data_passes() -> None:
     prices = clean(market())
     assert prices.days == tuple(DAYS)
     assert prices.cents == {"AAA": (10_000,) * 10, "BBB": (2_050,) * 10}
-    assert prices.volume == {"AAA": (1_000,) * 10, "BBB": (1_000,) * 10}
+    assert prices.volume == {"AAA": tuple(range(1_000, 1_010)), "BBB": tuple(range(1_000, 1_010))}
 
 
 def test_no_stocks_is_refused() -> None:
@@ -79,7 +92,7 @@ def test_a_bad_price_names_the_stock_and_the_day(close: str) -> None:
         clean(data)
 
 
-@pytest.mark.parametrize("volume", ["-1", "", "nan", "1.5"])
+@pytest.mark.parametrize("volume", ["-1", "", "nan", "1.5", "0"])
 def test_a_bad_volume_is_found(volume: str) -> None:
     data = market()
     data["AAA"][2]["Volume"] = volume
@@ -125,3 +138,19 @@ def test_a_year_that_is_completely_missing_is_found() -> None:
 
 def test_a_part_of_a_year_is_not_counted() -> None:
     check_full_years(tuple(DAYS), date(2016, 12, 1), date(2017, 11, 30))
+
+
+@pytest.mark.parametrize(("column", "value"), [("High", "99.98"), ("Low", "100.02")])
+def test_a_close_outside_the_range_of_the_day_is_found(column: str, value: str) -> None:
+    data = market()
+    data["AAA"][3][column] = value
+    with pytest.raises(BadPriceError, match=f"AAA.*{DAYS[3]}.*range"):
+        clean(data)
+
+
+@pytest.mark.parametrize("split", ["nan", "inf", "-2.0", ""])
+def test_a_split_that_is_not_a_number_is_found(split: str) -> None:
+    data = market()
+    data["AAA"][3]["Stock Splits"] = split
+    with pytest.raises(BadPriceError, match=f"AAA.*{DAYS[3]}.*split"):
+        clean(data)
