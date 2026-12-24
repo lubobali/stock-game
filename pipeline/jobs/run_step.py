@@ -76,17 +76,17 @@ def send_results(root: Path, schema: str, endpoint: str, releases: str, app: str
     from lakebase import open_database
 
     from stock_pipeline.ai_tasks import send_results
-    from stock_pipeline.release import WrongFilesError, check_folder
+    from stock_pipeline.release import WrongFilesError, read_folder
 
     check_copy(root)
-    approved = json.loads((root / "pipeline" / "approved_ai.json").read_text("utf-8"))["release"]
-    folder = Path(releases) / approved
-    if check_folder(folder, approved) != (root / "ENGINE_FINGERPRINT").read_text().strip():
+    approved = json.loads((root / "pipeline" / "approved_ai.json").read_text("utf-8"))
+    engine, files = read_folder(Path(releases) / approved["release"], approved["release"])
+    if engine != (root / "ENGINE_FINGERPRINT").read_text().strip():
         raise WrongFilesError("the moves were made with another engine")
     spark = SparkSession.builder.getOrCreate()
     with open_database(WorkspaceClient(), endpoint) as game:
         game.autocommit = True
-        print(send_results(spark, schema, folder, game, app))
+        print(send_results(spark, schema, files, approved["results"], game, app))
 
 
 if __name__ == "__main__":

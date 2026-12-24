@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 from databricks.sdk.errors import NotFound
-from upload_release import LocalFolder, VolumeFolder, upload
+from upload_release import LocalFolder, VolumeFolder, check_approved, upload
 
+from stock_pipeline import release as files
 from stock_pipeline.release import WrongFilesError, check_folder, fingerprints
 
 
@@ -19,9 +20,15 @@ def release(tmp_path: Path) -> Path:
     (draft / "levels.csv").write_text("level\n1\n")
     for stock in ("AAA", "BBB"):
         (draft / "prices" / f"{stock}.csv").write_text(f"Date,Close\n2017-02-01,{len(stock)}\n")
-    manifest = json.dumps({"engine": "engine-1", "files": fingerprints(draft)}).encode()
+    return finish(draft)
+
+
+def finish(draft: Path, **extra: str) -> Path:
+    """Write a manifest that fits these files, and give the folder its name."""
+    content = {"engine": "engine-1", "files": fingerprints(draft), **extra}
+    manifest = json.dumps(content).encode()
     (draft / "manifest.json").write_bytes(manifest)
-    return draft.rename(tmp_path / sha256(manifest).hexdigest())
+    return draft.rename(draft.parent / sha256(manifest).hexdigest())
 
 
 @pytest.fixture
@@ -59,6 +66,79 @@ def test_a_release_that_is_not_approved_never_leaves_this_computer(
     assert there.written == []
 
 
+@pytest.mark.parametrize(
+    "name", ["private-note.txt", "prices/note.txt", "levels.csv.txt", "moves.csv", "a/b.csv"]
+)
+def test_an_unknown_file_is_never_sent_although_the_manifest_fits(
+    release: Path, there: LocalFolder, name: str
+) -> None:
+    (release / name).parent.mkdir(exist_ok=True)
+    (release / name).write_text("private")
+    release = finish(release)
+    with pytest.raises(WrongFilesError, match="unknown file") as problem:
+        upload(release, release.name, there)
+    assert "note" not in str(problem.value)
+    assert there.written == []
+
+
+def test_a_release_of_the_ais_has_exactly_its_two_files(tmp_path: Path, there: LocalFolder) -> None:
+    draft = tmp_path / "ai"
+    draft.mkdir()
+    (draft / "moves.csv").write_text("moves")
+    release = finish(draft)
+    with pytest.raises(WrongFilesError, match="unknown file"):
+        upload(release, release.name, there)
+    (release / "games.csv").write_text("games")
+    release = finish(release)
+    assert upload(release, release.name, there) == 3
+
+
+def test_extra_text_in_the_manifest_is_never_sent(release: Path, there: LocalFolder) -> None:
+    release = finish(release, note="private")
+    with pytest.raises(WrongFilesError, match="manifest"):
+        upload(release, release.name, there)
+    assert there.written == []
+
+
+@pytest.mark.parametrize("name", ["levels.csv", "prices", "manifest.json"])
+def test_a_link_to_another_place_is_never_sent(
+    release: Path, there: LocalFolder, name: str
+) -> None:
+    (release / name).rename(release.parent / "somewhere-else")
+    (release / name).symlink_to(release.parent / "somewhere-else")
+    with pytest.raises(WrongFilesError, match="link"):
+        upload(release, release.name, there)
+    assert there.written == []
+
+
+def test_only_the_bytes_that_were_checked_are_sent(
+    release: Path, there: LocalFolder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every file is changed in the moment after the check."""
+    compare, right = files.compare, (release / "levels.csv").read_bytes()
+
+    def change_after(expected: dict, found: dict) -> None:
+        compare(expected, found)
+        for file in release.rglob("*.*"):
+            file.write_text("private")
+
+    monkeypatch.setattr(files, "compare", change_after)
+    upload(release, release.name, there)
+    assert there.read("levels.csv") == right
+    assert all(b"private" not in there.read(name) for name in there.names())
+
+
+def test_only_a_release_that_is_approved_in_git_is_sent(tmp_path: Path) -> None:
+    (tmp_path / "approved.json").write_text(json.dumps({"release": "prices"}))
+    with pytest.raises(SystemExit, match="not approved"):
+        check_approved("ai", tmp_path)
+    (tmp_path / "approved_ai.json").write_text(json.dumps({"release": "ai"}))
+    for name in ("prices", "ai"):
+        check_approved(name, tmp_path)
+    with pytest.raises(SystemExit, match="not approved"):
+        check_approved("other", tmp_path)
+
+
 def test_a_different_file_that_is_already_there_is_never_overwritten(
     release: Path, there: LocalFolder
 ) -> None:
@@ -74,7 +154,7 @@ def test_a_different_file_that_is_already_there_is_never_overwritten(
     [
         (lambda f: (f / "prices" / "AAA.csv").unlink(), r"missing: prices/AAA\.csv"),
         (lambda f: (f / "prices" / "AAA.csv").write_text("x"), r"changed: prices/AAA\.csv"),
-        (lambda f: (f / "prices" / "NEW.csv").write_text("x"), r"not expected: prices/NEW\.csv"),
+        (lambda f: (f / "prices" / "NEW.csv").write_text("x"), "not expected: 1 file"),
         (lambda f: (f / "manifest.json").write_text("{}"), "not the approved"),
     ],
 )

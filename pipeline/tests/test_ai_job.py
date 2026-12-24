@@ -11,12 +11,12 @@ import psycopg
 import pytest
 import run_step
 import yaml
-from ai_games import all_games, save_release, saved, show_prices, shown
+from ai_games import all_games, right_results, save_release, saved, show_prices, shown
 from fingerprint import fingerprint
 from local_postgres import local_postgres
 from pyspark.sql import SparkSession
 
-from stock_pipeline import ai_tasks
+from stock_pipeline import ai_tasks, release
 from stock_pipeline.ai_gate import AI, set_up_results
 from stock_pipeline.ai_results import RESULT_COLUMNS
 from stock_pipeline.publish import set_up
@@ -52,14 +52,15 @@ class Job:
         patch.setattr(run_step, "WorkspaceClient", lambda: None)
         patch.setattr(lakebase, "open_database", lambda *_: psycopg.connect(**server))
         patch.setattr(sys, "path", [*sys.path])
-        self.use(*all_games((1, 2)))
+        self.right = right_results(*all_games((1, 2)))
+        self.use(*all_games((1, 2)), results=self.right)
 
-    def use(self, moves: list, games: list, engine: str | None = None) -> None:
-        """This release is uploaded and approved."""
-        release = save_release(self.folder / "volume", moves, games, engine or self.engine)
+    def use(self, moves: list, games: list, engine: str | None = None, results: str = "") -> None:
+        """This release is uploaded and approved, with these results."""
+        folder = save_release(self.folder / "volume", moves, games, engine or self.engine)
         approved = self.code / "pipeline" / "approved_ai.json"
-        approved.write_text(json.dumps({"release": release.name}))
-        self.release = release
+        approved.write_text(json.dumps({"release": folder.name, "results": results}))
+        self.release = folder
 
     def run(self) -> None:
         (task,) = JOB["tasks"]
@@ -139,8 +140,46 @@ def test_a_changed_file_is_refused(job: Job) -> None:
     assert job.live() == Live(None, 0)
 
 
+def same_money_other_moves() -> tuple[list, list]:
+    """Stock C never moves. So one share of it, and an invented refusal, change no total."""
+    moves, games = all_games((1, 2))
+    found = [n for n, m in enumerate(moves) if (m.player, m.level) == ("Claude", 1)]
+    second, third = found[1], found[2]
+    moves[second] = moves[second]._replace(number=1, slot="C", side="buy", shares=1)
+    moves[third] = moves[third]._replace(problem="refused")
+    return moves, games
+
+
+def test_a_file_that_changes_after_the_check_has_no_effect(job: Job) -> None:
+    other = save_release(job.folder / "other", *same_money_other_moves()) / "moves.csv"
+    check = release.compare
+
+    def change_after(expected: dict, found: dict) -> None:
+        check(expected, found)
+        shutil.copy(other, job.release / "moves.csv")
+
+    job.patch.setattr(release, "compare", change_after)
+    job.run()
+    with job.game() as game:
+        assert name_of(AI, saved(game, job.live().version)) == job.right
+
+
+def test_other_moves_with_the_same_totals_are_stopped_before_anything_is_written(
+    job: Job,
+) -> None:
+    moves, games = same_money_other_moves()
+    assert right_results(moves, games) != job.right
+    job.use(moves, games, results=job.right)
+    with pytest.raises(SystemExit, match="not the approved results"):
+        job.run()
+    assert job.live() == Live(None, 0)
+    assert job.spark.sql(f"SHOW TABLES IN {SCHEMA}").count() == 0
+
+
 def test_a_release_that_is_not_approved_is_refused(job: Job) -> None:
-    (job.code / "pipeline" / "approved_ai.json").write_text(json.dumps({"release": "0" * 64}))
+    (job.code / "pipeline" / "approved_ai.json").write_text(
+        json.dumps({"release": "0" * 64, "results": ""})
+    )
     with pytest.raises(SystemExit, match=r"ai failed\. WrongFilesError"):
         job.run()
 
@@ -172,7 +211,7 @@ def test_rows_that_changed_in_the_tables_are_found(job: Job) -> None:
         write(spark, table, columns, rows[1:] if table.endswith("ai_days") else rows)
 
     job.patch.setattr(ai_tasks, "write_table", damage)
-    with pytest.raises(SystemExit, match="not the same"):
+    with pytest.raises(SystemExit, match="not the approved results"):
         job.run()
     assert job.live() == Live(None, 0)
 

@@ -5,9 +5,9 @@ once, and the engine must get exactly the same money.
 """
 
 import csv
+import io
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
 from typing import NamedTuple, TypeVar
 
 from stock_engine.game_round import GameRound
@@ -71,17 +71,17 @@ class WrongMovesError(Exception):
     """These games stay out. The message has only names, levels, days and line numbers."""
 
 
-def read_games(folder: Path) -> tuple[list[MoveRow], list[GameRow]]:
-    """The folder is already checked against its fingerprints."""
-    return _read(folder / "moves.csv", MoveRow), _read(folder / "games.csv", GameRow)
+def read_games(files: Mapping[str, bytes]) -> tuple[list[MoveRow], list[GameRow]]:
+    """The content of the files, already checked against their fingerprints."""
+    return _read(files, "moves.csv", MoveRow), _read(files, "games.csv", GameRow)
 
 
-def _read(file: Path, row_type: Callable[..., Row]) -> list[Row]:
+def _read(files: Mapping[str, bytes], name: str, row_type: Callable[..., Row]) -> list[Row]:
     types = row_type.__annotations__
-    with file.open(encoding="utf-8", newline="") as lines:
+    with io.StringIO(files[name].decode("utf-8"), newline="") as lines:
         reader = csv.reader(lines)
         if next(reader, None) != list(types):
-            raise WrongMovesError(f"{file.name} has other columns")
+            raise WrongMovesError(f"{name} has other columns")
         rows = []
         for number, line in enumerate(reader, 2):
             try:
@@ -89,7 +89,7 @@ def _read(file: Path, row_type: Callable[..., Row]) -> list[Row]:
                 rows.append(row_type(*(_value(kind, text) for kind, text in values)))
             except ValueError:
                 # The value itself stays private.
-                raise WrongMovesError(f"{file.name}, line {number} is damaged") from None
+                raise WrongMovesError(f"{name}, line {number} is damaged") from None
         return rows
 
 
@@ -125,11 +125,11 @@ def _play(
     rounds: Mapping[int, GameRound],
     best: Mapping[int, Answer],
 ) -> PlayedGame:
-    where = f"{game.player!r}, level {game.level}"
     if game.player not in (*AIS, *SIMPLE):
         raise WrongMovesError("there is an unknown player")
     if game.level not in rounds or game.level not in best:
-        raise WrongMovesError(f"{where}: the game doesn't have this level")
+        raise WrongMovesError("the game doesn't have a level of these moves")
+    where = f"{game.player}, level {game.level}"
     level, answer = rounds[game.level], best[game.level]
     if not game.round_id == level.round_id == answer.round_id:
         raise WrongMovesError(f"{where}: played with other prices")

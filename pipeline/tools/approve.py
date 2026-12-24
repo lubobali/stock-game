@@ -30,15 +30,16 @@ def value(column: str, text: str) -> int | str | None:
 
 
 def read_key(folder: Path) -> Tables:
-    tables = {}
+    tables: dict[str, list[tuple]] = {}
     for name, columns in COLUMNS.items():
         with (folder / f"{name}.csv").open(encoding="utf-8", newline="") as lines:
-            tables[name] = [
-                tuple(
-                    None if row[c] == "" else row[c] if c in TEXT else int(row[c]) for c in columns
-                )
-                for row in csv.DictReader(lines)
-            ]
+            tables[name] = []
+            for number, row in enumerate(csv.DictReader(lines), 2):
+                try:
+                    tables[name].append(tuple(value(column, row[column]) for column in columns))
+                except ValueError:
+                    # The value itself stays private.
+                    raise SystemExit(f"{name}.csv, line {number} is damaged.") from None
     return tables
 
 

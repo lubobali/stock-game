@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
-from ai_games import all_games, made_up_game, perfect, save_release
+from ai_games import all_games, made_up_game, perfect, right_results, save_release
 from approve_ai import main
 
 from stock_pipeline.ai_play import WrongMovesError
@@ -36,16 +36,22 @@ def key(tmp_path: Path) -> Path:
         with (folder / f"{name}.csv").open("w", newline="") as file:
             csv.writer(file).writerows([COLUMNS[name], *rows])
     (tmp_path / "approved.json").write_text(json.dumps({"rows": {"2": version_of(tables)}}))
+    (tmp_path / "ENGINE_FINGERPRINT").write_text("engine-1\n")
     return folder
+
+
+def approve_ai(key: Path, release: Path, folder: Path) -> None:
+    """The made-up engine fingerprint is in the same folder as the approvals."""
+    main(str(key), str(release), str(folder), str(folder / "ENGINE_FINGERPRINT"))
 
 
 def test_a_good_release_is_approved(
     key: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     release = save_release(tmp_path, *all_games(LEVELS))
-    main(str(key), str(release), str(tmp_path))
+    approve_ai(key, release, tmp_path)
     approved = json.loads((tmp_path / "approved_ai.json").read_text())
-    assert approved == {"release": release.name}
+    assert approved == {"release": release.name, "results": right_results(*all_games(LEVELS))}
     assert "2 open levels" in capsys.readouterr().out
 
 
@@ -53,11 +59,18 @@ def test_a_wrong_release_is_never_approved(key: Path, tmp_path: Path) -> None:
     moves, games = all_games(LEVELS)
     wrong = save_release(tmp_path, moves, [games[0]._replace(total=5), *games[1:]])
     with pytest.raises(WrongMovesError, match="another total"):
-        main(str(key), str(wrong), str(tmp_path))
+        approve_ai(key, wrong, tmp_path)
     changed = save_release(tmp_path, moves, games)
     (changed / "moves.csv").write_text("")
     with pytest.raises(WrongFilesError):
-        main(str(key), str(changed), str(tmp_path))
+        approve_ai(key, changed, tmp_path)
+    assert not (tmp_path / "approved_ai.json").exists()
+
+
+def test_a_release_for_another_engine_is_never_approved(key: Path, tmp_path: Path) -> None:
+    release = save_release(tmp_path, *all_games(LEVELS), engine="old")
+    with pytest.raises(SystemExit, match="another engine"):
+        approve_ai(key, release, tmp_path)
     assert not (tmp_path / "approved_ai.json").exists()
 
 
@@ -65,4 +78,4 @@ def test_a_key_with_other_prices_is_refused(key: Path, tmp_path: Path) -> None:
     release = save_release(tmp_path, *all_games(LEVELS))
     (tmp_path / "approved.json").write_text(json.dumps({"rows": {"2": "0" * 64}}))
     with pytest.raises(SystemExit, match="not the approved"):
-        main(str(key), str(release), str(tmp_path))
+        approve_ai(key, release, tmp_path)

@@ -1,4 +1,4 @@
-"""Upload the approved price files to the private folder on Databricks.
+"""Upload the approved files, prices or moves of the AIs, to the private folder on Databricks.
 
 upload_release.py PROFILE RELEASES_FOLDER APPROVED_NAME VOLUME_FOLDER
 
@@ -7,6 +7,7 @@ folder without one was never finished. Running it again sends only what is missi
 """
 
 import io
+import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Protocol
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.errors import NotFound
 
-from stock_pipeline.release import MANIFEST, check_folder, compare, fingerprint, read_manifest
+from stock_pipeline.release import MANIFEST, compare, fingerprint, read_folder, read_manifest
 
 AT_THE_SAME_TIME = 8
 
@@ -83,13 +84,13 @@ class VolumeFolder:
 
 def upload(release: Path, approved: str, there: Folder) -> int:
     """Returns how many files were sent."""
-    check_folder(release, approved)
-    manifest = (release / MANIFEST).read_bytes()
-    _, expected = read_manifest(manifest, approved)
+    _, files = read_folder(release, approved)  # Read once: what was checked is what is sent.
+    manifest = files.pop(MANIFEST)
+    expected = {name: fingerprint(content) for name, content in files.items()}
     before = there.names()
     missing = sorted(expected.keys() - before)
     with ThreadPoolExecutor(AT_THE_SAME_TIME) as pool:
-        list(pool.map(lambda name: there.write(name, (release / name).read_bytes()), missing))
+        list(pool.map(lambda name: there.write(name, files[name]), missing))
         names = sorted(there.names() - {MANIFEST})
         found = dict(zip(names, pool.map(lambda n: fingerprint(there.read(n)), names), strict=True))
     compare(expected, found)
@@ -101,7 +102,15 @@ def upload(release: Path, approved: str, there: Folder) -> int:
     return len(missing) + 1
 
 
+def check_approved(name: str, pipeline: Path) -> None:
+    """The approvals are in git. The tool that writes them checks everything first."""
+    files = [pipeline / "approved.json", pipeline / "approved_ai.json"]
+    if name not in [json.loads(file.read_text())["release"] for file in files if file.exists()]:
+        sys.exit("This release is not approved.")
+
+
 def main(profile: str, releases: str, approved: str, volume: str) -> None:
+    check_approved(approved, Path(__file__).parents[1])
     there = VolumeFolder(WorkspaceClient(profile=profile), f"{volume}/{approved}")
     sent = upload(Path(releases) / approved, approved, there)
     print(f"Sent {sent} files. All {len(there.names())} files are there and correct.")

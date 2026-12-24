@@ -12,12 +12,20 @@ from stock_engine.game_round import GameRound
 from stock_engine.play import Order, play_round
 
 from stock_pipeline.ai_gate import AI
-from stock_pipeline.ai_play import AIS, GAME_COLUMNS, MOVE_COLUMNS, SIMPLE, GameRow, MoveRow
-from stock_pipeline.ai_results import RESULT_COLUMNS
+from stock_pipeline.ai_play import (
+    AIS,
+    GAME_COLUMNS,
+    MOVE_COLUMNS,
+    SIMPLE,
+    GameRow,
+    MoveRow,
+    play_again,
+)
+from stock_pipeline.ai_results import RESULT_COLUMNS, result_tables
 from stock_pipeline.perfect import SLOTS, START_CASH, Answer
 from stock_pipeline.publish import MARKET
 from stock_pipeline.release import fingerprints
-from stock_pipeline.shelf import Live, live_on, read_rows, save
+from stock_pipeline.shelf import Live, live_on, name_of, read_rows, save
 
 PLAYERS = (*AIS, *SIMPLE)
 
@@ -60,6 +68,14 @@ def all_games(levels: Sequence[int] = (1, 2)) -> tuple[list[MoveRow], list[GameR
             moves += ours
             games.append(game)
     return moves, games
+
+
+def right_results(moves: Sequence[MoveRow], games: Sequence[GameRow]) -> str:
+    """The fingerprint of the results, as the rehearsal saves it."""
+    levels = {game.level for game in games}
+    rounds = {level: made_up_game(level) for level in levels}
+    best = {level: perfect(level) for level in levels}
+    return name_of(AI, result_tables(play_again(moves, games, rounds, best)))
 
 
 def save_release(

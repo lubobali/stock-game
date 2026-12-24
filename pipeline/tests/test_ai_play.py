@@ -12,9 +12,13 @@ BEST = {level: perfect(level) for level in (1, 2)}
 Rows = tuple[list[MoveRow], list[GameRow]]
 
 
+def in_memory(folder: Path) -> dict[str, bytes]:
+    return {name: (folder / name).read_bytes() for name in ("moves.csv", "games.csv")}
+
+
 def test_the_files_are_read_exactly(tmp_path: Path) -> None:
     moves, games = all_games()
-    assert read_games(save_release(tmp_path, moves, games)) == (moves, games)
+    assert read_games(in_memory(save_release(tmp_path, moves, games))) == (moves, games)
 
 
 @pytest.mark.parametrize("text", ["", "1.5", "x", "987654 dollars"])
@@ -22,7 +26,7 @@ def test_a_value_that_is_not_a_number_stops_without_showing_it(tmp_path: Path, t
     moves, games = all_games()
     folder = save_release(tmp_path, moves, [games[0]._replace(total=text), *games[1:]])
     with pytest.raises(WrongMovesError, match=r"games\.csv, line 2") as problem:
-        read_games(folder)
+        read_games(in_memory(folder))
     assert "987654" not in str(problem.value)
 
 
@@ -31,7 +35,15 @@ def test_other_columns_stop(tmp_path: Path) -> None:
     text = (folder / "moves.csv").read_text()
     (folder / "moves.csv").write_text(text.replace("slot,side", "side,slot", 1))
     with pytest.raises(WrongMovesError, match="columns"):
-        read_games(folder)
+        read_games(in_memory(folder))
+
+
+def test_an_unknown_level_stops_without_showing_its_number() -> None:
+    moves, game = game_rows("Claude", 1)
+    moves = [move._replace(level=987_654) for move in moves]
+    with pytest.raises(WrongMovesError, match="doesn't have a level") as problem:
+        play_again(moves, [game._replace(level=987_654)], GAMES, BEST)
+    assert "987654" not in str(problem.value)
 
 
 def test_every_day_is_played_by_the_rules() -> None:

@@ -65,7 +65,7 @@ The saved answers stay on the computer that asked the AIs, because they have pri
 
 New answers:
 1. In `../players`: `python -m stock_players.export ../data/key ../data/ai_releases`. It prints the name of the new folder.
-2. Rehearse everything on this computer, and approve it: `PYTHONPATH=../app/tools uvx uv@0.13.15 run python tools/approve_ai.py ../data/key ../data/ai_releases/NAME .`
-3. Upload the folder with `tools/upload_release.py`, commit `approved_ai.json`, and start the job by hand.
+2. Rehearse everything on this computer, and approve it: `PYTHONPATH=../app/tools uvx uv@0.13.15 run python tools/approve_ai.py ../data/key ../data/ai_releases/NAME . ../ENGINE_FINGERPRINT`
+3. Upload the folder with `tools/upload_release.py`, commit `approved_ai.json`, and start the job by hand. Only an approved release is sent, and Databricks must get exactly the approved results.
 
 **A limit:** the total of each day shows how prices moved, so the game must never send the days that a player hasn't reached yet.

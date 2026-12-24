@@ -87,3 +87,11 @@ def test_a_damaged_release_is_refused(place: Place) -> None:
     with pytest.raises(WrongFilesError):
         place.approve()
     assert not place.file.exists()
+
+
+def test_a_damaged_number_in_the_key_stops_without_showing_it(place: Place) -> None:
+    place.key["level_prices"][1] = ("marker-987654", *place.key["level_prices"][1][1:])
+    with pytest.raises(SystemExit, match=r"level_prices\.csv, line 3 is damaged") as problem:
+        place.approve()
+    assert "987654" not in str(problem.value)
+    assert problem.value.__cause__ is None
