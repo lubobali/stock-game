@@ -64,7 +64,7 @@ def perfect_answers(
         orders_of[order.level].append(order)
 
     answers, orders = [], []
-    for level, game in _games(prices).items():
+    for level, game in game_rounds(prices).items():
         old = known.get(level)
         if old and old == Answer(level, game.round_id, game.limit, engine, old.total):
             rows = _played_again(old, game, orders_of[level])
@@ -89,7 +89,7 @@ def _played_again(answer: Answer, game: GameRound, saved: list[OrderRow]) -> lis
     return rows if sorted(rows, key=repr) == sorted(saved, key=repr) else None
 
 
-def _games(prices: Iterable[PriceRow]) -> dict[int, GameRound]:
+def game_rounds(prices: Iterable[PriceRow]) -> dict[int, GameRound]:
     """Only the 30 played days. The engine never needs the days before."""
     cents: dict[int, dict[tuple[int, str], int]] = defaultdict(dict)
     for row in prices:
