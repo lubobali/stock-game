@@ -80,6 +80,13 @@ resources:
       volume_type: MANAGED
       lifecycle:
         prevent_destroy: true
+    ai_moves:
+      catalog_name: workspace
+      schema_name: ${resources.schemas.price_tables.name}
+      name: ai_moves
+      volume_type: MANAGED
+      lifecycle:
+        prevent_destroy: true
     progress:
       catalog_name: workspace
       schema_name: ${resources.schemas.backup.name}
@@ -154,6 +161,24 @@ resources:
           spec:
             environment_version: "4"
             dependencies: ["databricks-sdk==0.176.0", "psycopg[binary]==3.3.10"]
+
+    ai_job:
+      name: stock-game-ai
+      description: Plays every move of the AIs again. The game gets the results only if every total is right.
+      # No schedule: it runs by hand, after new answers are approved.
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      performance_target: STANDARD
+      email_notifications: *email_me
+      tasks:
+        - task_key: ai
+          timeout_seconds: 900
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./pipeline/jobs/run_step.py
+            parameters: ["${workspace.file_path}", ai, "workspace.${resources.schemas.price_tables.name}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", "/Volumes/workspace/${resources.schemas.price_tables.name}/${resources.volumes.ai_moves.name}", "${resources.apps.stock_game.service_principal_client_id}"]
+          environment_key: small
+      environments: *small
 
     nightly:
       name: stock-game-nightly

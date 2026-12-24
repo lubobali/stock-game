@@ -49,3 +49,23 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 | solve | 17.5 minutes, 15 of them calculating | 3.1 minutes, everything was known |
 | send | 0.5 minutes | 0.5 minutes |
 | **All** | **25 minutes** | **10 minutes** |
+
+## The results of the AIs
+
+The saved answers stay on the computer that asked the AIs, because they have prices in them. `../players` takes out only the moves. One job on Databricks, `stock-game-ai`, does the rest:
+
+| Part | What happens |
+|---|---|
+| Play again | Our engine plays every move with the prices that the game shows now. A missing, double or changed day stops everything. So does another total, or one that is better than the perfect answer |
+| Results | Money after every day, average return, wins, ties, and unusable answers by kind. A win is the most money of the 4 AIs in a level. If more than one has it, it is a tie. "Do nothing" and "Random" are only there to compare, so they have no place |
+| Open levels | A level is open when all 4 AIs and the 2 simple players have finished it, and every level before it is open. Only open levels are in the results |
+| Gate | The same gate as for the prices. All tables go live together, or nothing changes |
+
+**Old results never fit new prices by accident.** The game asks `market.ai_shown` for the version. It is empty as soon as one level has other prices than the AIs had.
+
+New answers:
+1. In `../players`: `python -m stock_players.export ../data/key ../data/ai_releases`. It prints the name of the new folder.
+2. Rehearse everything on this computer, and approve it: `PYTHONPATH=../app/tools uvx uv@0.13.15 run python tools/approve_ai.py ../data/key ../data/ai_releases/NAME .`
+3. Upload the folder with `tools/upload_release.py`, commit `approved_ai.json`, and start the job by hand.
+
+**A limit:** the total of each day shows how prices moved, so the game must never send the days that a player hasn't reached yet.

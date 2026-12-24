@@ -3,11 +3,12 @@
 import traceback
 from pathlib import Path
 
-from stock_pipeline.publish import GateError
+from stock_pipeline.ai_play import WrongMovesError
 from stock_pipeline.release import WrongFilesError
+from stock_pipeline.shelf import GateError
 
 # We wrote these messages ourselves. They have only names, counts and file names.
-SAFE = (GateError, WrongFilesError)
+SAFE = (GateError, WrongFilesError, WrongMovesError)
 
 
 def safe_message(problem: BaseException) -> str:

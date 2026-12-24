@@ -24,7 +24,7 @@ COPIES = "/Volumes/workspace/stock_game_backup/progress"
 PRICES = "/Volumes/workspace/stock_game_prices/files"
 PRICE_TABLE = "workspace.stock_game_prices.level_prices"
 PIPELINE = "stock-game-prices"
-JOBS = ("stock-game-nightly", "stock-game-keep-on", "stock-game-prices")
+JOBS = ("stock-game-nightly", "stock-game-keep-on", "stock-game-prices", "stock-game-ai")
 
 
 class NoAnswerError(Exception):
