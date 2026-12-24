@@ -198,8 +198,9 @@ resources:
       name: stock-game-keep-on
       description: Turns the app on again if it is off for any reason, and fails if the game doesn't work.
       schedule:
-        # Between the nightly restarts. If the two still meet, this one never turns the app off.
-        quartz_cron_expression: "0 15,45 * * * ?"
+        # Every 5 minutes, but not in the hours of the nightly restart. That job brings the app back
+        # itself. If the two still meet, this one never turns the app off.
+        quartz_cron_expression: "0 0/5 0,2-4,6-23 * * ?"
         timezone_id: America/Chicago
       max_concurrent_runs: 1
       timeout_seconds: 1500  # app_power.py must fit in

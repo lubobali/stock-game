@@ -9,7 +9,7 @@ Only `restart` may turn the app off. A job that fails sends an email.
 import sys
 import time
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from databricks.sdk import WorkspaceClient
@@ -48,10 +48,16 @@ def keep_on(
     read_progress: Callable[[], object],
     tries: int = RUN_TIME // 5,
     pause: float = 5,
+    *,
+    always_read: bool = True,
 ) -> None:
-    """Turn the app on if it is off. Fail if it doesn't run soon or the saved days can't be read."""
+    """Turn the app on if it is off. Fail if it doesn't run soon or the saved days can't be read.
+
+    Without `always_read`, the saved days are read only after a repair, so the database can sleep.
+    """
     compute = apps.get(name).compute_status
-    if compute.state.value in OFF:
+    was_off = compute.state.value in OFF
+    if was_off:
         print(f"{name} is off: {compute.message}")
         try:
             apps.start_and_wait(name, timeout=START_TIME)
@@ -59,7 +65,30 @@ def keep_on(
             # The nightly restart may have been faster. What counts is if the app runs now.
             print(f"Could not start it: {error}")
     wait_until_it_runs(apps, name, tries, pause)
-    print(f"Saved days: {read_progress()}")
+    if was_off or always_read:
+        print(f"Saved days: {read_progress()}")
+
+
+def look(
+    apps: Any,  # noqa: ANN401
+    name: str,
+    read_progress: Callable[[], object],
+    minute: int,
+    tries: int = RUN_TIME // 5,
+    pause: float = 5,
+) -> None:
+    """One look, every 5 minutes. The first one of an hour also reads the saved days.
+
+    Every look tries to repair the app, but only the first one of an hour may fail. So a long
+    outage sends one email an hour, not twelve.
+    """
+    first = minute < 5
+    try:
+        keep_on(apps, name, read_progress, tries, pause, always_read=first)
+    except Exception as problem:
+        if first:
+            raise
+        print(f"Not repaired yet: {problem}")
 
 
 def main(what: str, name: str, endpoint: str = "") -> None:
@@ -72,7 +101,7 @@ def main(what: str, name: str, endpoint: str = "") -> None:
     if what == "restart":
         restart(databricks.apps, name)
     elif what == "keep_on":
-        keep_on(databricks.apps, name, read_progress)
+        look(databricks.apps, name, read_progress, datetime.now(UTC).minute)
     else:
         raise ValueError(what)
 

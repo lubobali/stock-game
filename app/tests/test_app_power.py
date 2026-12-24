@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from app_power import RUN_TIME, START_TIME, STOP_TIME, keep_on, restart
+from app_power import RUN_TIME, START_TIME, STOP_TIME, keep_on, look, restart
 
 
 class FakeApps:
@@ -160,6 +160,50 @@ def test_the_check_never_stops_an_app_that_the_restart_just_started(
     apps = ChangingApps(("STOPPED", "UNAVAILABLE"), next_state, ("ACTIVE", "RUNNING"))
     check(apps)
     assert apps.calls == ["start game"]
+
+
+def broken() -> None:
+    raise OSError("no database")
+
+
+def test_a_quick_look_at_a_healthy_app_lets_the_database_sleep() -> None:
+    look(FakeApps(), "game", broken, minute=35)
+
+
+def test_the_saved_days_are_read_once_an_hour() -> None:
+    with pytest.raises(OSError, match="no database"):
+        look(FakeApps(), "game", broken, minute=4)
+    look(FakeApps(), "game", broken, minute=5)
+
+
+def test_the_saved_days_are_read_after_every_repair(capsys: pytest.CaptureFixture[str]) -> None:
+    apps = FakeApps("STOPPED", "UNAVAILABLE")
+    look(apps, "game", lambda: 9, minute=35)
+    assert apps.calls == ["start game"]
+    assert "Saved days: 9" in capsys.readouterr().out
+
+
+def test_a_long_outage_is_tried_every_time_but_fails_only_once_an_hour(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    apps = FakeApps("STOPPED", "UNAVAILABLE", broken_starts=12)
+    failed = []
+    for minute in range(0, 60, 5):
+        try:
+            look(apps, "game", fine, minute=minute, tries=2, pause=0)
+        except RuntimeError:
+            failed.append(minute)
+    assert failed == [0]
+    assert len(apps.calls) == 12
+    assert "does not run" in capsys.readouterr().out
+
+
+def test_the_look_is_every_5_minutes_but_not_during_the_nightly_restart() -> None:
+    jobs = (Path(__file__).parents[2] / "databricks.yml").read_text()
+    nightly, keep = (jobs[jobs.index(f"    {name}:\n") :] for name in ("nightly", "keep_on"))
+    cron = r'quartz_cron_expression: "(.*?)"'
+    assert re.search(cron, nightly)[1] == "0 0 1,5 * * ?"  # type: ignore[index]
+    assert re.search(cron, keep)[1] == "0 0/5 0,2-4,6-23 * * ?"  # type: ignore[index]
 
 
 def test_all_steps_fit_into_the_time_of_their_task() -> None:
