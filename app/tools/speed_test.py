@@ -25,6 +25,7 @@ import httpx2
 import psycopg
 import uvicorn
 from databricks.sdk import WorkspaceClient
+from psycopg_pool import ConnectionPool
 
 from stock_app.database import open_pool
 from stock_app.progress import LAST_DAY, Progress
@@ -63,11 +64,11 @@ def problems(clicks: list[tuple[int, float]], rows: list[tuple[str, int, int]]) 
 
 
 @contextmanager
-def server(progress: Progress) -> Iterator[str]:
+def server(progress: Progress, pool: ConnectionPool) -> Iterator[str]:
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    web = uvicorn.Server(uvicorn.Config(create_app(progress), port=port, log_level="warning"))
+    web = uvicorn.Server(uvicorn.Config(create_app(progress, pool), port=port, log_level="warning"))
     thread = threading.Thread(target=web.run)
     thread.start()
     while not web.started:
@@ -138,7 +139,7 @@ def main(profile: str, what: str = "play") -> None:
         with open_pool(settings) as pool:
             progress = Progress(pool)
             progress.create_table()
-            with server(progress) as address:
+            with server(progress, pool) as address:
                 if what == "after_sleep":
                     found = first_click(address, databricks)
                 else:

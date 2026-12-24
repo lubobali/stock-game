@@ -1,0 +1,189 @@
+"""The requests of the game, as a browser sends them."""
+
+from collections.abc import Iterator
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from made_up_market import NAMES, add_ai_results, add_prices, cents
+from psycopg_pool import ConnectionPool
+
+from stock_app.game import Games
+from stock_app.progress import Progress
+from stock_app.web import create_app
+
+ANA = {"X-Forwarded-User": "ana"}
+BEN = {"X-Forwarded-User": "ben"}
+BUY = {"slot": "A", "side": "buy", "shares": 10}
+
+
+@pytest.fixture
+def client(games: Games, pool: ConnectionPool) -> Iterator[TestClient]:
+    """Ana is the player, if a test doesn't say another one."""
+    with TestClient(create_app(Progress(pool), pool), headers=ANA) as client:
+        yield client
+
+
+def finish(client: TestClient, level: int) -> dict:
+    client.post("/api/start", json={"level": level})
+    for day in range(1, 30, 5):
+        answer = client.post("/api/skip", json={"level": level, "day": day})
+    return answer.json()
+
+
+def test_a_new_player_can_start_level_1(client: TestClient) -> None:
+    expected = {"today": None, "next_level": 1, "finished_level": None}
+    assert client.get("/api/state").json() == expected
+
+
+def test_day_1(client: TestClient) -> None:
+    answer = client.post("/api/start", json={"level": 1})
+    assert answer.status_code == 200
+    today = answer.json()["today"]
+    assert (today["level"], today["day"], today["last_day"]) == (1, 1, 30)
+    assert today["cash"] == today["total"] == 1_000_000
+    assert (today["profit"], today["percent"], today["ahead_of"]) == (0, 0, 0)
+    assert [stock["name"] for stock in today["stocks"]] == list(NAMES)
+    assert today["rivals"] == [
+        {"name": name, "total": 1_000_000} for name in ("ChatGPT", "Claude", "Grok", "DeepSeek")
+    ]
+    assert client.get("/api/state").json() == answer.json()
+
+
+def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
+    client.post("/api/start", json={"level": 1})
+    client.post("/api/play", json={"level": 1, "day": 1, "orders": [BUY]})
+    more = {"slot": "A", "side": "buy", "shares": 5}
+    today = client.post("/api/play", json={"level": 1, "day": 2, "orders": [more]}).json()["today"]
+    one, two, three = (cents(1, 0, day) for day in (1, 2, 3))
+    paid = 10 * one + 5 * two
+    stock = today["stocks"][0]
+    assert stock["price"] == three
+    assert stock["history"] == [cents(1, 0, day) for day in range(-29, 4)]
+    assert stock["change"] == pytest.approx((three - two) / two * 10_000, abs=0.51)
+    assert (stock["shares"], stock["value"], stock["profit"]) == (15, 15 * three, 15 * three - paid)
+    assert stock["average_paid"] == pytest.approx(paid / 15, abs=0.51)
+    assert stock["clues"] == {
+        "trend": 30,
+        "low": 4_000,
+        "high": 12_000,
+        "activity": 150,
+        "risk": 210,
+        "risk_word": "medium",
+    }
+    assert today["cash"] == 1_000_000 - paid
+    assert today["total"] == today["cash"] + 15 * three
+    assert today["profit"] == today["total"] - 1_000_000
+    assert today["stocks"][1]["average_paid"] is None
+
+
+def test_the_player_sees_who_is_behind(client: TestClient) -> None:
+    client.post("/api/start", json={"level": 1})
+    today = client.post("/api/skip", json={"level": 1, "day": 1}).json()["today"]
+    totals = [rival["total"] for rival in today["rivals"]]
+    assert totals == sorted(totals, reverse=True)
+    assert today["ahead_of"] == sum(total < 1_000_000 for total in totals)
+    first = {i: cents(1, i, 1) for i in range(4)}
+    expected = {1_000_000 + 50 * (cents(1, i, 6) - first[i]) for i in range(4)}
+    assert set(totals) == expected
+
+
+def test_an_old_click_gets_the_real_state(client: TestClient) -> None:
+    client.post("/api/start", json={"level": 1})
+    click = {"level": 1, "day": 1, "orders": [BUY]}
+    first = client.post("/api/play", json=click)
+    again = client.post("/api/play", json=click)
+    assert (first.status_code, again.status_code) == (200, 409)
+    assert again.json() == first.json()
+
+
+def test_wrong_orders_get_a_simple_message(client: TestClient) -> None:
+    client.post("/api/start", json={"level": 1})
+    click = {"level": 1, "day": 1, "orders": [{**BUY, "shares": 100_000}]}
+    answer = client.post("/api/play", json=click)
+    assert answer.status_code == 422
+    assert answer.json() == {"message": "You don't have enough money for these orders."}
+
+
+@pytest.mark.parametrize("path", ["play", "skip"])
+@pytest.mark.parametrize("change", [{"day": 2}, {"day": 30}, {"level": 2}])
+def test_a_future_day_or_level_is_refused(
+    client: TestClient, path: str, change: dict[str, int]
+) -> None:
+    before = client.post("/api/start", json={"level": 1}).json()
+    orders = {"orders": []} if path == "play" else {}
+    answer = client.post(f"/api/{path}", json={"level": 1, "day": 1, **orders, **change})
+    assert answer.status_code == 409
+    assert answer.json() == before
+
+
+def test_levels_open_one_after_the_other(client: TestClient) -> None:
+    assert client.post("/api/start", json={"level": 2}).status_code == 409
+    assert finish(client, 1) == {"today": None, "next_level": 2, "finished_level": 1}
+    finish(client, 2)
+    assert finish(client, 3) == {"today": None, "next_level": None, "finished_level": 3}
+    assert client.post("/api/start", json={"level": 4}).status_code == 422
+
+
+def test_nothing_is_open_while_prices_and_ai_results_do_not_fit(
+    client: TestClient, market: psycopg.Connection
+) -> None:
+    playing = client.post("/api/start", json={"level": 1}).json()
+    add_prices(market, "prices-2", change=700)
+    nothing = {"today": None, "next_level": None, "finished_level": None}
+    assert client.get("/api/state", headers=BEN).json() == nothing
+    assert client.get("/api/state").json() == playing  # A started level goes on.
+    add_ai_results(market, "ai-2", change=700)
+    assert client.get("/api/state", headers=BEN).json()["next_level"] == 1
+
+
+def test_nobody_can_play_as_another_player(client: TestClient) -> None:
+    client.post("/api/start", json={"level": 1})
+    assert client.get("/api/state?player=ana", headers=BEN).json()["today"] is None
+    click = {"level": 1, "player": "ana"}
+    assert client.post("/api/start", json=click, headers=BEN).status_code == 422
+
+
+def test_without_a_login_nothing_works(client: TestClient) -> None:
+    nobody = {"X-Forwarded-User": ""}
+    assert client.get("/api/state", headers=nobody).status_code == 401
+    for path in ("start", "play", "skip"):
+        answer = client.post(f"/api/{path}", json={"level": 1, "day": 1}, headers=nobody)
+        assert answer.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("site", "status"), [("same-origin", 200), ("cross-site", 403), ("none", 403)]
+)
+def test_another_website_can_not_click(client: TestClient, site: str, status: int) -> None:
+    answer = client.post("/api/start", json={"level": 1}, headers={"Sec-Fetch-Site": site})
+    assert answer.status_code == status
+
+
+def test_only_json_is_accepted(client: TestClient) -> None:
+    for kind in ("text/plain", "application/x-www-form-urlencoded"):
+        answer = client.post("/api/start", content='{"level": 1}', headers={"Content-Type": kind})
+        assert answer.status_code == 422
+    assert client.get("/api/state").json()["today"] is None
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        {**BUY, "slot": "F"},
+        {**BUY, "side": "hold"},
+        {**BUY, "shares": 0},
+        {**BUY, "shares": -1},
+        {**BUY, "shares": 1.5},
+        {**BUY, "shares": "10"},
+        {**BUY, "shares": True},
+        {**BUY, "shares": 10**30},
+        {**BUY, "price": 1},
+        {},
+    ],
+)
+def test_a_strange_order_saves_nothing(client: TestClient, order: dict) -> None:
+    before = client.post("/api/start", json={"level": 1}).json()
+    click = {"level": 1, "day": 1, "orders": [order]}
+    assert client.post("/api/play", json=click).status_code == 422
+    assert client.get("/api/state").json() == before

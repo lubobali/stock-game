@@ -3,8 +3,8 @@
 approve_ai.py KEY_FOLDER RELEASE_FOLDER PIPELINE_FOLDER ENGINE_FILE
 
 It plays every move again and sends the results through the real gate, into a temporary database.
-Only then it writes approved_ai.json: the name of the release, and the fingerprint of the results.
-Databricks must get exactly the same results. It prints no price.
+Only then it writes approved_ai.json: the name of the release, and the fingerprints of the prices
+and the results. Databricks must have the same prices and get the same results. It prints no price.
 """
 
 import json
@@ -53,7 +53,11 @@ def main(key_folder: str, release_folder: str, pipeline: str, engine_file: str) 
     if engine != Path(engine_file).read_text("utf-8").strip():
         sys.exit("The moves were made with another engine.")
     tables = rehearse(key, files)
-    approval = {"release": release.name, "results": name_of(AI, tables)}
+    approval = {
+        "release": release.name,
+        "prices": version_of(key),
+        "results": name_of(AI, tables),
+    }
     text = json.dumps(approval, indent=2) + "\n"
     (Path(pipeline) / "approved_ai.json").write_text(text)
     print(f"Approved: {len({row[0] for row in tables['ai_results']})} open levels")

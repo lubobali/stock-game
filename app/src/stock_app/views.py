@@ -1,0 +1,156 @@
+"""The only place that decides what a player may know. Nothing here reads a later day.
+
+Every question to the database stops at today. The answers have fixed fields, so a new column can
+never slip out. Money is in cents, and percents are in hundredths.
+"""
+
+from fractions import Fraction
+
+import psycopg
+from pydantic import BaseModel, ConfigDict
+from stock_engine.results import held_profit, percent_return, places
+from stock_engine.rounding import round_half_away
+
+from stock_app.game import Position
+from stock_app.market import DAYS, SLOTS, START_CASH, open_levels
+
+DAYS_BEFORE = 30
+AIS = ("ChatGPT", "Claude", "Grok", "DeepSeek")
+
+NAMES = "SELECT slot, name FROM market.levels WHERE version = %s AND level = %s"
+HISTORY = """
+SELECT slot, array_agg(cents ORDER BY day) FROM market.level_prices
+WHERE version = %s AND level = %s AND day BETWEEN %s AND %s GROUP BY slot
+"""
+CLUES = """
+SELECT slot, trend, low, high, activity, risk, risk_word FROM market.level_clues
+WHERE version = %s AND level = %s AND day = %s
+"""
+AI_TOTALS = """
+SELECT player, total FROM market.ai_days
+WHERE version = %s AND level = %s AND day = %s AND player = ANY(%s)
+"""
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Clues(Strict):
+    """`activity` is None if the volume before today was 0."""
+
+    trend: int
+    low: int
+    high: int
+    activity: int | None
+    risk: int
+    risk_word: str
+
+
+class Stock(Strict):
+    """`history` has the 30 days before the level and the days up to today."""
+
+    slot: str
+    name: str
+    price: int
+    change: int
+    history: list[int]
+    clues: Clues
+    shares: int
+    average_paid: int | None
+    value: int
+    profit: int
+
+
+class Rival(Strict):
+    name: str
+    total: int
+
+
+class Today(Strict):
+    """A level that is being played."""
+
+    level: int
+    day: int
+    last_day: int = DAYS
+    cash: int
+    total: int
+    profit: int
+    percent: int
+    ahead_of: int
+    stocks: list[Stock]
+    rivals: list[Rival]
+
+
+class State(Strict):
+    """`next_level` can be started now. `finished_level` is the last one that was played."""
+
+    today: Today | None
+    next_level: int | None
+    finished_level: int | None
+
+
+def show_state(connection: psycopg.Connection, now: Position | None) -> State:
+    if now is not None and not now.finished:
+        return State(today=show_today(connection, now), next_level=None, finished_level=None)
+    done = now.level if now else 0
+    ready = open_levels(connection)
+    return State(
+        today=None,
+        next_level=done + 1 if ready and done < ready.levels else None,
+        finished_level=done or None,
+    )
+
+
+def show_today(connection: psycopg.Connection, now: Position) -> Today:
+    if now.finished:
+        raise ValueError("this level is over")
+    where = [now.versions.prices, now.level]
+    names = dict(connection.execute(NAMES, where).fetchall())
+    history = dict(connection.execute(HISTORY, [*where, 1 - DAYS_BEFORE, now.day]).fetchall())
+    clues = {slot: rest for slot, *rest in connection.execute(CLUES, [*where, now.day])}
+    prices = now.round.prices_on(now.day)
+    profits = held_profit(now.portfolio, prices)
+    rivals = _rivals(connection, now)
+    return Today(
+        level=now.level,
+        day=now.day,
+        cash=now.portfolio.cash,
+        total=now.total,
+        profit=now.total - START_CASH,
+        percent=_hundredths(percent_return(now.total, START_CASH)),
+        ahead_of=sum(now.total > rival.total for rival in rivals),
+        stocks=[
+            Stock(
+                slot=slot,
+                name=names[slot],
+                price=prices[slot],
+                change=_hundredths(percent_return(history[slot][-1], history[slot][-2])),
+                history=history[slot],
+                clues=Clues(**dict(zip(Clues.model_fields, clues[slot], strict=True))),
+                shares=now.portfolio.shares(slot),
+                average_paid=_cents(now.portfolio.average_paid(slot)),
+                value=now.portfolio.shares(slot) * prices[slot],
+                profit=round_half_away(profits[slot]),
+            )
+            for slot in SLOTS
+        ],
+        rivals=rivals,
+    )
+
+
+def _rivals(connection: psycopg.Connection, now: Position) -> list[Rival]:
+    """The money of every AI at today's prices, best first. A trade doesn't change a total."""
+    where = [now.versions.ai, now.level, now.day, list(AIS)]
+    found = dict(connection.execute(AI_TOTALS, where).fetchall())
+    totals = {name: found[name] for name in AIS}
+    return [Rival(name=name, total=totals[name]) for name in places(totals)]
+
+
+def _cents(exact: Fraction | None) -> int | None:
+    return None if exact is None else round_half_away(exact)
+
+
+def _hundredths(percent: Fraction | None) -> int:
+    assert percent is not None  # Only a start without money has no percent.
+    return round_half_away(percent * 100)

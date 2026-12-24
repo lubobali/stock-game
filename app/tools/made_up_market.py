@@ -13,7 +13,7 @@ from stock_engine.play import Order, play_round
 PIPELINE = Path(__file__).parents[2] / "pipeline" / "src" / "stock_pipeline"
 SLOTS = ("A", "B", "C", "D", "E")
 NAMES = ("Apple Pie", "Blue Boats", "Cloud Cats", "Dream Doors", "Easy Eggs")
-AIS = ("chatgpt", "claude", "grok", "deepseek")
+AIS = ("ChatGPT", "Claude", "Grok", "DeepSeek")
 START_CASH = 1_000_000
 
 
@@ -57,6 +57,15 @@ def add_prices(
                     for day in range(-60, 31)
                 ],
             )
+            cursor.executemany(
+                "INSERT INTO market.level_clues"
+                " VALUES (%s, %s, %s, %s, %s, 4000, 12000, 150, 210, 'medium')",
+                [
+                    (version, level, SLOTS[slot], day, 10 * day + slot)
+                    for slot in range(5)
+                    for day in range(1, 31)
+                ],
+            )
         connection.execute(
             "INSERT INTO market.perfect_answers VALUES (%s, %s, %s, 10000000, 'made-up', 2000000)",
             [version, level, made_up_round(level, change).round_id],
@@ -85,7 +94,11 @@ def add_ai_results(
                 "INSERT INTO market.ai_results VALUES (%s, %s, %s, %s, %s)",
                 [version, level, player, game.round_id, days[-1].total],
             )
-    connection.execute("UPDATE market.ai_live SET version = %s, changes = changes + 1", [version])
+    connection.execute(
+        "UPDATE market.ai_live SET version = %s, changes = changes + 1,"
+        " prices = (SELECT version FROM market.live)",
+        [version],
+    )
 
 
 def create_market(connection: psycopg.Connection) -> None:

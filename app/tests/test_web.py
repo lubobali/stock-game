@@ -2,6 +2,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg_pool import ConnectionPool
 
 from stock_app.progress import Progress
 from stock_app.web import create_app
@@ -11,8 +12,8 @@ BEN = {"X-Forwarded-User": "ben"}
 
 
 @pytest.fixture
-def client(progress: Progress) -> Iterator[TestClient]:
-    with TestClient(create_app(progress)) as client:
+def client(progress: Progress, pool: ConnectionPool) -> Iterator[TestClient]:
+    with TestClient(create_app(progress, pool)) as client:
         yield client
 
 
@@ -58,8 +59,8 @@ def test_without_a_player_nothing_works(client: TestClient, headers: dict[str, s
     assert client.post("/api/next-day", json={"day": 1}, headers=headers).status_code == 401
 
 
-def test_on_this_computer_there_is_one_player(progress: Progress) -> None:
-    with TestClient(create_app(progress, local_player="me")) as client:
+def test_on_this_computer_there_is_one_player(progress: Progress, pool: ConnectionPool) -> None:
+    with TestClient(create_app(progress, pool, local_player="me")) as client:
         client.post("/api/next-day", json={"day": 1})
         assert client.get("/api/game").json()["day"] == 2
     assert progress.day("me") == 2
@@ -72,5 +73,15 @@ def test_a_wrong_request_changes_nothing(client: TestClient, body: object) -> No
 
 
 def test_the_browser_always_asks_for_the_newest(client: TestClient) -> None:
-    for path in ["/", "/api/game", "/static/page.js"]:
-        assert client.get(path, headers=ANA).headers["cache-control"] == "no-cache"
+    for path in ["/", "/static/page.js"]:
+        assert client.get(path).headers["cache-control"] == "no-cache"
+
+
+def test_a_private_answer_is_never_stored(client: TestClient) -> None:
+    assert client.get("/api/game", headers=ANA).headers["cache-control"] == "no-store"
+
+
+def test_the_page_can_load_only_our_own_files(client: TestClient) -> None:
+    rules = client.get("/").headers["content-security-policy"]
+    assert "default-src 'self'" in rules
+    assert "frame-ancestors 'none'" in rules

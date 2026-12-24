@@ -86,7 +86,7 @@ def send_results(root: Path, schema: str, endpoint: str, releases: str, app: str
     spark = SparkSession.builder.getOrCreate()
     with open_database(WorkspaceClient(), endpoint) as game:
         game.autocommit = True
-        print(send_results(spark, schema, files, approved["results"], game, app))
+        print(send_results(spark, schema, files, approved, game, app))
 
 
 if __name__ == "__main__":

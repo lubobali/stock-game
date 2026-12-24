@@ -4,6 +4,7 @@ import psycopg
 import pytest
 from local_postgres import local_postgres
 from made_up_market import add_ai_results, add_prices, create_market
+from psycopg_pool import ConnectionPool
 
 from stock_app.database import open_pool
 from stock_app.game import Games
@@ -17,14 +18,19 @@ def settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str
 
 
 @pytest.fixture
-def progress(settings: dict[str, str]) -> Iterator[Progress]:
-    """Progress in a real database that is empty before every test."""
+def pool(settings: dict[str, str]) -> Iterator[ConnectionPool]:
     with open_pool(settings) as pool:
-        with pool.connection() as connection:
-            connection.execute("DROP SCHEMA IF EXISTS game CASCADE")
-        progress = Progress(pool)
-        progress.create_table()
-        yield progress
+        yield pool
+
+
+@pytest.fixture
+def progress(pool: ConnectionPool) -> Progress:
+    """Progress in a real database that is empty before every test."""
+    with pool.connection() as connection:
+        connection.execute("DROP SCHEMA IF EXISTS game CASCADE")
+    progress = Progress(pool)
+    progress.create_table()
+    return progress
 
 
 @pytest.fixture
@@ -45,9 +51,8 @@ def market(settings: dict[str, str]) -> Iterator[psycopg.Connection]:
 
 
 @pytest.fixture
-def games(settings: dict[str, str], market: psycopg.Connection) -> Iterator[Games]:
+def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
     """The real game, before anybody has played."""
-    with open_pool(settings) as pool:
-        games = Games(pool)
-        games.create_tables()
-        yield games
+    games = Games(pool)
+    games.create_tables()
+    return games

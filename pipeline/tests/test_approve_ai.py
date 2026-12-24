@@ -51,7 +51,11 @@ def test_a_good_release_is_approved(
     release = save_release(tmp_path, *all_games(LEVELS))
     approve_ai(key, release, tmp_path)
     approved = json.loads((tmp_path / "approved_ai.json").read_text())
-    assert approved == {"release": release.name, "results": right_results(*all_games(LEVELS))}
+    assert approved == {
+        "release": release.name,
+        "prices": json.loads((tmp_path / "approved.json").read_text())["rows"]["2"],
+        "results": right_results(*all_games(LEVELS)),
+    }
     assert "2 open levels" in capsys.readouterr().out
 
 

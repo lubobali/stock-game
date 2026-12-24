@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import uvicorn
 
 from stock_app.database import open_pool
+from stock_app.game import Games
 from stock_app.progress import Progress
 from stock_app.web import create_app
 
@@ -21,7 +22,8 @@ def start(settings: Mapping[str, str], local_player: str | None = None) -> None:
     with open_pool(settings) as pool:
         progress = Progress(pool)
         progress.create_table()
-        uvicorn.run(create_app(progress, local_player), host=host, port=port)
+        Games(pool).create_tables()
+        uvicorn.run(create_app(progress, pool, local_player), host=host, port=port)
 
 
 if __name__ == "__main__":

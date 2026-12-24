@@ -59,7 +59,7 @@ def save(
     """Save the tables as a version and make it live.
 
     `expected` is what was live when this job started: if it changed since then, this job is too
-    late. `check` gets what is live now, and stops the change with a GateError.
+    late. `check` runs inside the change and gets what is live now. It stops all with a GateError.
     """
     if connection.info.transaction_status is not TransactionStatus.IDLE:
         raise GateError("another change is still open on this connection")

@@ -19,7 +19,7 @@ from pyspark.sql import SparkSession
 from stock_pipeline import ai_tasks, release
 from stock_pipeline.ai_gate import AI, set_up_results
 from stock_pipeline.ai_results import RESULT_COLUMNS
-from stock_pipeline.publish import set_up
+from stock_pipeline.publish import MARKET, set_up
 from stock_pipeline.shelf import Live, live_on, name_of
 
 SCHEMA = "test_ai"
@@ -52,6 +52,8 @@ class Job:
         patch.setattr(run_step, "WorkspaceClient", lambda: None)
         patch.setattr(lakebase, "open_database", lambda *_: psycopg.connect(**server))
         patch.setattr(sys, "path", [*sys.path])
+        with self.game() as game:
+            self.prices = live_on(game, MARKET).version
         self.right = right_results(*all_games((1, 2)))
         self.use(*all_games((1, 2)), results=self.right)
 
@@ -59,7 +61,9 @@ class Job:
         """This release is uploaded and approved, with these results."""
         folder = save_release(self.folder / "volume", moves, games, engine or self.engine)
         approved = self.code / "pipeline" / "approved_ai.json"
-        approved.write_text(json.dumps({"release": folder.name, "results": results}))
+        approved.write_text(
+            json.dumps({"release": folder.name, "prices": self.prices, "results": results})
+        )
         self.release = folder
 
     def run(self) -> None:
@@ -243,3 +247,12 @@ def test_the_job_is_safe_to_start() -> None:
     assert JOB["email_notifications"]["on_failure"] == ["${workspace.current_user.userName}"]
     assert VOLUME["lifecycle"]["prevent_destroy"]
     assert VOLUME["schema_name"] == "${resources.schemas.price_tables.name}"
+
+
+def test_results_for_other_prices_stay_out(job: Job) -> None:
+    """Only a price of level 3 is different, and the AIs didn't play it."""
+    with job.game() as game:
+        show_prices(game, (1, 2, 3), other=3)
+    with pytest.raises(SystemExit, match="other prices than the rehearsal"):
+        job.run()
+    assert job.live() == Live(None, 0)

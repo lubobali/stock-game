@@ -10,7 +10,7 @@ from stock_pipeline.ai_gate import AI, publish_results, read_market, set_up_resu
 from stock_pipeline.ai_play import play_again
 from stock_pipeline.ai_results import RESULT_COLUMNS, result_tables
 from stock_pipeline.publish import MARKET, set_up
-from stock_pipeline.shelf import GateError, Live, live_on, name_of
+from stock_pipeline.shelf import GateError, Live, live_on, name_of, read_rows, save
 
 NOTHING = Live(None, 0)
 Tables = dict[str, list[tuple]]
@@ -117,12 +117,27 @@ def test_a_stop_in_the_middle_changes_nothing(
     assert not any(saved(database, name_of(AI, more)).values())
 
 
+def test_results_are_shown_only_with_the_exact_prices_they_were_made_with(
+    database: psycopg.Connection,
+) -> None:
+    tables, prices = results(database), live_on(database, MARKET)
+    first = publish(database, tables, NOTHING)
+    # One clue is different. The prices of the 30 days and the perfect answers are the same.
+    old = {name: read_rows(database, name, MARKET, prices.version) for name in MARKET.columns}
+    level, slot, day, trend, *rest = old["level_clues"][0]
+    clues = [(level, slot, day, trend + 1, *rest), *old["level_clues"][1:]]
+    save(database, MARKET, {**old, "level_clues": clues}, prices, lambda _: None)
+    assert shown(database) is None
+    # The same results are checked again with these prices, and then they fit.
+    second = publish(database, results(database), first)
+    assert second == Live(first.version, first.changes + 1)
+    assert shown(database) == first.version
+
+
 def test_old_results_disappear_when_the_prices_of_their_level_change(
     database: psycopg.Connection,
 ) -> None:
     first = publish(database, results(database, (1, 2)), NOTHING)
-    show_prices(database, (1, 2, 3), other=3)  # The AIs didn't play level 3
-    assert shown(database) == first.version
     show_prices(database, (1, 2, 3), other=2)
     assert shown(database) is None
     # Level 1 is still right, so it can go live alone although it is fewer.
@@ -141,6 +156,18 @@ def test_setting_up_again_keeps_everything(database: psycopg.Connection) -> None
     set_up(database)
     set_up_results(database)
     assert live_on(database, AI) == first
+    assert shown(database) == first.version
+
+
+def test_a_database_from_before_the_pairs_shows_nothing_until_the_next_job(
+    database: psycopg.Connection,
+) -> None:
+    first = publish(database, results(database), NOTHING)
+    database.execute("DROP VIEW market.ai_shown")
+    database.execute("ALTER TABLE market.ai_live DROP COLUMN prices")
+    set_up_results(database)
+    assert shown(database) is None
+    publish(database, results(database), first)
     assert shown(database) == first.version
 
 

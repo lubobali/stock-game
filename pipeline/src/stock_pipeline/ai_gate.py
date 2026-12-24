@@ -9,7 +9,7 @@ from stock_pipeline.ai_results import RESULT_COLUMNS
 from stock_pipeline.fingerprint import Tables
 from stock_pipeline.perfect import Answer, PriceRow, game_rounds
 from stock_pipeline.publish import MARKET
-from stock_pipeline.shelf import GateError, Live, Shelf, live_on, save
+from stock_pipeline.shelf import GateError, Live, Shelf, live_on, name_of, save
 
 AI = Shelf(RESULT_COLUMNS, versions="ai_versions", live="ai_live")
 
@@ -50,18 +50,20 @@ CREATE TABLE IF NOT EXISTS market.ai_leaderboard (
     wrong_form integer NOT NULL, against_rules integer NOT NULL,
     PRIMARY KEY (version, player)
 );
--- The game asks this first. It is empty if one level has other prices now than the AIs had.
+-- The prices that the live results were made with. Older databases don't have this column yet.
+ALTER TABLE market.ai_live ADD COLUMN IF NOT EXISTS prices text REFERENCES market.versions;
+-- The game asks this first. It is empty if the live prices or clues are not exactly the ones that
+-- the AIs had.
 CREATE OR REPLACE VIEW market.ai_shown AS
 SELECT ai.version
-FROM market.ai_live AS ai
-WHERE ai.version IS NOT NULL AND NOT EXISTS (
-    SELECT FROM market.ai_results AS result
-    WHERE result.version = ai.version AND NOT EXISTS (
-        SELECT FROM market.perfect_answers AS answer
-        JOIN market.live AS prices ON prices.version = answer.version
-        WHERE answer.level = result.level AND answer.round_id = result.round_id
-    )
-);
+FROM market.ai_live AS ai JOIN market.live AS now ON now.version = ai.prices
+WHERE ai.version IS NOT NULL;
+"""
+
+PAIR = """
+UPDATE market.ai_live
+SET prices = %s, changes = changes + CASE WHEN version = %s THEN 1 ELSE 0 END
+WHERE prices IS DISTINCT FROM %s
 """
 
 
@@ -107,6 +109,8 @@ def publish_results(
             raise GateError("the prices changed during this job")
         if _count_shown(connection) > len(levels):
             raise GateError("these results have fewer levels than the live ones")
+        # Other prices with the same results are a change too.
+        connection.execute(PAIR, [prices.version, name_of(AI, tables), prices.version])
 
     return save(connection, AI, tables, expected, check)
 

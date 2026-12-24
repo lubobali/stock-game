@@ -19,26 +19,31 @@ def send_results(
     spark: SparkSession,
     schema: str,
     files: Mapping[str, bytes],
-    approved: str,
+    approved: Mapping[str, str],
     game: psycopg.Connection,
     app: str,
 ) -> Live:
-    """`approved` is the fingerprint of the results in the rehearsal. Returns what is live now."""
+    """`approved` has the fingerprints of the prices and the results in the rehearsal.
+
+    Returns what is live now.
+    """
     set_up(game)
     set_up_results(game)
     let_read(game, app)
     expected, prices = live_on(game, AI), live(game)
+    if prices.version != approved["prices"]:
+        raise GateError("the game has other prices than the rehearsal")
     moves, games = read_games(files)
     rounds, best = read_market(game, prices.version, {row.level for row in games})
     tables = result_tables(play_again(moves, games, rounds, best))
-    _check(tables, approved)
+    _check(tables, approved["results"])
     for name, rows in tables.items():
         write_table(spark, f"{schema}.{name}", _types(name), rows)
     # The game gets what is really in the tables, and only if nothing changed on the way.
     saved = {
         name: [tuple(row) for row in spark.table(f"{schema}.{name}").collect()] for name in tables
     }
-    _check(saved, approved)
+    _check(saved, approved["results"])
     return publish_results(game, saved, prices, expected)
 
 

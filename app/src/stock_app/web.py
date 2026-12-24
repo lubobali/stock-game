@@ -7,11 +7,15 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, StrictInt
 
+from stock_app.api import game_requests
 from stock_app.progress import LAST_DAY, Progress
 
 STATIC = Path(__file__).parent / "static"
+# The page loads nothing from other websites, and no other website can show it in a frame.
+ONLY_OURS = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 
 class Game(BaseModel):
@@ -23,7 +27,9 @@ class Click(BaseModel):
     day: StrictInt
 
 
-def create_app(progress: Progress, local_player: str | None = None) -> FastAPI:
+def create_app(
+    progress: Progress, pool: ConnectionPool, local_player: str | None = None
+) -> FastAPI:
     """`local_player` is only for our own computer, where nobody logs in."""
     app = FastAPI(title="Stock game", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -37,11 +43,14 @@ def create_app(progress: Progress, local_player: str | None = None) -> FastAPI:
     Player = Annotated[str, Depends(who_plays)]
 
     @app.middleware("http")
-    async def always_newest(
+    async def safe_and_newest(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-cache"
+        private = request.url.path.startswith("/api/")
+        response.headers["Cache-Control"] = "no-store" if private else "no-cache"
+        response.headers["Content-Security-Policy"] = ONLY_OURS
+        response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
     @app.get("/")
@@ -58,5 +67,6 @@ def create_app(progress: Progress, local_player: str | None = None) -> FastAPI:
             response.status_code = 409  # Not the current day. The answer brings the real one.
         return Game(day=progress.day(player))
 
+    app.include_router(game_requests(pool, who_plays))
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
