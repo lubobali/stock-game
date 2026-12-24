@@ -44,7 +44,7 @@ resources:
   apps:
     stock_game:
       name: stock-game
-      description: Trade five stocks for 30 days against three AI players.
+      description: Trade five stocks for 30 days against four AI players.
       source_code_path: ./app
       permissions:
         # Everybody we add to the workspace may play, and nothing more.

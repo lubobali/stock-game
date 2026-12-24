@@ -123,6 +123,8 @@ jobs:
         run: uv run --locked ruff check .
       - name: Ruff format
         run: uv run --locked ruff format --check .
+      - name: Only this folder, like on Databricks
+        run: tools/try_alone.sh
       - name: All tests
         run: uv run --locked pytest
 

@@ -910,6 +910,7 @@ dependencies = [
     { name = "databricks-sdk" },
     { name = "fastapi" },
     { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "stock-engine" },
     { name = "uvicorn" },
 ]
 
@@ -925,6 +926,7 @@ requires-dist = [
     { name = "databricks-sdk", specifier = "==0.176.0" },
     { name = "fastapi", specifier = "==0.168.1" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = "==3.3.10" },
+    { name = "stock-engine", path = "packages/stock_engine-1.0.0-py3-none-any.whl" },
     { name = "uvicorn", specifier = "==0.57.0" },
 ]
 
@@ -933,6 +935,14 @@ dev = [
     { name = "httpx2", specifier = "==2.18.1" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "ruff", specifier = "==0.17.7" },
+]
+
+[[package]]
+name = "stock-engine"
+version = "1.0.0"
+source = { path = "packages/stock_engine-1.0.0-py3-none-any.whl" }
+wheels = [
+    { filename = "stock_engine-1.0.0-py3-none-any.whl", hash = "sha256:531d6737fae570eb50fae5a462f2a6b74ca898d5715bae05958ed498be5f10f8" },
 ]
 
 [[package]]

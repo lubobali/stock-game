@@ -6,6 +6,8 @@ The web page of the stock game. At the moment it is a small test page: a day num
 - Run every check: `./check.sh`. The tests use a real, empty Postgres and never touch Databricks.
 - Put it on Databricks, from the folder above: `databricks bundle deploy && databricks bundle run stock_game`. This also makes the database.
 
+- The game engine comes as one file in `packages/`, made from the approved copy in `../engine`: `PYTHONPATH=../engine/tools uv run python tools/pack_engine.py`. A test compares every file. `tools/try_alone.sh` installs only this folder in an empty place, like Databricks does.
+
 How it works:
 
 - The server decides which day it is. Every finished day is one row in Postgres (Lakebase on Databricks).

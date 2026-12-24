@@ -7,6 +7,7 @@ dependencies = [
     "databricks-sdk==0.176.0",
     "fastapi==0.168.1",
     "psycopg[binary,pool]==3.3.10",
+    "stock-engine==1.0.0",
     "uvicorn==0.57.0",
 ]
 
@@ -25,9 +26,13 @@ build-backend = "uv_build"
 # Only packages that are at least 7 days old.
 exclude-newer = "2026-12-15T00:00:00Z"
 
+[tool.uv.sources]
+# Made by tools/pack_engine.py. Databricks gets only this folder.
+stock-engine = { path = "packages/stock_engine-1.0.0-py3-none-any.whl" }
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["jobs", "tools"]
+pythonpath = ["jobs", "tools", "../engine/tools"]
 addopts = "--strict-markers --strict-config"
 xfail_strict = true
 filterwarnings = ["error"]
