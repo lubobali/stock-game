@@ -38,4 +38,14 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 
 **Tried on Databricks on December 23, 2026, with 3 made-up levels:** the game's test copy got exactly the approved rows, in 10 minutes. Files with planted mistakes were stopped by 5 of the 9 checks, one changed file was stopped before the build, and the test copy kept the good version both times.
 
-**The first 3 real levels, the same evening:** all 9 checks found 0 bad rows, and the rows in the game's database have the approved fingerprint. A second run changed nothing. One run takes about 10 minutes, and about 5 of them are waiting for Databricks to start. All 100 levels are not there yet.
+**The first 3 real levels, the same evening:** all 9 checks found 0 bad rows, and the rows in the game's database have the approved fingerprint. A second run changed nothing. One run takes about 10 minutes, and about 5 of them are waiting for Databricks to start.
+
+**All 100 levels, December 23, 2026:** 0 bad rows, and all 162,019 rows in the game's database have the approved fingerprint, so 100 of 100 perfect totals are right. The game changed once, from 3 to 100 levels. A second run changed nothing.
+
+| Step | First run | Second run |
+|---|---|---|
+| start | 3.5 minutes | 3.6 minutes |
+| build | 3.2 minutes | 3.0 minutes |
+| solve | 17.5 minutes, 15 of them calculating | 3.1 minutes, everything was known |
+| send | 0.5 minutes | 0.5 minutes |
+| **All** | **25 minutes** | **10 minutes** |
