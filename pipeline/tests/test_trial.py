@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from trial import trial_bundle
+from market import Market
+from trial import make_release, trial_bundle
 
 TEXT = (Path(__file__).parents[2] / "databricks.yml").read_text()
 
@@ -28,3 +29,9 @@ def test_a_real_place_that_is_left_stops_the_trial() -> None:
     changed = changed.replace("description: Builds the levels", "description: production")
     with pytest.raises(ValueError, match="production"):
         trial_bundle(changed, "made-up", 3, "the-app")
+
+
+def test_files_of_an_older_try_stop_the_trial(tmp_path: Path) -> None:
+    (tmp_path / "draft").mkdir()
+    with pytest.raises(FileExistsError):
+        make_release(Market(None), tmp_path, "engine-1")

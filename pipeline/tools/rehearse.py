@@ -44,6 +44,8 @@ def main(folder: str, approved_file: str) -> None:
     again = perfect_answers(prices, engine, answers, orders)
     same = again == (answers, orders)
     print(f"the saved orders give the same answers again: {same}")
+    saved = sorted(Answer(*row) for row in key["perfect_answers"])
+    print(f"the answers are the same as in the key: {sorted(answers) == saved}")
 
     tables = {**key, "perfect_answers": answers, "perfect_orders": orders}
     approved = json.loads(Path(approved_file).read_text("utf-8"))["rows"][str(len(levels))]

@@ -8,7 +8,7 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 | Silver | Whole cents and real dates. Nothing is repaired: wrong text becomes empty, and a check finds it |
 | Gold | For each level: 5 stocks, 281 days of prices, and 4 clues for each of the 30 played days |
 | Checks | 9 checks. They report only names and counts, never a price |
-| Perfect answers | The game's own engine finds the most money anyone could have made in each level. Saved answers are used again only for the same prices, limit and engine, and are always played again |
+| Perfect answers | The game's own engine finds the most money anyone could have made in each level. Saved answers are used again only for the same prices, limit and engine, and are always played again. If their orders don't fit, the level is calculated again |
 | Gate | Everything goes to the game's database in one step, or not at all. It accepts only the approved rows: `approved.json` has the fingerprint of the answer key. If a check failed or is missing, the game keeps the old version |
 
 **Two programs must agree.** `../prices` calculates the same tables with plain Python and exact fractions. On December 23, 2026, all 251,200 clean prices, 140,500 level prices and 15,000 clue rows were equal.
@@ -21,7 +21,7 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 - Compare with the real files on this computer: `uvx uv@0.13.15 run python tools/compare.py RELEASE_FOLDER KEY_FOLDER`
 - Try the perfect answers and the gate with the real levels, in a temporary database on this computer (about 2 minutes): `PYTHONPATH=../app/tools uvx uv@0.13.15 run python tools/rehearse.py KEY_FOLDER approved.json`. On December 23, 2026, 100 of 100 totals and all 5,919 orders were equal.
 
-**Errors are quiet.** An unexpected error shows only its kind and the line of code, because its text could have a price in it.
+**Errors are quiet.** An unexpected error shows only its kind and the line of code, because its text could have a price in it. This is true for every step that is our own code. Databricks writes the errors of the build itself, and only the owner can see them.
 
 ## The job
 
@@ -36,6 +36,6 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 
 **A change from the plan:** every run reads the complete release again, without Auto Loader. Auto Loader adds only new files, so a second release would mix with the first one.
 
-**Tried on Databricks on December 23, 2026, with 3 made-up levels:** the game's test copy got exactly the approved rows, in 10 minutes. Files with planted mistakes were stopped by 5 of the 9 checks, one changed file was stopped before anything was read, and the test copy kept the good version both times.
+**Tried on Databricks on December 23, 2026, with 3 made-up levels:** the game's test copy got exactly the approved rows, in 10 minutes. Files with planted mistakes were stopped by 5 of the 9 checks, one changed file was stopped before the build, and the test copy kept the good version both times.
 
 **The first 3 real levels, the same evening:** all 9 checks found 0 bad rows, and the rows in the game's database have the approved fingerprint. A second run changed nothing. One run takes about 10 minutes, and about 5 of them are waiting for Databricks to start. All 100 levels are not there yet.

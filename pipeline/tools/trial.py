@@ -74,6 +74,7 @@ def plant_mistakes(market: Market) -> None:
 
 def make_release(market: Market, releases: Path, engine: str) -> str:
     draft = releases / "draft"
+    draft.mkdir()  # Stops if files of an older try are still there.
     market.write(draft)
     manifest = json.dumps({"engine": engine, "files": fingerprints(draft)}).encode()
     (draft / "manifest.json").write_bytes(manifest)
