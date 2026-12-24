@@ -22,7 +22,7 @@ variables:
     default: 094718abafaa80eef0f483bb5bfc5b1af8c711c9f86acae4032296f2af38d3d2
   level_count:
     description: How many levels the pipeline builds, from level 1.
-    default: 3
+    default: 100
 
 resources:
   postgres_projects:

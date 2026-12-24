@@ -29,7 +29,7 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 
 - Upload the approved files. It never overwrites, and reads every file back:
   `uvx uv@0.13.15 run python tools/upload_release.py PROFILE ../data/releases APPROVED_NAME VOLUME_FOLDER`
-- `databricks.yml` starts with 3 levels. The weekly schedule is paused until the first runs are checked by hand.
+- `databricks.yml` builds all 100 levels. The weekly schedule is paused until the first runs are checked by hand.
 
 - **The game may only read the prices.** `start` gives its login the right to read, and no other right.
 - **Try the job on Databricks with made-up prices:** `PYTHONPATH=tests uvx uv@0.13.15 run python tools/trial.py NEW_FOLDER RELEASES_FOLDER APP_LOGIN` makes a complete copy of the job with its own tables and files. It sends to a copy of the game's database, so the real game is never touched. Make that copy first; it deletes itself after a day: `databricks postgres create-branch projects/stock-game trial --ttl 1d`. With `bad` at the end, the files have planted mistakes.
