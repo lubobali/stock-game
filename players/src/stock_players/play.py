@@ -1,21 +1,36 @@
 """One AI plays one level. The engine counts everything."""
 
+import json
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
 from hashlib import sha256
+from importlib.metadata import version
 
 import httpx
 from stock_engine.play import DayResult, Status, play_day
+from stock_engine.portfolio import Portfolio
 
 from stock_players import text
 from stock_players.answer import read
-from stock_players.ask import Money, ask
+from stock_players.ask import UnknownChargeError, ask, whole_request
 from stock_players.levels import LAST_DAY, Level
-from stock_players.players import Player
+from stock_players.players import PLAYERS, Player
+from stock_players.simple import SEED
 from stock_players.store import Store, WrongAnswersError
 
-__all__ = ["WrongAnswersError", "play_level"]
+SCORING = 1  # Goes up if we ever count an answer in another way.
+
+
+def made_with(data: str) -> dict:
+    """Everything that must be the same for all answers in one file."""
+    return {
+        "text": text.version(),
+        "scoring": SCORING,
+        "engine": version("stock-engine"),
+        "data": data,
+        "random player": SEED,
+        "models": {player.name: [player.model, player.provider] for player in PLAYERS},
+    }
 
 
 def play_level(
@@ -24,58 +39,42 @@ def play_level(
     client: httpx.Client,
     key: str,
     store: Store,
-    money: Money,
     wait: Callable[[float], object] = time.sleep,
+    last: int = LAST_DAY - 1,
 ) -> list[DayResult]:
     """Days that are saved are played again from the file. Only missing days are asked."""
-    game, portfolio, version = level.game(), level.start(), text.version()
-    results = []
-    for day in range(1, LAST_DAY):
-        question = text.question(level, day, portfolio)
+    game, portfolio, results = level.game(), level.start(), []
+    for day in range(1, last + 1):
+        request = whole_request(player, text.question(level, day, portfolio))
         about = {
             "player": player.name,
-            "model": player.model,
-            "text": version,
             "level": level.number,
             "day": day,
             "round_id": game.round_id,
-            "question": sha256(question.encode()).hexdigest(),
+            "request": sha256(json.dumps(request, sort_keys=True).encode()).hexdigest(),
         }
-        saved = store.answers.get((player.name, level.number, day))
+        where = (player.name, level.number, day)
+        saved = store.answer(where)
         if saved:
-            _check_same(about, saved)
-            body = saved["body"]
+            if saved.about != about:
+                raise WrongAnswersError(f"{where}: this answer is for another question")
+            judged = saved.judged
+        elif where in store.unknown():
+            raise UnknownChargeError(f"{where}: we don't know if this question was paid")
         else:
-            body = ask(player, question, client, key, money, _saver(store, about), wait)
-        result = _play(level, portfolio, day, body)
-        results.append(result)
-        portfolio = result.portfolio
-    results.append(play_day(game, portfolio, day=LAST_DAY, orders=[]))
+            judged = ask(player, request, about, client, key, store, wait)
+        if not player.is_from(judged.body):
+            raise WrongAnswersError(f"{where}: the answer is from another model or provider")
+        results.append(_play(level, portfolio, day, judged.body))
+        portfolio = results[-1].portfolio
+    if last == LAST_DAY - 1:
+        results.append(play_day(game, portfolio, day=LAST_DAY, orders=[]))
     return results
 
 
-def _saver(store: Store, about: dict) -> Callable[[dict | None, float], None]:
-    start = time.monotonic()
-
-    def save(body: dict | None, cost: float) -> None:
-        now = datetime.now(UTC).isoformat(timespec="seconds")
-        seconds = round(time.monotonic() - start, 1)
-        store.add({**about, "saved_at": now, "seconds": seconds, "cost": cost, "body": body})
-
-    return save
-
-
-def _check_same(about: dict, saved: dict) -> None:
-    where = f"{about['player']}, level {about['level']}, day {about['day']}"
-    if saved["text"] != about["text"] or saved["model"] != about["model"]:
-        raise WrongAnswersError(f"{where}: this answer is for another text or model")
-    if any(saved[name] != value for name, value in about.items()):
-        raise WrongAnswersError(f"{where}: this answer is for another question")
-
-
-def _play(level: Level, portfolio: object, day: int, body: dict) -> DayResult:
+def _play(level: Level, portfolio: Portfolio, day: int, body: dict) -> DayResult:
     answer = read(body)
     result = play_day(level.game(), portfolio, day=day, orders=answer.orders)
-    if answer.broken is None:
+    if answer.unusable is None:
         return result
-    return DayResult(result.portfolio, result.total, Status.BROKEN, answer.broken)
+    return DayResult(result.portfolio, result.total, Status.BROKEN, answer.unusable)

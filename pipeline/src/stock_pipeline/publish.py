@@ -4,9 +4,7 @@ Every version stays in the game's database under its own name, a fingerprint of 
 row says which version is live. The game reads that row first, so it never sees a mix.
 """
 
-import hashlib
-import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any, NamedTuple
 
 import psycopg
@@ -14,31 +12,10 @@ from psycopg import sql
 from psycopg.pq import TransactionStatus
 
 from stock_pipeline.checks import CHECKS
+from stock_pipeline.fingerprint import COLUMNS, TABLES, Tables, version_of
 
-Rows = Sequence[Sequence[Any]]
-Tables = Mapping[str, Rows]
 # The name of every check, and how many rows are bad
 Results = Sequence[tuple[str, int | None]]
-
-# The columns of every table, without the version. The first one is always the level.
-COLUMNS = {
-    "levels": ("level", "slot", "stock", "name", "first_date", "last_date"),
-    "level_prices": ("level", "slot", "day", "date", "cents", "volume"),
-    "level_clues": (
-        "level",
-        "slot",
-        "day",
-        "trend",
-        "low",
-        "high",
-        "activity",
-        "risk",
-        "risk_word",
-    ),
-    "perfect_answers": ("level", "round_id", "limit", "engine", "total"),
-    "perfect_orders": ("level", "day", "slot", "side", "shares"),
-}
-TABLES = tuple(COLUMNS)
 
 CREATE = """
 CREATE SCHEMA IF NOT EXISTS market;
@@ -120,16 +97,6 @@ def live(connection: psycopg.Connection, *, lock: bool = False) -> Live:
     if row is None:
         raise GateError("the database is not set up")
     return Live(*row)
-
-
-def version_of(tables: Tables) -> str:
-    """The same rows always give the same name, in any order."""
-    content = hashlib.sha256()
-    for name in TABLES:
-        content.update(f"{name}\n".encode())
-        for line in sorted(json.dumps(list(row), default=str) for row in tables[name]):
-            content.update(f"{line}\n".encode())
-    return content.hexdigest()
 
 
 def publish(

@@ -6,11 +6,11 @@ from local_postgres import local_postgres
 
 from stock_pipeline import publish as module
 from stock_pipeline.checks import CHECKS
+from stock_pipeline.fingerprint import Rows
 from stock_pipeline.publish import (
     TABLES,
     GateError,
     Live,
-    Rows,
     Tables,
     live,
     set_up,

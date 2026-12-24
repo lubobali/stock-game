@@ -3,6 +3,7 @@
 import json
 from hashlib import sha256
 
+from stock_engine.play import Order, play_day
 from stock_engine.portfolio import Portfolio
 
 from stock_players.answer import SCHEMA
@@ -12,32 +13,37 @@ MAX_TOKENS = 16_000
 EFFORT = "medium"
 
 RULES = """You play a trading game against other players. You start with $10,000 in cash and no \
-shares. The game has 30 trading days. The player with the most money on day 30 wins.
+shares. The game has 30 trading days. The player with the most money on day 30 wins. Equal totals \
+are a tie.
 
 There are five stocks, called A, B, C, D and E. The prices are real daily closing prices from the \
 past, adjusted for stock splits. You see the prices up to today, never a later one.
 
 Rules
-- Every day you can buy or sell any of the five stocks, or wait. Every order uses today's price.
-- Only whole shares, and at most one order for each stock per day.
+- You trade on days 1 through 29. On each of these days you can buy or sell any of the five \
+stocks, or wait. Every order uses today's price.
+- Shares are positive whole numbers, with at most one order for each stock per day.
 - Sells happen before buys, so money from today's sells can pay for today's buys.
 - You can't spend more cash than you have. You can't sell more shares than you had at the start \
 of the day.
 - There are no fees, taxes, dividends or loans. You can keep cash, and you never have to buy.
-- The last day for orders is day 29. On day 30 your total is counted: cash plus all shares at the \
-prices of day 30.
-- If one order breaks a rule, all your orders of that day are ignored.
+- On day 30 there is no trading. Your total is counted: cash plus all shares at the prices of \
+day 30.
+- If one order breaks a rule, all your orders of that day are ignored and you wait.
 
 The clues
 - trend: today's price compared with the price 5 trading days ago.
 - low and high: the lowest and highest closing price of the last 252 trading days, with today.
 - activity: today's trading volume compared with the average of the 30 trading days before. 2.00x \
-means twice as busy.
-- risk: how much the price moved per day on average in the last 30 days, up or down. Low is under \
-1%, medium is 1% to 2.5%, high is over 2.5%.
+means twice as busy. N/A means that this average is zero.
+- risk: the average of the last 30 daily changes in percent, without the minus signs. Low is \
+under 1%, medium is 1% to 2.5%, high is over 2.5%. The word uses the exact number, not the \
+rounded one.
 
-Answer with your orders for today. An empty list means that you wait. Add one short sentence that \
-says why."""
+Answer only with JSON that has two fields, "orders" and "why". "orders" is a list. Each order has \
+"stock" (A, B, C, D or E), "side" (buy or sell) and "shares" (a whole number). An empty list means \
+that you wait. "why" is one short sentence. An answer in another form, or one that is too long, \
+counts as a wait."""
 
 
 def question(level: Level, day: int, portfolio: Portfolio) -> str:
@@ -102,13 +108,19 @@ def request(text: str) -> dict:
             "type": "json_schema",
             "json_schema": {"name": "orders", "strict": True, "schema": SCHEMA},
         },
-        "usage": {"include": True},
     }
 
 
 def version() -> str:
     """Changes with the rules, the form of the question and every setting."""
-    same = [(day, slot) for day in range(FIRST_DAY, LAST_DAY + 1) for slot in SLOTS]
-    sample = Level(0, dict.fromkeys(same, 100), dict.fromkeys(same, Clue(1, 2, 3, 4, 5, "low")))
-    content = json.dumps(request(question(sample, 1, sample.start())), sort_keys=True)
+    days = range(FIRST_DAY, LAST_DAY + 1)
+    level = Level(
+        0,
+        {(day, slot): 100 for day in days for slot in SLOTS},
+        {(day, slot): Clue(1, 2, 3, 4, 5, "low") for day in days if day >= 1 for slot in SLOTS},
+    )
+    orders = [Order("A", "buy", 1), Order("B", "buy", 2)]
+    with_shares = play_day(level.game(), level.start(), day=1, orders=orders).portfolio
+    samples = [question(level, 1, level.start()), question(level, 2, with_shares)]
+    content = json.dumps([request(sample) for sample in samples], sort_keys=True)
     return sha256(content.encode()).hexdigest()[:12]

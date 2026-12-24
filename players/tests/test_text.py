@@ -62,6 +62,18 @@ def test_there_is_no_date_and_no_level_number() -> None:
     assert "level" not in whole.lower()
 
 
+def test_the_version_covers_the_text_for_shares(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = text.version()
+    real = text.question
+    monkeypatch.setattr(text, "question", lambda *a: real(*a).replace("shares, worth", "x"))
+    assert text.version() != before
+
+
+def test_the_text_says_what_a_player_needs() -> None:
+    for words in ("days 1 through 29", "are a tie", "positive whole", "without the minus signs"):
+        assert words in text.RULES.replace(" \n", " ")
+
+
 def test_day_30_and_a_wrong_portfolio_are_refused() -> None:
     with pytest.raises(ValueError, match="day"):
         text.question(LEVEL, 30, portfolio(29))
@@ -83,4 +95,4 @@ def test_the_numbers_in_the_rules_are_the_numbers_of_the_engine() -> None:
     assert isinstance(game, GameRound)
     assert f"${game.start_cash / 100:,.0f}" in text.RULES
     assert f"{game.days} trading days" in text.RULES
-    assert f"day {game.days - 1}" in text.RULES
+    assert f"days 1 through {game.days - 1}" in text.RULES

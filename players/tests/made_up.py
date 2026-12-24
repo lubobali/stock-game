@@ -36,7 +36,7 @@ def with_other_future(level: Level, day: int) -> Level:
         level,
         cents={key: c + 1_111 if key[0] > day else c for key, c in level.cents.items()},
         clues={
-            key: Clue(1, 2, 3, 4, 5, "future") if key[0] > day else clue
+            key: Clue(1, 2, 3, 4, 5, "high") if key[0] > day else clue
             for key, clue in level.clues.items()
         },
     )
@@ -71,6 +71,8 @@ class Service:
         answer = self.answer(len(self.requests))
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, httpx.Response):
+            return answer
         if isinstance(answer, int):
             return httpx.Response(answer, json={"error": {"message": "secret text"}})
         return httpx.Response(200, json=answer)

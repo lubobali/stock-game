@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -7,34 +10,46 @@ from made_up import Service, made_up_level, moves, reply
 from stock_engine.play import Status
 
 from stock_players import text
-from stock_players.ask import KeyProblemError, Money, MoneyLimitError, ServiceDownError
-from stock_players.play import WrongAnswersError, play_level
-from stock_players.players import Player
-from stock_players.store import Store
+from stock_players.answer import TOO_LONG, WRONG_FORM
+from stock_players.ask import KeyProblemError, ServiceDownError, UnknownChargeError
+from stock_players.play import play_level
+from stock_players.players import PLAYERS, Player
+from stock_players.store import (
+    InUseError,
+    MoneyLimitError,
+    StoppedError,
+    Store,
+    WrongAnswersError,
+    money_limit,
+)
 
 LEVEL = made_up_level()
-PLAYER = Player("Claude", "maker/model-1", "maker", 2.0, 10.0)
-WORST = text.MAX_TOKENS * 10 / 1e6
+MODEL = ("maker/model-1", "maker/model-1-20260101", "maker", "Maker")
+PLAYER = Player("Claude", *MODEL, Decimal(2), Decimal(10))
+WORST = Decimal(text.MAX_TOKENS * 10) / 1_000_000
+CENT = Decimal("0.01")
 
 
 class Table:
     """Everything one game needs. A new one on the same file is a program that starts again."""
 
-    def __init__(self, file: Path, service: Service, limit: float = 100) -> None:
-        self.file, self.service = file, service
-        self.store = Store(file)
-        self.money = Money(limit, self.store.spent())
-        self.waits: list[float] = []
+    open: Store | None = None
 
-    def play(self) -> list:
+    def __init__(self, file: Path, service: Service, limit: str = "100") -> None:
+        if Table.open:
+            Table.open.close()
+        new = not file.exists()
+        self.service, self.waits = service, []
+        self.store = Table.open = Store(file, {"text": 1}, Decimal(limit), new=new)
+
+    def play(self, player: Player = PLAYER, last: int = 29) -> list:
         with self.service.client() as client:
-            return play_level(
-                LEVEL, PLAYER, client, "the-key", self.store, self.money, self.waits.append
-            )
+            return play_level(LEVEL, player, client, "the-key", self.store, self.waits.append, last)
 
 
 @pytest.fixture
 def file(tmp_path: Path) -> Path:
+    Table.open = None
     return tmp_path / "ai" / "answers.jsonl"
 
 
@@ -49,21 +64,26 @@ def test_a_complete_level_has_29_questions(file: Path) -> None:
     assert "A: 1 share" in service.requests[1]["messages"][1]["content"]
 
 
-def test_every_player_gets_the_same_request(file: Path) -> None:
-    service = Service()
-    Table(file, service).play()
-    first = service.requests[0]
-    assert first["model"] == "maker/model-1"
-    assert first["provider"] == {
-        "only": ["maker"],
+@pytest.mark.parametrize("player", PLAYERS, ids=[player.name for player in PLAYERS])
+def test_only_the_model_the_maker_and_the_price_are_different(file: Path, player: Player) -> None:
+    body = reply(moves()) | {"model": player.dated_model, "provider": player.provider_name}
+    service = Service(lambda _: body)
+    Table(file, service).play(player, last=1)
+    request = service.requests[0]
+    assert request.pop("model") == player.model
+    assert request.pop("provider") == {
+        "only": [player.provider],
         "allow_fallbacks": False,
         "require_parameters": True,
         "data_collection": "deny",
-        "max_price": {"prompt": 2.0, "completion": 10.0},
+        "max_price": {
+            "prompt": float(player.price_in),
+            "completion": float(player.price_out),
+            "request": 0,
+        },
     }
-    assert "tools" not in first
-    rest = {name: value for name, value in first.items() if name not in ("model", "provider")}
-    assert rest == text.request(text.question(LEVEL, 1, LEVEL.start()))
+    assert request == text.request(text.question(LEVEL, 1, LEVEL.start()))
+    assert "tools" not in request
 
 
 def test_nothing_is_paid_twice(file: Path) -> None:
@@ -72,16 +92,10 @@ def test_nothing_is_paid_twice(file: Path) -> None:
     again = Table(file, service)
     assert again.play() == first
     assert len(service.requests) == 29
-    assert again.money.spent == pytest.approx(0.29)
+    assert again.store.spent() == 29 * CENT
 
 
-def test_money_that_was_set_aside_is_free_again(file: Path) -> None:
-    table = Table(file, Service(lambda n: 503 if n == 1 else reply(moves())))
-    table.play()
-    assert table.money.set_aside == pytest.approx(0)
-
-
-def test_after_a_stop_it_goes_on_with_the_next_day(file: Path) -> None:
+def test_after_a_refused_key_it_goes_on_with_the_next_day(file: Path) -> None:
     broken = Service(lambda n: reply(moves()) if n < 11 else 401)
     with pytest.raises(KeyProblemError):
         Table(file, broken).play()
@@ -91,50 +105,189 @@ def test_after_a_stop_it_goes_on_with_the_next_day(file: Path) -> None:
     assert "Today is day 11 of 30." in service.requests[0]["messages"][1]["content"]
 
 
-def test_an_answer_is_saved_before_it_is_used(file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def crash(*_: object) -> None:
-        raise KeyboardInterrupt
+def test_a_question_is_on_the_disk_before_it_is_sent(file: Path) -> None:
+    seen = []
 
-    monkeypatch.setattr("stock_players.play.read", crash)
-    with pytest.raises(KeyboardInterrupt):
-        Table(file, Service()).play()
-    assert len(Store(file).answers) == 1
+    def look(_: int) -> dict:
+        seen.append([json.loads(line)["event"] for line in file.read_text().splitlines()][-1])
+        return reply(moves())
 
-
-def test_a_half_line_at_the_end_is_reported_and_never_ignored(file: Path) -> None:
-    Table(file, Service()).play()
-    file.write_text(file.read_text()[:-20])
-    with pytest.raises(WrongAnswersError, match="line 29"):
-        Store(file)
+    Table(file, Service(look)).play()
+    assert seen == ["asked"] * 29
 
 
 @pytest.mark.parametrize(
-    "content", ["nonsense", moves(("A", "buy", 10**6)), moves(("Z", "buy", 1)), None]
+    "problem",
+    [
+        *(httpx.ReadTimeout("x"), httpx.ReadError("x"), httpx.RemoteProtocolError("x")),
+        *(408, 500, 502, {"error": {}}, {}, KeyboardInterrupt()),
+    ],
+    ids=repr,
 )
-def test_a_broken_move_is_a_wait_and_is_not_asked_again(file: Path, content: str | None) -> None:
-    service = Service(lambda n: reply(content if n == 3 else moves()))
+def test_if_we_dont_know_we_never_ask_again_without_a_person(file: Path, problem: object) -> None:
+    class Dead(Service):
+        def __call__(self, request: httpx.Request) -> httpx.Response:
+            if isinstance(problem, KeyboardInterrupt):
+                self.requests.append({})
+                raise problem
+            return super().__call__(request)
+
+    service = Dead(lambda _: problem)
+    with pytest.raises((UnknownChargeError, KeyboardInterrupt)):
+        Table(file, service).play()
+    assert len(service.requests) == 1
+
+    after = Service()
+    table = Table(file, after)
+    with pytest.raises(UnknownChargeError):
+        table.play()
+    assert after.requests == []
+    assert WORST < table.store.spent() < WORST + 3 * CENT
+
+    table.store.ask_again(("Claude", 1, 1))
+    assert len(Table(file, after).play()) == 30
+    assert len(after.requests) == 29
+    # The first question stays counted, because maybe we paid for it.
+    assert Table.open.spent() > WORST + 29 * CENT
+
+
+def test_only_an_open_question_can_be_asked_again(file: Path) -> None:
+    table = Table(file, Service())
+    table.play()
+    with pytest.raises(ValueError, match="open"):
+        table.store.ask_again(("Claude", 1, 1))
+
+
+def test_a_second_program_is_refused(file: Path) -> None:
+    table = Table(file, Service())
+    program = (
+        "import sys; from pathlib import Path; from stock_players.store import Store;"
+        "Store(Path(sys.argv[1]), {'text': 1})"
+    )
+    run = [sys.executable, "-c", program, str(file)]
+    second = subprocess.run(run, capture_output=True, text=True, check=False)
+    assert "InUseError" in second.stderr
+    with pytest.raises(InUseError):
+        Store(file, {"text": 1})
+    table.store.close()
+    assert subprocess.run(run, capture_output=True, check=False).returncode == 0
+
+
+def test_a_new_file_must_be_wanted(file: Path) -> None:
+    with pytest.raises(WrongAnswersError, match="missing"):
+        Store(file, {"text": 1})
+    Table(file, Service())
+    Table.open.close()
+    with pytest.raises(WrongAnswersError, match="already"):
+        Store(file, {"text": 1}, new=True)
+    with pytest.raises(WrongAnswersError, match="jsonl"):
+        Store(file.with_name("answers.txt"), {"text": 1}, new=True)
+    assert file.stat().st_mode & 0o777 == 0o600
+
+
+def damage(name: str, lines: list[bytes]) -> bytes:
+    last = lines[-1].replace(b"buy", b"sell")
+    changed = {
+        "no last newline": b"".join(lines)[:-1],
+        "half a line": b"".join(lines)[:-30],
+        "a day is missing": b"".join(lines[:9] + lines[11:]),
+        "a changed answer": b"".join([*lines[:-1], last]),
+        "a line twice": b"".join([*lines, lines[-1]]),
+        "nonsense": b"".join([*lines, b"5\n"]),
+        "empty": b"",
+    }
+    return changed[name]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("no last newline", "half a line", "a day is missing", "a changed answer"),
+        *("a line twice", "nonsense", "empty"),
+    ],
+)
+def test_a_damaged_file_stops_before_any_question(file: Path, name: str) -> None:
+    Table(file, Service(lambda n: reply(moves(("A", "buy", 1))))).play(last=9)
+    good = file.read_bytes()
+    bad = damage(name, good.splitlines(keepends=True))
+    assert bad != good
+    copy = file.with_name("answers.copy.jsonl")
+    # Only one of the two files is damaged, then both in the same way.
+    file.write_bytes(bad)
+    with pytest.raises(WrongAnswersError, match="different"):
+        Table(file, Service())
+    copy.write_bytes(bad)
+    with pytest.raises(WrongAnswersError):
+        Table(file, Service())
+    copy.unlink()
+    with pytest.raises(WrongAnswersError, match="missing"):
+        Table(file, Service())
+
+
+def test_answers_made_with_something_else_are_refused(file: Path) -> None:
+    Table(file, Service()).store.close()
+    with pytest.raises(WrongAnswersError, match="another text"):
+        Store(file, {"text": 2})
+
+
+def test_an_answer_for_another_question_is_refused(file: Path) -> None:
+    Table(file, Service()).play(last=3)
+    table = Table(file, Service())
+    with pytest.raises(WrongAnswersError, match="another question"):
+        table.play(PLAYER._replace(provider="other"))
+
+
+@pytest.mark.parametrize("wrong", [{"model": "maker/other"}, {"provider": "Other"}])
+def test_an_answer_from_another_model_or_provider_stops_the_game(file: Path, wrong: dict) -> None:
+    service = Service(lambda _: reply(moves()) | wrong)
+    for _ in range(2):
+        with pytest.raises(WrongAnswersError, match="another model"):
+            Table(file, service).play()
+    assert len(service.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (reply("nonsense"), WRONG_FORM),
+        (reply(moves(), finish="length"), TOO_LONG),
+        (reply(moves(("A", "buy", 10**6))), "not enough cash"),
+        (reply(moves(("Z", "buy", 1))), "unknown stock"),
+    ],
+)
+def test_a_mistake_of_the_ai_is_a_wait_and_is_not_asked_again(
+    file: Path, body: dict, reason: str
+) -> None:
+    service = Service(lambda n: body if n == 3 else reply(moves()))
     results = Table(file, service).play()
     assert [n for n, day in enumerate(results, 1) if day.status is Status.BROKEN] == [3]
-    assert results[2].reason
+    assert reason in results[2].reason
     assert results[2].portfolio.cash == 1_000_000
     assert len(service.requests) == 29
 
 
-@pytest.mark.parametrize("problem", [429, 500, 503, httpx.ConnectError("x"), {"error": {}}])
-def test_only_a_failure_of_the_service_is_tried_again(file: Path, problem: object) -> None:
+@pytest.mark.parametrize("problem", [429, 503, httpx.ConnectError("x"), httpx.ConnectTimeout("x")])
+def test_a_question_that_was_surely_free_is_tried_again(file: Path, problem: object) -> None:
     service = Service(lambda n: problem if n in (1, 2) else reply(moves()))
     table = Table(file, service)
     assert len(table.play()) == 30
     assert len(service.requests) == 31
     assert table.waits == [2, 4]
+    assert table.store.spent() == 29 * CENT
 
 
-def test_an_answer_that_broke_in_the_middle_is_asked_again_and_counted(file: Path) -> None:
-    half = reply(moves(), cost=0.05, finish="error")
-    table = Table(file, Service(lambda n: half if n == 1 else reply(moves())))
-    assert len(table.play()) == 30
-    assert table.money.spent == pytest.approx(0.05 + 0.29)
-    assert Store(file).spent() == pytest.approx(0.34)
+def test_it_waits_as_long_as_the_service_wants(file: Path) -> None:
+    def answer(n: int) -> object:
+        waits = {1: "30", 2: "soon"}
+        return httpx.Response(429, headers={"retry-after": waits[n]}) if n < 3 else reply(moves())
+
+    table = Table(file, Service(answer))
+    table.play(last=1)
+    assert table.waits == [30, 4]
+    long = Table(file, Service(lambda _: httpx.Response(429, headers={"retry-after": "9999"})))
+    with pytest.raises(ServiceDownError):
+        long.play()
+    assert long.waits == []
 
 
 def test_a_service_that_stays_down_stops_the_game(file: Path) -> None:
@@ -142,6 +295,7 @@ def test_a_service_that_stays_down_stops_the_game(file: Path) -> None:
     with pytest.raises(ServiceDownError, match="503"):
         table.play()
     assert table.waits == [2, 4, 8, 16]
+    assert table.store.spent() == 0
 
 
 @pytest.mark.parametrize("status", [400, 401, 402, 403, 404])
@@ -154,53 +308,48 @@ def test_a_wrong_key_or_request_stops_at_once_and_shows_no_text(file: Path, stat
 
 
 def test_it_stops_before_the_money_limit(file: Path) -> None:
-    table = Table(file, Service(), limit=WORST + 0.10)
+    table = Table(file, Service(), limit="0.30")
     with pytest.raises(MoneyLimitError):
         table.play()
-    assert 0 < table.money.spent <= 0.10
-    assert table.money.spent == pytest.approx(0.01 * len(table.service.requests))
+    assert 5 < len(table.service.requests) < 15
+    assert table.store.spent() == CENT * len(table.service.requests)
+    # What was spent before counts after a new start, too.
+    with pytest.raises(MoneyLimitError):
+        Table(file, table.service, limit="0.30").play()
+    assert table.store.spent() == CENT * len(table.service.requests)
 
 
-def test_an_answer_that_never_came_counts_as_paid(file: Path) -> None:
-    """The AI may have worked for it. After a restart it still counts."""
-    service = Service(lambda n: httpx.ReadTimeout("x") if n == 1 else reply(moves()))
-    table = Table(file, service)
-    table.play()
-    assert table.money.spent > WORST + 0.29
-    assert Store(file).spent() == pytest.approx(table.money.spent)
+@pytest.mark.parametrize("limit", ["nan", "inf", "-inf", "0", "-5", "", "ten"])
+def test_only_a_real_limit_is_accepted(limit: str) -> None:
+    with pytest.raises(ValueError, match="limit"):
+        money_limit(limit)
+    assert money_limit("9.50") == Decimal("9.5")
 
 
-def test_an_answer_without_a_price_counts_as_the_highest_price(file: Path) -> None:
-    body = reply(moves())
-    del body["usage"]["cost"]
-    table = Table(file, Service(lambda _: body))
-    table.play()
-    assert table.money.spent > 29 * WORST
+def test_without_a_limit_nothing_can_be_asked(file: Path) -> None:
+    table = Table(file, Service())
+    table.store.limit = None
+    with pytest.raises(MoneyLimitError):
+        table.play()
+    assert table.service.requests == []
 
 
-def test_answers_for_another_text_or_level_are_refused(
-    file: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    Table(file, Service()).play()
-    monkeypatch.setattr(text, "RULES", text.RULES + " ")
-    with pytest.raises(WrongAnswersError, match="another text"):
-        Table(file, Service()).play()
+def test_an_answer_that_costs_too_much_is_saved_and_stops_everything(file: Path) -> None:
+    table = Table(file, Service(lambda _: reply(moves(), cost=5)))
+    with pytest.raises(UnknownChargeError, match="more than possible"):
+        table.play()
+    assert table.store.spent() == 5
+    assert table.store.answer(("Claude", 1, 1))
 
 
-def test_a_saved_question_that_is_different_is_refused(file: Path) -> None:
-    Table(file, Service()).play()
-    lines = [json.loads(line) for line in file.read_text().splitlines()]
-    lines[4]["question"] = "0" * 64
-    file.write_text("".join(json.dumps(line) + "\n" for line in lines))
-    with pytest.raises(WrongAnswersError, match="day 5"):
-        Table(file, Service()).play()
-
-
-def test_a_day_that_is_saved_twice_is_refused(file: Path) -> None:
-    Table(file, Service()).play()
-    file.write_text(file.read_text() + file.read_text().splitlines()[3] + "\n")
-    with pytest.raises(WrongAnswersError, match="twice"):
-        Store(file)
+def test_if_the_disk_is_full_nothing_is_sent(file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    table = Table(file, Service())
+    monkeypatch.setattr("stock_players.store.os.write", lambda *_: 0)
+    with pytest.raises(OSError, match="full"):
+        table.play()
+    assert table.service.requests == []
+    with pytest.raises(StoppedError):
+        table.play()
 
 
 def test_the_key_is_only_in_the_header(file: Path) -> None:

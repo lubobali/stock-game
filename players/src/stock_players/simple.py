@@ -18,7 +18,10 @@ def nothing(level: Level, day: int, portfolio: Portfolio) -> list[Order]:
 
 
 def random_moves(level: Level, day: int, portfolio: Portfolio) -> list[Order]:
-    """For each stock: buy, sell or wait, with a random number of shares that is allowed."""
+    """For each stock: buy, sell or wait, with a random number of shares that is allowed.
+
+    It goes from A to E, so money from selling E is not used to buy A on the same day.
+    """
     dice = random.Random(f"{SEED}/{level.number}/{day}")
     cash, orders = portfolio.cash, []
     for slot in SLOTS:
