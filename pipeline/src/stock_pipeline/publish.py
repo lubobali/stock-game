@@ -1,18 +1,15 @@
-"""The gate: only complete and checked data reaches the game, all at once or not at all.
+"""The gate for the prices: only complete and checked data reaches the game, all at once."""
 
-Every version stays in the game's database under its own name, a fingerprint of its rows. One
-row says which version is live. The game reads that row first, so it never sees a mix.
-"""
-
-from collections.abc import Iterable, Sequence
-from typing import Any, NamedTuple
+from collections.abc import Sequence
 
 import psycopg
 from psycopg import sql
-from psycopg.pq import TransactionStatus
 
 from stock_pipeline.checks import CHECKS
 from stock_pipeline.fingerprint import COLUMNS, TABLES, Tables, version_of
+from stock_pipeline.shelf import GateError, Live, Shelf, live_on, save
+
+MARKET = Shelf(COLUMNS, versions="versions", live="live")
 
 # The name of every check, and how many rows are bad
 Results = Sequence[tuple[str, int | None]]
@@ -66,10 +63,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS perfect_orders_once
 """
 
 
-class GateError(Exception):
-    """The new data stays out, and the game keeps what it has. It never shows a price."""
-
-
 def set_up(connection: psycopg.Connection) -> None:
     with connection.transaction():
         connection.execute(CREATE)
@@ -83,20 +76,8 @@ def let_read(connection: psycopg.Connection, reader: str) -> None:
         connection.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA market TO {}").format(who))
 
 
-class Live(NamedTuple):
-    """The version that the game shows, and how often it was changed."""
-
-    version: str | None
-    changes: int
-
-
-def live(connection: psycopg.Connection, *, lock: bool = False) -> Live:
-    """With `lock`, other jobs wait until this change is finished."""
-    question = "SELECT version, changes FROM market.live" + (" FOR UPDATE" if lock else "")
-    row = connection.execute(question).fetchone()
-    if row is None:
-        raise GateError("the database is not set up")
-    return Live(*row)
+def live(connection: psycopg.Connection) -> Live:
+    return live_on(connection, MARKET)
 
 
 def publish(
@@ -112,37 +93,16 @@ def publish(
     `expected` is what was live when this job started: if it changed since then, this job is too
     late.
     """
-    if connection.info.transaction_status is not TransactionStatus.IDLE:
-        raise GateError("another change is still open on this connection")
     check_results(results)
     _check_complete(tables)
-    version = version_of(tables)
-    if version != approved:
+    if version_of(tables) != approved:
         raise GateError("these are not the approved rows")
-    try:
-        with connection.transaction():
-            now = live(connection, lock=True)
-            if now != expected:
-                raise GateError("another job changed the live version")
-            if _count_levels(connection, now.version) > len({row[0] for row in tables["levels"]}):
-                raise GateError("this version has fewer levels than the live one")
-            new = connection.execute(
-                "INSERT INTO market.versions (version) VALUES (%s) ON CONFLICT DO NOTHING",
-                [version],
-            ).rowcount
-            if new:
-                for name in TABLES:
-                    copy_rows(connection, name, version, tables[name])
-            if version_of({name: _read(connection, name, version) for name in TABLES}) != version:
-                raise GateError("the saved rows are not the same as the checked rows")
-            if now.version != version:
-                connection.execute(
-                    "UPDATE market.live SET version = %s, changes = changes + 1", [version]
-                )
-            return live(connection)
-    except psycopg.Error as problem:
-        # The message of the database can have a whole row in it, with the price.
-        raise GateError(f"the database refused: {type(problem).__name__}") from None
+
+    def not_fewer(now: Live) -> None:
+        if _count_levels(connection, now.version) > len({row[0] for row in tables["levels"]}):
+            raise GateError("this version has fewer levels than the live one")
+
+    return save(connection, MARKET, tables, expected, not_fewer)
 
 
 def _count_levels(connection: psycopg.Connection, version: str | None) -> int:
@@ -173,22 +133,3 @@ def _check_complete(tables: Tables) -> None:
     for name in TABLES:
         if {row[0] for row in tables[name]} != levels:
             raise GateError(f"{name} doesn't have the same levels as the list of levels")
-
-
-def _names(name: str) -> tuple[sql.Identifier, sql.Composed]:
-    return sql.Identifier("market", name), sql.SQL(", ").join(map(sql.Identifier, COLUMNS[name]))
-
-
-def copy_rows(
-    connection: psycopg.Connection, name: str, version: str, rows: Iterable[Sequence[Any]]
-) -> None:
-    question = sql.SQL("COPY {} (version, {}) FROM STDIN").format(*_names(name))
-    with connection.cursor() as cursor, cursor.copy(question) as copy:
-        for row in rows:
-            copy.write_row((version, *row))
-
-
-def _read(connection: psycopg.Connection, name: str, version: str) -> list[tuple[Any, ...]]:
-    table, columns = _names(name)
-    question = sql.SQL("SELECT {} FROM {} WHERE version = %s").format(columns, table)
-    return connection.execute(question, [version]).fetchall()

@@ -5,6 +5,7 @@ import pytest
 from local_postgres import local_postgres
 
 from stock_pipeline import publish as module
+from stock_pipeline import shelf
 from stock_pipeline.checks import CHECKS
 from stock_pipeline.fingerprint import Rows
 from stock_pipeline.publish import (
@@ -188,14 +189,14 @@ def test_a_copy_that_stops_in_the_middle_changes_nothing(
     database: psycopg.Connection, monkeypatch: pytest.MonkeyPatch, table: str
 ) -> None:
     old = publish(database, tables(100), GOOD, expected=NOTHING)
-    copy = module.copy_rows
+    copy = shelf.copy_rows
 
     def broken(connection: psycopg.Connection, name: str, *rest: object) -> None:
         copy(connection, name, *rest)  # type: ignore[arg-type]
         if name == table:
             raise OSError("connection lost")
 
-    monkeypatch.setattr(module, "copy_rows", broken)
+    monkeypatch.setattr(shelf, "copy_rows", broken)
     with pytest.raises(OSError, match="connection lost"):
         publish(database, tables(200), GOOD, expected=old)
     assert live(database) == old
@@ -219,14 +220,14 @@ def test_other_people_see_only_complete_versions(
 ) -> None:
     old = publish(database, tables(100), GOOD, expected=NOTHING)
     seen = []
-    copy = module.copy_rows
+    copy = shelf.copy_rows
 
     def look(connection: psycopg.Connection, name: str, *rest: object) -> None:
         copy(connection, name, *rest)  # type: ignore[arg-type]
         with psycopg.connect(host=server["PGHOST"], user="game", dbname="postgres") as player:
             seen.append((live(player), count(player, "level_prices")))
 
-    monkeypatch.setattr(module, "copy_rows", look)
+    monkeypatch.setattr(shelf, "copy_rows", look)
     publish(database, tables(200), GOOD, expected=old)
     assert seen == [(old, 3)] * len(TABLES)
 
