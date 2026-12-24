@@ -29,7 +29,7 @@ Bring a copy back:
 Two checks by hand against the real Databricks:
 
 - `tools/speed_test.py`: 10 made-up players save 290 days, in a database of their own that is removed afterwards.
-- `tools/rights_test.py`: a normal player tries to open the database and read the copies and jobs. What would disturb the live game is not tried, only looked up in the rights.
+- `tools/rights_test.py`: a normal player tries to open the database and read the copies, the price files, the price tables and the jobs. What would disturb the live game is not tried, only looked up in the rights.
 
 Invite a player:
 

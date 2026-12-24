@@ -21,7 +21,10 @@ from databricks.sdk.errors import PermissionDenied
 
 ENDPOINT = "projects/stock-game/branches/production/endpoints/primary"
 COPIES = "/Volumes/workspace/stock_game_backup/progress"
-JOBS = ("stock-game-nightly", "stock-game-keep-on")
+PRICES = "/Volumes/workspace/stock_game_prices/files"
+PRICE_TABLE = "workspace.stock_game_prices.level_prices"
+PIPELINE = "stock-game-prices"
+JOBS = ("stock-game-nightly", "stock-game-keep-on", "stock-game-prices")
 
 
 class NoAnswerError(Exception):
@@ -72,6 +75,10 @@ def main(owner_profile: str, player_profile: str) -> None:
     host = owner.postgres.get_endpoint(name=ENDPOINT).status.hosts.host
     jobs = {job.settings.name: job.job_id for job in owner.jobs.list() if job.settings}
     copy = next(f.path for f in owner.files.list_directory_contents(COPIES) if "sha256" in f.path)
+    release = next(iter(owner.files.list_directory_contents(PRICES))).path
+    prices = next(iter(owner.files.list_directory_contents(f"{release}/prices"))).path
+    found = owner.pipelines.list_pipelines(filter=f"name LIKE '{PIPELINE}'")
+    pipeline = next(iter(found)).pipeline_id
 
     def open_database(who: WorkspaceClient) -> psycopg.Connection:
         return psycopg.connect(
@@ -94,6 +101,10 @@ def main(owner_profile: str, player_profile: str) -> None:
         "read the database": read_database,
         "list the copies": lambda who: list(who.files.list_directory_contents(COPIES)),
         "read a copy": lambda who: who.files.download(copy).contents.read(),
+        "list the price files": lambda who: list(who.files.list_directory_contents(release)),
+        "read a price file": lambda who: who.files.download(prices).contents.read(),
+        "see the price table": lambda who: who.tables.get(PRICE_TABLE),
+        "see the pipeline": lambda who: who.pipelines.get(pipeline),
         **{f"see the job {job}": lambda who, i=jobs[job]: who.jobs.get(i) for job in JOBS},
         "see the app rights": lambda who: who.apps.get_permissions("stock-game"),
     }
@@ -118,6 +129,10 @@ def main(owner_profile: str, player_profile: str) -> None:
         "app": (
             may(rights_of(owner.apps.get_permissions("stock-game")), name, groups),
             {"CAN_USE"},
+        ),
+        "pipeline": (
+            may(rights_of(owner.pipelines.get_permissions(pipeline)), name, groups),
+            set(),
         ),
         "groups": (set(groups), set()),
         "database login": ({"yes"} if role else set(), set()),

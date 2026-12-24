@@ -36,4 +36,6 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 
 **A change from the plan:** every run reads the complete release again, without Auto Loader. Auto Loader adds only new files, so a second release would mix with the first one.
 
-**Tried on Databricks on December 23, 2026, with 3 made-up levels:** the game's test copy got exactly the approved rows, in 10 minutes. Files with planted mistakes were stopped by 5 of the 9 checks, one changed file was stopped before anything was read, and the test copy kept the good version both times. Not there yet: real prices.
+**Tried on Databricks on December 23, 2026, with 3 made-up levels:** the game's test copy got exactly the approved rows, in 10 minutes. Files with planted mistakes were stopped by 5 of the 9 checks, one changed file was stopped before anything was read, and the test copy kept the good version both times.
+
+**The first 3 real levels, the same evening:** all 9 checks found 0 bad rows, and the rows in the game's database have the approved fingerprint. A second run changed nothing. One run takes about 10 minutes, and about 5 of them are waiting for Databricks to start. All 100 levels are not there yet.
