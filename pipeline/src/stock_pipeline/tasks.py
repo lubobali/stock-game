@@ -15,6 +15,7 @@ from stock_pipeline.publish import (
     GateError,
     Live,
     check_results,
+    let_read,
     live,
     publish,
     set_up,
@@ -33,9 +34,11 @@ class Start(NamedTuple):
 
 
 def start(
-    spark: SparkSession, schema: str, run: str, engine: str, game: psycopg.Connection
+    spark: SparkSession, schema: str, run: str, engine: str, game: psycopg.Connection, app: str
 ) -> None:
+    """`app` is the login of the app in the game's database."""
     set_up(game)
+    let_read(game, app)
     row = [(run, engine, *live(game))]
     columns = "run string, engine string, version string, changes long"
     table = spark.createDataFrame(row, columns)

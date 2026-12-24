@@ -29,6 +29,7 @@ from stock_pipeline.release import fingerprints
 from stock_pipeline.tasks import ANSWERS, ORDERS
 
 SCHEMA = "test_prices"
+APP = "0a1b-the-app"  # Its login has a name like this, which needs quotes.
 ROOT = Path(__file__).parents[2]
 BUNDLE = yaml.safe_load((ROOT / "databricks.yml").read_text())
 JOB = BUNDLE["resources"]["jobs"]["price_job"]
@@ -97,6 +98,7 @@ class Job:
             "${var.level_count}": "2",
             "{{job.run_id}}": run,
             "${resources.postgres_projects.game_database.id}": "database",
+            "${resources.apps.stock_game.service_principal_client_id}": APP,
         }
         for name, value in values.items():
             text = text.replace(name, value)
@@ -170,7 +172,10 @@ def run_step_engine(code: Path) -> str:
 @pytest.fixture(scope="module")
 def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]]:
     with local_postgres(tmp_path_factory.mktemp("postgres") / "data") as settings:
-        yield {"host": settings["PGHOST"], "user": "game", "dbname": "postgres"}
+        server = {"host": settings["PGHOST"], "user": "game", "dbname": "postgres"}
+        with psycopg.connect(**server, autocommit=True) as game:
+            game.execute(f'CREATE ROLE "{APP}" LOGIN')
+        yield server
 
 
 @pytest.fixture
@@ -267,6 +272,22 @@ def test_another_engine_is_refused(job: Job) -> None:
     (job.code / "engine" / "src" / "new.py").write_text("")
     with pytest.raises(SystemExit, match=r"start failed. CopyError"):
         job.run("run-1")
+
+
+def test_the_app_can_read_everything_and_change_nothing(job: Job) -> None:
+    start = in_order(JOB["tasks"])[0]["spark_python_task"]["parameters"]
+    run_step.main(*(job.fill_in(value, "run-1") for value in start))
+    tables = [*COLUMNS, "versions", "live"]
+    with psycopg.connect(**{**job.settings, "user": APP}) as app:
+        for table in tables:
+            app.execute(f"SELECT * FROM market.{table}")
+            for change in ("DELETE FROM {}", "UPDATE {} SET version = NULL", "TRUNCATE {}"):
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    app.execute(change.format(f"market.{table}"))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            app.execute("INSERT INTO market.versions (version) VALUES ('x')")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            app.execute("CREATE TABLE market.mine (id integer)")
 
 
 def test_a_step_of_another_run_is_refused(job: Job) -> None:

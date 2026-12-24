@@ -1,6 +1,6 @@
 """One step of the prices job on Databricks.
 
-run_step.py CODE_FOLDER STEP SCHEMA RUN ENDPOINT RELEASE_FOLDER LEVEL_COUNT
+run_step.py CODE_FOLDER STEP SCHEMA RUN ENDPOINT RELEASE_FOLDER LEVEL_COUNT APP
 
 STEP is start, solve or send.
 """
@@ -30,7 +30,14 @@ def main(code: str, step: str, *rest: str) -> None:
 
 
 def run_step(
-    root: Path, step: str, schema: str, run: str, endpoint: str, release: str, level_count: str
+    root: Path,
+    step: str,
+    schema: str,
+    run: str,
+    endpoint: str,
+    release: str,
+    level_count: str,
+    app: str,
 ) -> None:
     from fingerprint import check_copy
     from lakebase import open_database
@@ -56,7 +63,7 @@ def run_step(
         engine = check_folder(Path(release), name)
         if engine != (root / "ENGINE_FINGERPRINT").read_text().strip():
             raise WrongFilesError("the price files were made for another engine")
-        tasks.start(spark, schema, run, engine, game)
+        tasks.start(spark, schema, run, engine, game, app)
 
 
 if __name__ == "__main__":

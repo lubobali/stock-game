@@ -58,6 +58,7 @@ class Market:
 
     spark: SparkSession
     files: dict[str, list[Row]] = field(default_factory=_files)
+    picks: list[Pick] = field(default_factory=lambda: PICKS)
 
     def bronze(self) -> DataFrame:
         rows = [
@@ -79,12 +80,12 @@ class Market:
                 out.writeheader()
                 out.writerows(lines)
         names = {stock: stock.title() for stock in STOCKS}
-        write(folder / "levels.csv", levels(PICKS, names, DAYS))
+        write(folder / "levels.csv", levels(self.picks, names, DAYS))
         write(folder / "stocks.csv", Table(("stock", "name"), list(names.items())))
         write(folder / "trading_days.csv", Table(("date",), [(day,) for day in DAYS]))
 
     def levels(self) -> DataFrame:
-        table = levels(PICKS, {stock: stock.title() for stock in STOCKS}, DAYS)
+        table = levels(self.picks, {stock: stock.title() for stock in STOCKS}, DAYS)
         return self.spark.createDataFrame(
             table.rows,
             "level int, slot string, stock string, name string, first_date date, last_date date",
@@ -93,10 +94,10 @@ class Market:
     def answer_key(self, engine: str) -> dict[str, list[tuple]]:
         """Every table for the game, calculated by the other program."""
         prices, names = self.key(), {stock: stock.title() for stock in STOCKS}
-        games = [to_round(prices, pick) for pick in PICKS]
+        games = [to_round(prices, pick) for pick in self.picks]
         best = [perfect_total(game) for game in games]
         assert all(isinstance(answer, BestPlay) for answer in best)
-        key = answer_key(PICKS, prices, names, engine, games, best)
+        key = answer_key(self.picks, prices, names, engine, games, best)
         return {name: key[name].rows for name in TABLES}
 
     def key(self) -> Prices:

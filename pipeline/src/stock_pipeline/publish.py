@@ -98,6 +98,14 @@ def set_up(connection: psycopg.Connection) -> None:
         connection.execute(CREATE)
 
 
+def let_read(connection: psycopg.Connection, reader: str) -> None:
+    """The app may read the prices, and change nothing. New rows need no new right."""
+    who = sql.Identifier(reader)
+    with connection.transaction():
+        connection.execute(sql.SQL("GRANT USAGE ON SCHEMA market TO {}").format(who))
+        connection.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA market TO {}").format(who))
+
+
 class Live(NamedTuple):
     """The version that the game shows, and how often it was changed."""
 
