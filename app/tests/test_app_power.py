@@ -1,11 +1,12 @@
 import re
 from collections.abc import Callable
 from datetime import timedelta
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from app_power import RUN_TIME, START_TIME, STOP_TIME, keep_on, look, restart
+from app_power import RUN_TIME, START_TIME, STOP_TIME, keep_on, look, restart, told_lately
 
 
 class FakeApps:
@@ -166,36 +167,79 @@ def broken() -> None:
     raise OSError("no database")
 
 
+def never() -> bool:
+    return False
+
+
 def test_a_quick_look_at_a_healthy_app_lets_the_database_sleep() -> None:
-    look(FakeApps(), "game", broken, minute=35)
+    look(FakeApps(), "game", broken, 35, never)
 
 
 def test_the_saved_days_are_read_once_an_hour() -> None:
     with pytest.raises(OSError, match="no database"):
-        look(FakeApps(), "game", broken, minute=4)
-    look(FakeApps(), "game", broken, minute=5)
+        look(FakeApps(), "game", broken, 4, never)
+    look(FakeApps(), "game", broken, 5, never)
 
 
 def test_the_saved_days_are_read_after_every_repair(capsys: pytest.CaptureFixture[str]) -> None:
     apps = FakeApps("STOPPED", "UNAVAILABLE")
-    look(apps, "game", lambda: 9, minute=35)
+    look(apps, "game", lambda: 9, 35, never)
     assert apps.calls == ["start game"]
     assert "Saved days: 9" in capsys.readouterr().out
 
 
-def test_a_long_outage_is_tried_every_time_but_fails_only_once_an_hour(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    apps = FakeApps("STOPPED", "UNAVAILABLE", broken_starts=12)
-    failed = []
-    for minute in range(0, 60, 5):
+class FakeJobs:
+    """The runs of the job that failed. Databricks sends an email for each of them."""
+
+    def __init__(self) -> None:
+        self.failed: list[float] = []
+
+    def list_runs(self, **question: object) -> list[SimpleNamespace]:
+        assert question == {"job_id": 7, "completed_only": True, "limit": 25}
+        states = [("SUCCESS", 0)] + [("FAILED", minute) for minute in self.failed]
+        return [
+            SimpleNamespace(
+                state=SimpleNamespace(result_state=SimpleNamespace(value=state)),
+                end_time=int(minute * 60_000),
+            )
+            for state, minute in states
+        ] + [SimpleNamespace(state=SimpleNamespace(result_state=None), end_time=0)]  # Skipped
+
+
+@pytest.mark.parametrize("length", [1, 4, 6, 10, 15, 20])
+def test_an_outage_sends_an_email_at_once_and_then_about_one_an_hour(length: int) -> None:
+    apps, jobs = FakeApps("STOPPED", "UNAVAILABLE", broken_starts=999), FakeJobs()
+    minute, looks = 605, 0
+    while minute < 605 + 12 * 60:
+        end = minute + length
         try:
-            look(apps, "game", fine, minute=minute, tries=2, pause=0)
+            look(apps, "game", fine, minute % 60, lambda e=end: told_lately(jobs, 7, e * 60), 2, 0)
         except RuntimeError:
-            failed.append(minute)
-    assert failed == [0]
-    assert len(apps.calls) == 12
-    assert "does not run" in capsys.readouterr().out
+            jobs.failed.append(end)
+        looks += 1
+        minute = (end // 5 + 1) * 5  # A look that comes too early is skipped.
+    assert len(apps.calls) == looks
+    assert jobs.failed[0] == 605 + length
+    waits = [b - a for a, b in pairwise([*jobs.failed, 605 + 12 * 60])]
+    assert max(waits) <= 80
+    assert min(waits[:-1]) >= 55
+
+
+def test_an_old_or_a_good_run_is_no_email() -> None:
+    jobs = FakeJobs()
+    assert not told_lately(jobs, 7, 60)
+    jobs.failed = [10]
+    assert told_lately(jobs, 7, 60 * 60)
+    assert not told_lately(jobs, 7, 66 * 60)
+
+
+def test_when_the_last_email_is_unknown_there_is_a_new_one() -> None:
+    def broken_question() -> bool:
+        raise OSError("no answer")
+
+    apps = FakeApps("STOPPED", "UNAVAILABLE", broken_starts=1)
+    with pytest.raises(OSError, match="no answer"):
+        look(apps, "game", fine, 35, broken_question, tries=2, pause=0)
 
 
 def test_the_look_is_every_5_minutes_but_not_during_the_nightly_restart() -> None:
@@ -204,6 +248,15 @@ def test_the_look_is_every_5_minutes_but_not_during_the_nightly_restart() -> Non
     cron = r'quartz_cron_expression: "(.*?)"'
     assert re.search(cron, nightly)[1] == "0 0 1,5 * * ?"  # type: ignore[index]
     assert re.search(cron, keep)[1] == "0 0/5 0,2-4,6-23 * * ?"  # type: ignore[index]
+
+
+def test_every_job_sends_an_email_when_it_fails() -> None:
+    bundle = (Path(__file__).parents[2] / "databricks.yml").read_text()
+    assert bundle.count("email_notifications: &email_me\n        on_failure: [") == 1
+    for name in ("nightly", "keep_on"):
+        job = bundle[bundle.index(f"    {name}:\n") :]
+        assert "      email_notifications: *email_me\n" in job[: job.index("      tasks:\n")]
+    assert "- {{job.id}}" in job.replace('"', "")
 
 
 def test_all_steps_fit_into_the_time_of_their_task() -> None:

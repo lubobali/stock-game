@@ -214,6 +214,7 @@ resources:
               - keep_on
               - ${resources.apps.stock_game.name}
               - ${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary
+              - "{{job.id}}"
           environment_key: small
       environments: *small
 

@@ -16,7 +16,7 @@ How it works:
 Two jobs keep the game online and the progress safe:
 
 - `stock-game-nightly`, at 1:00 and 5:00 at night (Chicago time): copies the progress of all players to the volume `workspace.stock_game_backup.progress`, then turns the app off and on, because Free Edition stops an app after 24 hours. The game is away for a few minutes. If the copy fails, the restart still happens.
-- `stock-game-keep-on`, every 5 minutes: turns the app on again if it is off for any reason, never off. Starting takes about 3 to 5 minutes. It pauses from 1 to 2 AM and from 5 to 6 AM, because the nightly job restarts the app then. Once an hour, and after every repair, it also checks that the database gives back the saved days. If it can't repair the app, it sends at most one email an hour. It can't log in to the page like a player, so it doesn't test the page itself. When Databricks blocks the whole account for the day, this job can't help.
+- `stock-game-keep-on`, every 5 minutes: turns the app on again if it is off for any reason, never off. Starting takes about 3 to 5 minutes. It pauses from 1 to 2 AM and from 5 to 6 AM, because the nightly job restarts the app then. Once an hour, and after every repair, it also checks that the database gives back the saved days. If it can't repair the app, it sends an email at once, and then about one an hour. It can't log in to the page like a player, so it doesn't test the page itself. When Databricks blocks the whole account for the day, this job can't help.
 
 If a job fails, Databricks sends an email.
 

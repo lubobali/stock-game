@@ -10,6 +10,7 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from typing import Any
 
 from databricks.sdk import WorkspaceClient
@@ -69,29 +70,40 @@ def keep_on(
         print(f"Saved days: {read_progress()}")
 
 
+def told_lately(jobs: Any, job_id: int, now: float) -> bool:  # noqa: ANN401
+    """Did a run of this job fail in the last 55 minutes? Databricks sent an email for it."""
+    runs = islice(jobs.list_runs(job_id=job_id, completed_only=True, limit=25), 25)
+    return any(
+        run.state.result_state  # A run that was skipped has none.
+        and run.state.result_state.value in ("FAILED", "TIMEDOUT")
+        and now - run.end_time / 1000 < 55 * 60
+        for run in runs
+    )
+
+
 def look(
     apps: Any,  # noqa: ANN401
     name: str,
     read_progress: Callable[[], object],
     minute: int,
+    told: Callable[[], bool],
     tries: int = RUN_TIME // 5,
     pause: float = 5,
 ) -> None:
     """One look, every 5 minutes. The first one of an hour also reads the saved days.
 
-    Every look tries to repair the app, but only the first one of an hour may fail. So a long
-    outage sends one email an hour, not twelve.
+    Every look tries to repair the app. If it can't, it fails and Databricks sends an email, but
+    not if `told` says that there was one a short time ago.
     """
-    first = minute < 5
     try:
-        keep_on(apps, name, read_progress, tries, pause, always_read=first)
+        keep_on(apps, name, read_progress, tries, pause, always_read=minute < 5)
     except Exception as problem:
-        if first:
+        if not told():
             raise
         print(f"Not repaired yet: {problem}")
 
 
-def main(what: str, name: str, endpoint: str = "") -> None:
+def main(what: str, name: str, endpoint: str = "", job: str = "") -> None:
     databricks = WorkspaceClient()
 
     def read_progress() -> int:
@@ -101,7 +113,13 @@ def main(what: str, name: str, endpoint: str = "") -> None:
     if what == "restart":
         restart(databricks.apps, name)
     elif what == "keep_on":
-        look(databricks.apps, name, read_progress, datetime.now(UTC).minute)
+        look(
+            databricks.apps,
+            name,
+            read_progress,
+            datetime.now(UTC).minute,
+            lambda: told_lately(databricks.jobs, int(job), time.time()),
+        )
     else:
         raise ValueError(what)
 
