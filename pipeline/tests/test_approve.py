@@ -60,12 +60,18 @@ def without_day_9(key: Key) -> None:
     key["perfect_orders"] = [row for row in key["perfect_orders"] if row[:2] != (2, 9)]
 
 
+def wrong_total(key: Key) -> None:
+    *others, last = key["perfect_answers"]
+    key["perfect_answers"] = [*others, (*last[:4], last[4] + 1)]
+
+
 @pytest.mark.parametrize(
     "damage",
     [
         *[lambda key, name=name: key[name].pop() for name in COLUMNS],
         *[lambda key, name=name: key[name].append(key[name][0]) for name in COLUMNS],
         without_day_9,
+        wrong_total,
         other_engine,
     ],
 )

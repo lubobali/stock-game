@@ -66,21 +66,23 @@ def test_an_answer_for_something_else_is_calculated_again(
     assert len(solved) == 2
 
 
-def test_a_damaged_known_answer_stops() -> None:
-    answers, orders = perfect_answers(level(1), "e", [], [])
-    with pytest.raises(BadRoundError):
-        perfect_answers(level(1), "e", [answers[0]._replace(total=1_100_001)], orders)
-    with pytest.raises(BadRoundError):
-        perfect_answers(level(1), "e", answers, orders[1:])
-    with pytest.raises(BadRoundError):
-        perfect_answers(level(1), "e", answers, [orders[0]._replace(shares=101), *orders[1:]])
-
-
-@pytest.mark.parametrize("row", [0, -1])
-def test_a_saved_order_that_is_there_twice_stops(row: int) -> None:
-    answers, orders = perfect_answers(level(1), "e", [], [])
-    with pytest.raises(BadRoundError, match="damaged"):
-        perfect_answers(level(1), "e", answers, [*orders, orders[row]])
+def test_only_a_level_that_is_damaged_is_calculated_again(solved: list[str]) -> None:
+    prices = level(1) + level(2, 12_000)
+    right = answers, orders = perfect_answers(prices, "e", [], [])
+    damaged = [
+        ([answers[0]._replace(total=1_100_001), answers[1]], orders),
+        (answers, [row for row in orders if row.level == 2]),  # Stopped between the two tables
+        (answers, orders[1:]),
+        (answers, [orders[0]._replace(shares=101), *orders[1:]]),
+        (answers, [orders[0]._replace(shares=-5), *orders[1:]]),
+        (answers, [*orders, orders[0]]),
+        (answers, [*orders, orders[2]]),
+    ]
+    first = solved[0]
+    solved.clear()
+    for known in damaged:
+        assert perfect_answers(prices, "e", *known) == right
+    assert solved == [first] * len(damaged)
 
 
 def test_a_missing_or_double_price_stops() -> None:

@@ -248,6 +248,21 @@ def test_rows_that_are_damaged_between_two_steps_never_reach_the_game(
     assert job.live() == Live(None, 0)
 
 
+def test_a_stop_between_the_answers_and_the_orders_is_repaired(job: Job) -> None:
+    job.patch.setattr("stock_pipeline.perfect.best_play", remembered)
+    first_level_only = without("perfect_orders", "level = 2")
+
+    def stop() -> None:
+        first_level_only(job)
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        job.run("run-1", {"solve": stop})
+    assert job.live() == Live(None, 0)
+    job.run("run-2")
+    assert job.live() == Live(version_of(job.rows), 1)
+
+
 def test_bad_prices_stop_before_the_perfect_answers(job: Job) -> None:
     job.market.files["DDD"][5]["Volume"] = "0"  # A day that no level uses
     release = job.release
@@ -278,14 +293,19 @@ def test_the_app_can_read_everything_and_change_nothing(job: Job) -> None:
     start = in_order(JOB["tasks"])[0]["spark_python_task"]["parameters"]
     run_step.main(*(job.fill_in(value, "run-1") for value in start))
     tables = [*COLUMNS, "versions", "live"]
+    changes = (
+        "INSERT INTO {} (version) VALUES ('x')",
+        "DELETE FROM {}",
+        "UPDATE {} SET version = NULL",
+        "TRUNCATE {}",
+        "DROP TABLE {}",
+    )
     with psycopg.connect(**{**job.settings, "user": APP}) as app:
         for table in tables:
             app.execute(f"SELECT * FROM market.{table}")
-            for change in ("DELETE FROM {}", "UPDATE {} SET version = NULL", "TRUNCATE {}"):
+            for change in changes:
                 with pytest.raises(psycopg.errors.InsufficientPrivilege):
                     app.execute(change.format(f"market.{table}"))
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            app.execute("INSERT INTO market.versions (version) VALUES ('x')")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             app.execute("CREATE TABLE market.mine (id integer)")
 
@@ -327,6 +347,7 @@ def test_the_job_is_safe_to_start() -> None:
     assert JOB["max_concurrent_runs"] == 1
     assert JOB["schedule"]["pause_status"] == "PAUSED"
     assert all(task["timeout_seconds"] for task in JOB["tasks"])
+    assert JOB["email_notifications"]["on_failure"] == ["${workspace.current_user.userName}"]
     assert BUNDLE["sync"]["paths"] == ["app", "engine", "ENGINE_FINGERPRINT", "pipeline"]
 
 

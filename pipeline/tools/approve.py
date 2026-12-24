@@ -11,8 +11,6 @@ import json
 import sys
 from pathlib import Path
 
-from stock_engine.errors import BadRoundError
-
 from stock_pipeline.gold import DAYS_BEFORE, DAYS_PLAYED
 from stock_pipeline.perfect import SLOTS, Answer, OrderRow, PriceRow, perfect_answers
 from stock_pipeline.publish import COLUMNS, Tables, version_of
@@ -68,12 +66,11 @@ def check_key(tables: Tables, engine: str) -> None:
     ]
     answers = [Answer(*row) for row in tables["perfect_answers"]]
     orders = [OrderRow(*row) for row in tables["perfect_orders"]]
-    try:
-        again = perfect_answers(prices, engine, answers, orders)
-    except BadRoundError:
-        sys.exit("The key has orders that don't give the perfect totals.")
+    again = perfect_answers(prices, engine, answers, orders)
     if again[0] != sorted(answers):
-        sys.exit("The key has answers for other prices.")
+        sys.exit("The key has answers for other prices, or a wrong total.")
+    if sorted(again[1], key=repr) != sorted(orders, key=repr):
+        sys.exit("The key has orders that don't give the perfect totals.")
 
 
 def main(key: str, release: str, file: str) -> None:

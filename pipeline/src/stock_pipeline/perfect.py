@@ -54,7 +54,9 @@ def perfect_answers(
 ) -> tuple[list[Answer], list[OrderRow]]:
     """Known answers are used again only for the same prices, limit and engine.
 
-    `engine` is the fingerprint of the engine's code. Known answers are always played again.
+    `engine` is the fingerprint of the engine's code. Known answers are always played again. If
+    their orders don't fit, for example after a stop in the middle of saving, the level is
+    calculated again.
     """
     known = {answer.level: answer for answer in known_answers}
     orders_of: dict[int, list[OrderRow]] = defaultdict(list)
@@ -64,20 +66,27 @@ def perfect_answers(
     answers, orders = [], []
     for level, game in _games(prices).items():
         old = known.get(level)
-        if old and (old.round_id, old.limit, old.engine) == (game.round_id, game.limit, engine):
-            best = _best_from(old, orders_of[level])
-            rows = _order_rows(level, game, best)
-            if sorted(rows, key=repr) != sorted(orders_of[level], key=repr):
-                raise BadRoundError(f"the saved orders of level {level} are damaged")
-        else:
-            found = best_play(game)
-            if not isinstance(found, BestPlay):
-                raise TooBigError(f"the perfect total of level {level} is too big")
-            best = found
-            rows = _order_rows(level, game, best)
+        if old and old == Answer(level, game.round_id, game.limit, engine, old.total):
+            rows = _played_again(old, game, orders_of[level])
+            if rows:
+                answers.append(old)
+                orders += rows
+                continue
+        best = best_play(game)
+        if not isinstance(best, BestPlay):
+            raise TooBigError(f"the perfect total of level {level} is too big")
         answers.append(Answer(level, game.round_id, game.limit, engine, best.total))
-        orders += rows
+        orders += _order_rows(level, game, best)
     return answers, orders
+
+
+def _played_again(answer: Answer, game: GameRound, saved: list[OrderRow]) -> list[OrderRow] | None:
+    """The saved orders in the right order, or None if they don't give the saved answer."""
+    try:
+        rows = _order_rows(answer.level, game, _best_from(answer, saved))
+    except BadRoundError:
+        return None
+    return rows if sorted(rows, key=repr) == sorted(saved, key=repr) else None
 
 
 def _games(prices: Iterable[PriceRow]) -> dict[int, GameRound]:
