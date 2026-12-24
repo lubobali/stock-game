@@ -1,0 +1,114 @@
+"""What every AI gets each day. All AIs get exactly the same."""
+
+import json
+from hashlib import sha256
+
+from stock_engine.portfolio import Portfolio
+
+from stock_players.answer import SCHEMA
+from stock_players.levels import FIRST_DAY, LAST_DAY, SLOTS, Clue, Level
+
+MAX_TOKENS = 16_000
+EFFORT = "medium"
+
+RULES = """You play a trading game against other players. You start with $10,000 in cash and no \
+shares. The game has 30 trading days. The player with the most money on day 30 wins.
+
+There are five stocks, called A, B, C, D and E. The prices are real daily closing prices from the \
+past, adjusted for stock splits. You see the prices up to today, never a later one.
+
+Rules
+- Every day you can buy or sell any of the five stocks, or wait. Every order uses today's price.
+- Only whole shares, and at most one order for each stock per day.
+- Sells happen before buys, so money from today's sells can pay for today's buys.
+- You can't spend more cash than you have. You can't sell more shares than you had at the start \
+of the day.
+- There are no fees, taxes, dividends or loans. You can keep cash, and you never have to buy.
+- The last day for orders is day 29. On day 30 your total is counted: cash plus all shares at the \
+prices of day 30.
+- If one order breaks a rule, all your orders of that day are ignored.
+
+The clues
+- trend: today's price compared with the price 5 trading days ago.
+- low and high: the lowest and highest closing price of the last 252 trading days, with today.
+- activity: today's trading volume compared with the average of the 30 trading days before. 2.00x \
+means twice as busy.
+- risk: how much the price moved per day on average in the last 30 days, up or down. Low is under \
+1%, medium is 1% to 2.5%, high is over 2.5%.
+
+Answer with your orders for today. An empty list means that you wait. Add one short sentence that \
+says why."""
+
+
+def question(level: Level, day: int, portfolio: Portfolio) -> str:
+    """Only rows up to `day` are used, so no later number can be in the text."""
+    if not 1 <= day < LAST_DAY or portfolio.next_day != day:
+        raise ValueError(f"there is no question for day {day} with this portfolio")
+    table = [
+        " | ".join([str(d), *(dollars(level.cents[d, slot]) for slot in SLOTS)])
+        for d in range(FIRST_DAY, day + 1)
+    ]
+    clues = [f"{slot}: {_clue(level.clues[day, slot])}" for slot in SLOTS]
+    prices = {slot: level.cents[day, slot] for slot in SLOTS}
+    held = [
+        f"{h.stock}: {h.shares} share{'' if h.shares == 1 else 's'}, "
+        f"worth ${dollars(h.shares * prices[h.stock])}"
+        for h in portfolio.holdings
+        if h.shares
+    ]
+    return "\n".join(
+        [
+            f"Today is day {day} of {LAST_DAY}.",
+            "",
+            "Closing prices in dollars. Day 1 is the first day of the game, day 0 is the trading "
+            "day before it.",
+            " | ".join(["day", *SLOTS]),
+            *table,
+            "",
+            "Clues for today",
+            *clues,
+            "",
+            "What you own",
+            f"Cash: ${dollars(portfolio.cash)}",
+            *(held or ["No shares"]),
+            f"Total: ${dollars(portfolio.total(prices))}",
+        ]
+    )
+
+
+def dollars(cents: int) -> str:
+    return f"{cents // 100}.{cents % 100:02d}"
+
+
+def hundredths(number: int) -> str:
+    return f"{'-' if number < 0 else ''}{dollars(abs(number))}"
+
+
+def _clue(clue: Clue) -> str:
+    activity = "N/A" if clue.activity is None else f"{hundredths(clue.activity)}x"
+    return (
+        f"trend {hundredths(clue.trend)}%, low {dollars(clue.low)}, high {dollars(clue.high)}, "
+        f"activity {activity}, risk {hundredths(clue.risk)}% ({clue.risk_word})"
+    )
+
+
+def request(text: str) -> dict:
+    """Everything that is the same for all AIs. No tools: this is the thinking-only game."""
+    return {
+        "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": text}],
+        "max_tokens": MAX_TOKENS,
+        "reasoning": {"effort": EFFORT},
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "orders", "strict": True, "schema": SCHEMA},
+        },
+        "usage": {"include": True},
+    }
+
+
+def version() -> str:
+    """Changes with the rules, the form of the question and every setting."""
+    same = [(day, slot) for day in range(FIRST_DAY, LAST_DAY + 1) for slot in SLOTS]
+    sample = Level(0, dict.fromkeys(same, 100), dict.fromkeys(same, Clue(1, 2, 3, 4, 5, "low")))
+    content = json.dumps(request(question(sample, 1, sample.start())), sort_keys=True)
+    return sha256(content.encode()).hexdigest()[:12]
