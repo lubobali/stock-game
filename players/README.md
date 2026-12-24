@@ -41,6 +41,7 @@ ChatGPT, Claude and Grok use the thinking level "medium". It is the normal level
 
 - Run every check: `./check.sh`. The AI in the tests is made up, and no test can reach the internet.
 - Look through the texts of all real levels: `python -m stock_players check KEY`. On December 23, 2026: 5,800 texts, no name and no date.
+- Take out the moves for Databricks, without prices or texts: `python -m stock_players.export KEY RELEASES_FOLDER`. It asks no AI anything.
 - All commands: `python -m stock_players`. **`first` and `play` cost real money.**
 
 The saved answers contain prices, so they are not in this repository.
