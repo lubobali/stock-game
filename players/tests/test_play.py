@@ -28,6 +28,7 @@ MODEL = ("maker/model-1", "maker/model-1-20260101", "maker", "Maker")
 PLAYER = Player("Claude", *MODEL, Decimal(2), Decimal(10))
 WORST = Decimal(text.MAX_TOKENS * 10) / 1_000_000
 CENT = Decimal("0.01")
+BUSY = {"error": {"code": 429}}
 
 
 class Table:
@@ -279,12 +280,18 @@ def test_a_question_that_was_surely_free_is_tried_again(file: Path, problem: obj
 def test_it_waits_as_long_as_the_service_wants(file: Path) -> None:
     def answer(n: int) -> object:
         waits = {1: "30", 2: "soon"}
-        return httpx.Response(429, headers={"retry-after": waits[n]}) if n < 3 else reply(moves())
+        return (
+            httpx.Response(429, headers={"retry-after": waits[n]}, json=BUSY)
+            if n < 3
+            else reply(moves())
+        )
 
     table = Table(file, Service(answer))
     table.play(last=1)
     assert table.waits == [30, 4]
-    long = Table(file, Service(lambda _: httpx.Response(429, headers={"retry-after": "9999"})))
+    long = Table(
+        file, Service(lambda _: httpx.Response(429, headers={"retry-after": "9999"}, json=BUSY))
+    )
     with pytest.raises(ServiceDownError):
         long.play()
     assert long.waits == []

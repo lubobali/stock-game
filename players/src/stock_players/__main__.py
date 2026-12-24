@@ -118,8 +118,9 @@ def show_first(level: Level, store: Store) -> None:
         body = attempt.judged.body
         days = _saved_days(level, player, store)
         what = _what_happened(days[0]) if days else "NOT USED, from another model or company"
+        guess = "at most " if attempt.judged.cost == attempt.highest else ""
         print(
-            f"{player.name}: {what}, ${attempt.judged.cost:.4f}, {attempt.seconds:.0f} s, "
+            f"{player.name}: {what}, {guess}${attempt.judged.cost:.4f}, {attempt.seconds:.0f} s, "
             f"from {body.get('model')} at {body.get('provider')}"
         )
 

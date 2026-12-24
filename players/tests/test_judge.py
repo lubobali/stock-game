@@ -28,7 +28,15 @@ def test_an_empty_error_field_is_no_error() -> None:
 
 @pytest.mark.parametrize("status", [400, 401, 402, 404, 429, 503])
 def test_a_refused_question_is_free(status: int) -> None:
-    assert judge(status, "x", HIGHEST)[:2] == ("free", 0)
+    assert judge(status, '{"error": {"code": 1}}', HIGHEST)[:2] == ("free", 0)
+
+
+@pytest.mark.parametrize(
+    "text", ["", "<html>", '{"id": "gen-1", "usage": {"cost": 0.0', "{}", "[]"]
+)
+@pytest.mark.parametrize("status", [400, 401, 402, 404, 429, 503])
+def test_an_error_that_we_cant_read_is_not_free(status: int, text: str) -> None:
+    assert judge(status, text, HIGHEST)[:2] == ("unknown", HIGHEST)
 
 
 @pytest.mark.parametrize("status", [201, 302, 403, 408, 500, 502, 504, 524, 529])

@@ -16,10 +16,10 @@ class Player(NamedTuple):
     def is_from(self, body: dict) -> bool:
         """The answer really comes from this model, directly from its maker.
 
-        A refusal that comes as an error has no names. We only allow one maker, so it is this one.
+        A refusal that comes as an error may have no names. We only allow one maker.
         """
         if body.get("refused"):
-            return True
+            return body.get("provider") in (None, self.provider_name)
         models = (self.model, self.dated_model)
         return body.get("model") in models and body.get("provider") == self.provider_name
 

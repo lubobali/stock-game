@@ -27,9 +27,10 @@ def judge(status: int, text: str, highest: Decimal) -> Judged:
         body = json.loads(text, parse_float=Decimal)
     except (ValueError, ArithmeticError, RecursionError):
         body = None
-    if status == 403 and _error_type(body) in REFUSALS:
-        return Judged("complete", _cost(body.get("usage"), highest), {"refused": True})
-    if status in FREE and not _has_signs_of_work(body):
+    if status == 403 and _details(body).get("error_type") in REFUSALS:
+        refused = {"refused": True, "provider": _details(body).get("provider_name")}
+        return Judged("complete", _cost(body.get("usage"), highest), refused)
+    if status in FREE and _is_clear_error(body):
         return Judged("free", Decimal(0), {}, f"status {status}")
     if status != 200:
         return Judged("unknown", highest, {}, f"status {status}")
@@ -39,14 +40,17 @@ def judge(status: int, text: str, highest: Decimal) -> Judged:
     return Judged("complete", _cost(body.get("usage"), highest), body)
 
 
-def _error_type(body: object) -> object:
+def _details(body: object) -> dict:
     error = body.get("error") if isinstance(body, dict) else None
     details = error.get("metadata") if isinstance(error, dict) else None
-    return details.get("error_type") if isinstance(details, dict) else None
+    return details if isinstance(details, dict) else {}
 
 
-def _has_signs_of_work(body: object) -> bool:
-    return isinstance(body, dict) and any(body.get(name) for name in ("id", "usage", "choices"))
+def _is_clear_error(body: object) -> bool:
+    """We can read it, it is an error, and nothing in it says that an AI worked."""
+    if not isinstance(body, dict) or not isinstance(body.get("error"), dict):
+        return False
+    return not any(body.get(name) for name in ("id", "usage", "choices"))
 
 
 def _why_not_complete(body: object) -> str | None:

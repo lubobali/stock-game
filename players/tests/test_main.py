@@ -202,6 +202,7 @@ def test_the_first_three_are_shown_one_by_one(
     assert "Grok: PROBLEM, the AI or its filter refused to answer" in out
     assert "from openai/gpt-6.2-sol-20261117 at OpenAI" in out
     assert "level 1 not complete, 1 days" in out
+    assert "Grok: PROBLEM, the AI or its filter refused to answer, at most $" in out
     # Nobody gets a second chance.
     program.main("first", str(key), "50")
     assert len(service.requests) == 3
@@ -217,13 +218,21 @@ def test_play_needs_the_first_three_and_the_levels_before(key: Path, service: Se
     assert len(service.requests) == 3
 
 
-@pytest.mark.parametrize("wrong", ["cost", "provider"])
+@pytest.mark.parametrize("wrong", ["cost", "provider", "refusal of another provider"])
 def test_after_a_strange_answer_a_person_must_look_first(
     key: Path, service: Service, capsys: pytest.CaptureFixture[str], wrong: str
 ) -> None:
     good = service.answer
     bad = {"usage": {"cost": 0.9}} if wrong == "cost" else {"provider": "Other"}
-    service.answer = lambda n: good(n) | (bad if n == 1 else {})
+    details = {"error_type": "refusal", "provider_name": "Other"}
+    refusal = httpx.Response(403, json={"error": {"metadata": details}})
+
+    def answer(n: int) -> object:
+        if n == 1 and wrong.startswith("refusal"):
+            return refusal
+        return good(n) | (bad if n == 1 else {})
+
+    service.answer = answer
     program.main("new", str(key))
     with pytest.raises(SystemExit):
         program.main("first", str(key), "50")
