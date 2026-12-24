@@ -140,19 +140,19 @@ def test_first_play_and_report(
 ) -> None:
     program.main("new", str(key))
     program.main("first", str(key), "50")
-    assert len(service.requests) == 3
-    assert len({request["model"] for request in service.requests}) == 3
+    assert len(service.requests) == 4
+    assert len({request["model"] for request in service.requests}) == 4
     program.main("play", str(key), "1", "2", "50")
-    assert len(service.requests) == 3 * 2 * 29
+    assert len(service.requests) == 4 * 2 * 29
     capsys.readouterr()
     program.main("report", str(key), "2", "2")
     out = capsys.readouterr().out
     # Only the level that was asked for, and only its cost.
-    assert out.count("level 2 $10,000.00\n") == 4
+    assert out.count("level 2 $10,000.00\n") == 5
     assert "level 1 " not in out
-    assert out.count("29 answers, $0.2900") == 3
-    assert "All answers together: $1.7400, of this $0.0000 is not sure" in out
-    assert len(service.requests) == 3 * 2 * 29
+    assert out.count("29 answers, $0.2900") == 4
+    assert "All answers together: $2.3200, of this $0.0000 is not sure" in out
+    assert len(service.requests) == 4 * 2 * 29
     assert "the-key" not in out
 
 
@@ -172,14 +172,14 @@ def test_a_missing_or_extra_value_stops_the_command(
     assert service.requests == []
 
 
-def test_the_first_three_must_fit_in_the_limit_together(key: Path, service: Service) -> None:
+def test_the_first_answers_must_fit_in_the_limit_together(key: Path, service: Service) -> None:
     program.main("new", str(key))
     with pytest.raises(MoneyLimitError):
         program.main("first", str(key), "0.40")
     assert service.requests == []
 
 
-def test_the_first_three_are_shown_one_by_one(
+def test_the_first_answers_are_shown_one_by_one(
     key: Path, service: Service, capsys: pytest.CaptureFixture[str]
 ) -> None:
     good = service.answer
@@ -191,6 +191,8 @@ def test_the_first_three_are_shown_one_by_one(
             return body | {"choices": reply("nonsense")["choices"]}
         if name == "Anthropic":
             return body | {"choices": reply(moves(("A", "sell", 1)))["choices"]}
+        if name == "Fireworks":
+            return body
         return httpx.Response(403, json={"error": {"metadata": {"error_type": "refusal"}}})
 
     service.answer = answer
@@ -205,17 +207,17 @@ def test_the_first_three_are_shown_one_by_one(
     assert "Grok: PROBLEM, the AI or its filter refused to answer, at most $" in out
     # Nobody gets a second chance.
     program.main("first", str(key), "50")
-    assert len(service.requests) == 3
+    assert len(service.requests) == 4
 
 
-def test_play_needs_the_first_three_and_the_levels_before(key: Path, service: Service) -> None:
+def test_play_needs_the_first_answers_and_the_levels_before(key: Path, service: Service) -> None:
     program.main("new", str(key))
     with pytest.raises(WrongAnswersError, match="first"):
         program.main("play", str(key), "1", "1", "50")
     program.main("first", str(key), "50")
     with pytest.raises(WrongAnswersError, match="before"):
         program.main("play", str(key), "2", "2", "50")
-    assert len(service.requests) == 3
+    assert len(service.requests) == 4
 
 
 @pytest.mark.parametrize("wrong", ["cost", "provider", "refusal of another provider"])
@@ -254,7 +256,7 @@ def test_a_slow_problem_of_one_ai_stops_all_on_the_same_day(
     good = service.answer
 
     def answer(n: int) -> object:
-        if service.requests[n - 1]["model"].startswith("x-ai") and n > 9:
+        if service.requests[n - 1]["model"].startswith("x-ai") and n > 12:
             time.sleep(0.3)
             return problem
         return good(n)
@@ -263,7 +265,7 @@ def test_a_slow_problem_of_one_ai_stops_all_on_the_same_day(
     with pytest.raises(SystemExit):
         program.main("play", str(key), "1", "2", "50")
     asked = len(service.requests)
-    assert asked == 4 * 3
+    assert asked == 4 * 4
     out = capsys.readouterr().out
     assert ("OPEN: Grok, level 1, day 4" in out) == (problem == 500)
 
@@ -274,7 +276,7 @@ def test_a_slow_problem_of_one_ai_stops_all_on_the_same_day(
         assert len(service.requests) == asked
         program.main("again", str(key), "Grok", "1", "4")
     program.main("play", str(key), "1", "2", "50")
-    assert len(service.requests) == 3 * 2 * 29 + 1
+    assert len(service.requests) == 4 * 2 * 29 + 1
 
 
 @pytest.mark.parametrize("numbers", [("1", "3"), ("0", "1"), ("2", "1")])

@@ -12,7 +12,7 @@ from stock_engine.play import Status
 from stock_players import text
 from stock_players.answer import TOO_LONG, WRONG_FORM
 from stock_players.ask import KeyProblemError, ServiceDownError, UnknownChargeError
-from stock_players.play import play_level
+from stock_players.play import made_with, play_level
 from stock_players.players import PLAYERS, Player
 from stock_players.store import (
     InUseError,
@@ -24,7 +24,7 @@ from stock_players.store import (
 )
 
 LEVEL = made_up_level()
-MODEL = ("maker/model-1", "maker/model-1-20260101", "maker", "Maker")
+MODEL = ("maker/model-1", "maker/model-1-20260101", "maker", "Maker", "medium")
 PLAYER = Player("Claude", *MODEL, Decimal(2), Decimal(10))
 WORST = Decimal(text.MAX_TOKENS * 10) / 1_000_000
 CENT = Decimal("0.01")
@@ -83,8 +83,20 @@ def test_only_the_model_the_maker_and_the_price_are_different(file: Path, player
             "request": 0,
         },
     }
+    assert request.pop("reasoning") == {"effort": player.effort}
     assert request == text.request(text.question(LEVEL, 1, LEVEL.start()))
     assert "tools" not in request
+
+
+def test_the_four_players_and_how_hard_they_think() -> None:
+    assert {player.name: player.effort for player in PLAYERS} == {
+        "ChatGPT": "medium",
+        "Claude": "medium",
+        "Grok": "medium",
+        "DeepSeek": "high",  # It has no medium.
+    }
+    models = made_with("data")["models"]
+    assert all(models[player.name][-1] == player.effort for player in PLAYERS)
 
 
 def test_nothing_is_paid_twice(file: Path) -> None:

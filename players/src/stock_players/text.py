@@ -10,7 +10,6 @@ from stock_players.answer import SCHEMA
 from stock_players.levels import FIRST_DAY, LAST_DAY, SLOTS, Clue, Level
 
 MAX_TOKENS = 16_000
-EFFORT = "medium"
 
 RULES = """You play a trading game against other players. You start with $10,000 in cash and no \
 shares. The game has 30 trading days. The player with the most money on day 30 wins. Equal totals \
@@ -106,7 +105,6 @@ def request(text: str) -> dict:
     return {
         "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": text}],
         "max_tokens": MAX_TOKENS,
-        "reasoning": {"effort": EFFORT},
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "orders", "strict": True, "schema": SCHEMA},

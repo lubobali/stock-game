@@ -31,9 +31,10 @@ class UnknownChargeError(Exception):
 
 
 def whole_request(player: Player, question: str) -> dict:
-    """Only the model, its maker and its price are different between the AIs."""
+    """The text and the form are the same for all AIs."""
     return text.request(question) | {
         "model": player.model,
+        "reasoning": {"effort": player.effort},
         "provider": {
             "only": [player.provider],
             "allow_fallbacks": False,

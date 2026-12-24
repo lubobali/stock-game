@@ -29,7 +29,9 @@ def made_with(data: str) -> dict:
         "engine": version("stock-engine"),
         "data": data,
         "random player": SEED,
-        "models": {player.name: [player.model, player.provider] for player in PLAYERS},
+        "models": {
+            player.name: [player.model, player.provider, player.effort] for player in PLAYERS
+        },
     }
 
 
