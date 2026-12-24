@@ -43,6 +43,8 @@ class Answer:
 
 def read(body: dict) -> Answer:
     """`body` is a complete reply, already checked by `judge`."""
+    if body.get("refused"):
+        return Answer(unusable=REFUSED)
     choice = body["choices"][0]
     message = choice["message"]
     if choice["finish_reason"] == "length":

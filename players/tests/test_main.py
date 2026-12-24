@@ -1,5 +1,6 @@
 import csv
 import json
+import time
 from pathlib import Path
 
 import httpx
@@ -11,6 +12,7 @@ from stock_players import __main__ as program
 from stock_players.ask import UnknownChargeError
 from stock_players.levels import Level, WrongDataError, read_levels
 from stock_players.players import PLAYERS
+from stock_players.store import InUseError, MoneyLimitError, WrongAnswersError
 
 NAMES = {"LOW", "Lowe's Companies", "C"}
 
@@ -44,12 +46,14 @@ def save(folder: Path, tables: dict[str, list[tuple]]) -> None:
 @pytest.fixture
 def key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     tables = key_tables()
-    save(tmp_path, tables)
+    folder = tmp_path / "key"
+    folder.mkdir()
+    save(folder, tables)
     approved = tmp_path / "approved.json"
     approved.write_text(json.dumps({"rows": {"2": version_of(tables)}}))
     monkeypatch.setattr(program, "APPROVED", approved)
     monkeypatch.setenv("OPENROUTER_API_KEY", "the-key")
-    return tmp_path
+    return folder
 
 
 @pytest.fixture
@@ -82,7 +86,7 @@ def test_the_levels_are_read_back_exactly(key: Path) -> None:
 
 @pytest.mark.parametrize("change", ["double", "missing", "other price", "other word"])
 def test_data_that_is_not_approved_is_refused(key: Path, service: Service, change: str) -> None:
-    program.main("new", str(key), str(key / "a.jsonl"))
+    program.main("new", str(key))
     tables = key_tables()
     prices, clues = tables["level_prices"], tables["level_clues"]
     if change == "double":
@@ -95,7 +99,7 @@ def test_data_that_is_not_approved_is_refused(key: Path, service: Service, chang
         clues[0] = (*clues[0][:-1], "NAME 2019")
     save(key, tables)
     with pytest.raises(WrongDataError):
-        program.main("play", str(key), str(key / "a.jsonl"), "1", "1", "50")
+        program.main("play", str(key), "1", "1", "50")
     assert service.requests == []
 
 
@@ -134,47 +138,133 @@ def test_check_finds_a_name_in_a_text(
 def test_first_play_and_report(
     key: Path, service: Service, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    file = str(key / "answers.jsonl")
-    program.main("new", str(key), file)
-    program.main("first", str(key), file, "50")
+    program.main("new", str(key))
+    program.main("first", str(key), "50")
     assert len(service.requests) == 3
     assert len({request["model"] for request in service.requests}) == 3
-    program.main("play", str(key), file, "1", "2", "50")
+    program.main("play", str(key), "1", "2", "50")
     assert len(service.requests) == 3 * 2 * 29
     capsys.readouterr()
-    program.main("report", str(key), file, "2", "2")
+    program.main("report", str(key), "2", "2")
     out = capsys.readouterr().out
     # Only the level that was asked for, and only its cost.
     assert out.count("level 2 $10,000.00\n") == 4
     assert "level 1 " not in out
-    assert out.count("29 answers, $0.29") == 3
-    assert "Everything in this file: $1.74, of this $0.00 is not sure" in out
+    assert out.count("29 answers, $0.2900") == 3
+    assert "All answers together: $1.7400, of this $0.0000 is not sure" in out
     assert len(service.requests) == 3 * 2 * 29
     assert "the-key" not in out
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        *(("play", "1", "3"), ("play", "1", "2", "9", "9"), ("play",), ("first",)),
+        *(("first", "0.01", "100"), ("report", "1"), ("again", "Grok", "1"), ("new", "x"), ("x",)),
+    ],
+)
+def test_a_missing_or_extra_value_stops_the_command(
+    key: Path, service: Service, values: tuple[str, ...]
+) -> None:
+    program.main("new", str(key))
+    with pytest.raises(SystemExit, match="COMMAND"):
+        program.main(values[0], str(key), *values[1:])
+    assert service.requests == []
+
+
+def test_the_first_three_must_fit_in_the_limit_together(key: Path, service: Service) -> None:
+    program.main("new", str(key))
+    with pytest.raises(MoneyLimitError):
+        program.main("first", str(key), "0.40")
+    assert service.requests == []
+
+
+def test_the_first_three_are_shown_one_by_one(
+    key: Path, service: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = service.answer
+
+    def answer(n: int) -> object:
+        body = good(n)
+        name = body["provider"]
+        if name == "OpenAI":
+            return body | {"choices": reply("nonsense")["choices"]}
+        if name == "Anthropic":
+            return body | {"choices": reply(moves(("A", "sell", 1)))["choices"]}
+        return httpx.Response(403, json={"error": {"metadata": {"error_type": "refusal"}}})
+
+    service.answer = answer
+    program.main("new", str(key))
+    program.main("first", str(key), "50")
+    out = capsys.readouterr().out
+    assert "ChatGPT: PROBLEM, the answer had the wrong form, $0.0100" in out
+    assert "Claude: PROBLEM, orders against the rules, $0.0100" in out
+    assert "Grok: PROBLEM, the AI or its filter refused to answer" in out
+    assert "from openai/gpt-6.2-sol-20261117 at OpenAI" in out
+    assert "level 1 not complete, 1 days" in out
+    # Nobody gets a second chance.
+    program.main("first", str(key), "50")
+    assert len(service.requests) == 3
+
+
+def test_play_needs_the_first_three_and_the_levels_before(key: Path, service: Service) -> None:
+    program.main("new", str(key))
+    with pytest.raises(WrongAnswersError, match="first"):
+        program.main("play", str(key), "1", "1", "50")
+    program.main("first", str(key), "50")
+    with pytest.raises(WrongAnswersError, match="before"):
+        program.main("play", str(key), "2", "2", "50")
+    assert len(service.requests) == 3
+
+
+@pytest.mark.parametrize("wrong", ["cost", "provider"])
+def test_after_a_strange_answer_a_person_must_look_first(
+    key: Path, service: Service, capsys: pytest.CaptureFixture[str], wrong: str
+) -> None:
+    good = service.answer
+    bad = {"usage": {"cost": 0.9}} if wrong == "cost" else {"provider": "Other"}
+    service.answer = lambda n: good(n) | (bad if n == 1 else {})
+    program.main("new", str(key))
+    with pytest.raises(SystemExit):
+        program.main("first", str(key), "50")
+    out = capsys.readouterr().out
+    assert ("TOO EXPENSIVE" if wrong == "cost" else "NOT USED") in out
+    asked = len(service.requests)
+    for command in (("first", "50"), ("play", "1", "2", "50")):
+        with pytest.raises((UnknownChargeError, WrongAnswersError)):
+            program.main(command[0], str(key), *command[1:])
+    assert len(service.requests) == asked
+
+
 @pytest.mark.parametrize("problem", [404, 500])
-def test_a_problem_of_one_ai_stops_all(
+def test_a_slow_problem_of_one_ai_stops_all_on_the_same_day(
     key: Path, service: Service, capsys: pytest.CaptureFixture[str], problem: int
 ) -> None:
-    file = str(key / "answers.jsonl")
-    program.main("new", str(key), file)
-    service.problems["Grok"] = problem
-    with pytest.raises(SystemExit):
-        program.main("play", str(key), file, "1", "2", "50")
-    asked = len(service.requests)
-    assert asked < 60  # Without the stop it would be more than 116.
-    out = capsys.readouterr().out
-    assert "StoppedError" in out
-    assert ("OPEN: Grok, level 1, day 1" in out) == (problem == 500)
+    program.main("new", str(key))
+    program.main("first", str(key), "50")
+    good = service.answer
 
-    service.problems.clear()
+    def answer(n: int) -> object:
+        if service.requests[n - 1]["model"].startswith("x-ai") and n > 9:
+            time.sleep(0.3)
+            return problem
+        return good(n)
+
+    service.answer = answer
+    with pytest.raises(SystemExit):
+        program.main("play", str(key), "1", "2", "50")
+    asked = len(service.requests)
+    assert asked == 4 * 3
+    out = capsys.readouterr().out
+    assert ("OPEN: Grok, level 1, day 4" in out) == (problem == 500)
+
+    service.answer = good
     if problem == 500:
         with pytest.raises(UnknownChargeError):
-            program.main("play", str(key), file, "1", "2", "50")
+            program.main("play", str(key), "1", "2", "50")
         assert len(service.requests) == asked
-        program.main("again", str(key), file, "Grok", "1", "1")
-    program.main("play", str(key), file, "1", "2", "50")
+        program.main("again", str(key), "Grok", "1", "4")
+    program.main("play", str(key), "1", "2", "50")
     assert len(service.requests) == 3 * 2 * 29 + 1
 
 
@@ -182,10 +272,53 @@ def test_a_problem_of_one_ai_stops_all(
 def test_levels_that_dont_exist_are_refused(
     key: Path, service: Service, numbers: tuple[str, str]
 ) -> None:
-    program.main("new", str(key), str(key / "a.jsonl"))
+    program.main("new", str(key))
     with pytest.raises(SystemExit, match="no such"):
-        program.main("play", str(key), str(key / "a.jsonl"), *numbers, "50")
+        program.main("play", str(key), *numbers, "50")
     assert service.requests == []
+
+
+def test_a_wrong_number_in_the_data_is_never_shown(key: Path) -> None:
+    file = key / "level_prices.csv"
+    file.write_text(file.read_text().replace(",7\n", ",SECRET\n", 1))
+    with pytest.raises(WrongDataError, match=r"level_prices.csv, line 2, volume") as problem:
+        program.main("check", str(key))
+    assert "SECRET" not in str(problem.value)
+
+
+def test_other_errors_are_shown_without_their_text(
+    key: Path,
+    service: Service,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    program.main("new", str(key))
+
+    def crash(*_: object, **__: object) -> None:
+        raise ValueError("SECRET 123.45")
+
+    monkeypatch.setattr(program, "play_level", crash)
+    monkeypatch.setattr(program, "_saved_days", lambda *_: [])
+    with pytest.raises(SystemExit):
+        program.main("first", str(key), "50")
+    out = capsys.readouterr().out
+    assert "ValueError" in out
+    assert "SECRET" not in out
+
+
+def test_the_file_stays_locked_while_answers_are_on_the_way(
+    key: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program.main("new", str(key))
+
+    def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(program, "run", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        program.main("report", str(key), "1", "1")
+    with pytest.raises(InUseError):
+        program.main("report", str(key), "1", "1")
 
 
 def test_a_level_knows_no_names() -> None:

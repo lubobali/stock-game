@@ -70,7 +70,14 @@ def test_the_version_covers_the_text_for_shares(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_text_says_what_a_player_needs() -> None:
-    for words in ("days 1 through 29", "are a tie", "positive whole", "without the minus signs"):
+    for words in (
+        "days 1 through 29",
+        "are a tie",
+        "positive whole",
+        "without the minus signs",
+        "digits only",
+        "cut off",
+    ):
         assert words in text.RULES.replace(" \n", " ")
 
 

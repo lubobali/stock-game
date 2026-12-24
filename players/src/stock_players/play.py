@@ -54,10 +54,10 @@ def play_level(
             "request": sha256(json.dumps(request, sort_keys=True).encode()).hexdigest(),
         }
         where = (player.name, level.number, day)
+        if any(attempt.about != about for attempt in store.tried(where)):
+            raise WrongAnswersError(f"{where}: there was another question for this day")
         saved = store.answer(where)
         if saved:
-            if saved.about != about:
-                raise WrongAnswersError(f"{where}: this answer is for another question")
             judged = saved.judged
         elif where in store.unknown():
             raise UnknownChargeError(f"{where}: we don't know if this question was paid")

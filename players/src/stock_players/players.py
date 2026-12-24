@@ -14,7 +14,12 @@ class Player(NamedTuple):
     price_out: Decimal
 
     def is_from(self, body: dict) -> bool:
-        """The answer really comes from this model, directly from its maker."""
+        """The answer really comes from this model, directly from its maker.
+
+        A refusal that comes as an error has no names. We only allow one maker, so it is this one.
+        """
+        if body.get("refused"):
+            return True
         models = (self.model, self.dated_model)
         return body.get("model") in models and body.get("provider") == self.provider_name
 

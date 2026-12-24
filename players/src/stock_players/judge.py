@@ -9,7 +9,9 @@ import json
 from decimal import Decimal
 from typing import NamedTuple
 
-FREE = (400, 401, 402, 403, 404, 429, 503)
+FREE = (400, 401, 402, 404, 429, 503)
+# The service reports these two as an error, but the AI or its filter did refuse.
+REFUSALS = ("refusal", "content_policy_violation")
 FINISHED = ("stop", "length", "content_filter")
 
 
@@ -21,18 +23,30 @@ class Judged(NamedTuple):
 
 
 def judge(status: int, text: str, highest: Decimal) -> Judged:
-    if status in FREE:
+    try:
+        body = json.loads(text, parse_float=Decimal)
+    except (ValueError, ArithmeticError, RecursionError):
+        body = None
+    if status == 403 and _error_type(body) in REFUSALS:
+        return Judged("complete", _cost(body.get("usage"), highest), {"refused": True})
+    if status in FREE and not _has_signs_of_work(body):
         return Judged("free", Decimal(0), {}, f"status {status}")
     if status != 200:
         return Judged("unknown", highest, {}, f"status {status}")
-    try:
-        body = json.loads(text, parse_float=Decimal)
-    except (ValueError, RecursionError):
-        return Judged("unknown", highest, {}, "a reply that is no JSON")
     problem = _why_not_complete(body)
     if problem:
         return Judged("unknown", highest, {}, problem)
     return Judged("complete", _cost(body.get("usage"), highest), body)
+
+
+def _error_type(body: object) -> object:
+    error = body.get("error") if isinstance(body, dict) else None
+    details = error.get("metadata") if isinstance(error, dict) else None
+    return details.get("error_type") if isinstance(details, dict) else None
+
+
+def _has_signs_of_work(body: object) -> bool:
+    return isinstance(body, dict) and any(body.get(name) for name in ("id", "usage", "choices"))
 
 
 def _why_not_complete(body: object) -> str | None:
@@ -47,7 +61,11 @@ def _why_not_complete(body: object) -> str | None:
     if choice.get("error") is not None or choice.get("finish_reason") not in FINISHED:
         return "an answer that broke in the middle"
     message = choice.get("message")
-    if not isinstance(message, dict) or not isinstance(message.get("content"), str | None):
+    if not isinstance(message, dict):
+        return "an answer in the wrong form"
+    if choice["finish_reason"] == "content_filter" or message.get("refusal"):
+        return None
+    if "content" not in message or not isinstance(message["content"], str | None):
         return "an answer in the wrong form"
     usage = body.get("usage")
     if isinstance(usage, dict) and usage.get("completion_tokens") == 0:
@@ -64,7 +82,9 @@ def _cost(usage: object, highest: Decimal) -> Decimal:
         return highest
     if usage.get("is_byok"):  # Then a part of the bill comes from the maker of the AI.
         details = usage.get("cost_details")
-        other = _money(details.get("upstream_inference_cost") if isinstance(details, dict) else 0)
+        other = (
+            _money(details.get("upstream_inference_cost")) if isinstance(details, dict) else None
+        )
         return highest if other is None else cost + other
     return cost
 
@@ -73,4 +93,4 @@ def _money(value: object) -> Decimal | None:
     if isinstance(value, bool) or not isinstance(value, int | Decimal):
         return None
     amount = Decimal(value)
-    return amount if amount.is_finite() and amount >= 0 else None
+    return amount if amount.is_finite() and 0 <= amount < 1_000_000 else None

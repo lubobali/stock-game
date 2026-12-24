@@ -94,7 +94,16 @@ def read_levels(key: Path, approved: Path) -> tuple[list[Level], str]:
 
 def _rows(file: Path, columns: tuple[str, ...]) -> list[tuple]:
     with file.open(encoding="utf-8", newline="") as lines:
-        return [tuple(_value(c, row[c]) for c in columns) for row in csv.DictReader(lines)]
+        rows = []
+        for number, row in enumerate(csv.DictReader(lines), 2):
+            for column in columns:
+                try:
+                    row[column] = _value(column, row[column])
+                except (KeyError, ValueError, TypeError):
+                    # The value itself stays private.
+                    raise WrongDataError(f"{file.name}, line {number}, {column}") from None
+            rows.append(tuple(row[column] for column in columns))
+        return rows
 
 
 def _value(column: str, text: str) -> int | str | None:

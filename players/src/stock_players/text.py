@@ -40,10 +40,13 @@ means twice as busy. N/A means that this average is zero.
 under 1%, medium is 1% to 2.5%, high is over 2.5%. The word uses the exact number, not the \
 rounded one.
 
+Choose your orders for today. You may trade several stocks on the same day.
+
 Answer only with JSON that has two fields, "orders" and "why". "orders" is a list. Each order has \
-"stock" (A, B, C, D or E), "side" (buy or sell) and "shares" (a whole number). An empty list means \
-that you wait. "why" is one short sentence. An answer in another form, or one that is too long, \
-counts as a wait."""
+"stock" (A, B, C, D or E), "side" (buy or sell) and "shares". Write shares with digits only, \
+without a decimal point or an exponent. To wait, give an empty list. Always include "why", and \
+keep it short. An answer in another form, or one that is cut off because it is too long, counts \
+as a wait."""
 
 
 def question(level: Level, day: int, portfolio: Portfolio) -> str:

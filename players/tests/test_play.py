@@ -120,7 +120,7 @@ def test_a_question_is_on_the_disk_before_it_is_sent(file: Path) -> None:
     "problem",
     [
         *(httpx.ReadTimeout("x"), httpx.ReadError("x"), httpx.RemoteProtocolError("x")),
-        *(408, 500, 502, {"error": {}}, {}, KeyboardInterrupt()),
+        *(403, 408, 500, 502, {"error": {}}, {}, KeyboardInterrupt()),
     ],
     ids=repr,
 )
@@ -298,7 +298,7 @@ def test_a_service_that_stays_down_stops_the_game(file: Path) -> None:
     assert table.store.spent() == 0
 
 
-@pytest.mark.parametrize("status", [400, 401, 402, 403, 404])
+@pytest.mark.parametrize("status", [400, 401, 402, 404])
 def test_a_wrong_key_or_request_stops_at_once_and_shows_no_text(file: Path, status: int) -> None:
     service = Service(lambda _: status)
     with pytest.raises(KeyProblemError, match=str(status)) as problem:
@@ -340,6 +340,32 @@ def test_an_answer_that_costs_too_much_is_saved_and_stops_everything(file: Path)
         table.play()
     assert table.store.spent() == 5
     assert table.store.answer(("Claude", 1, 1))
+    again = Table(file, Service()).store
+    assert again.too_expensive() == [("Claude", 1, 1)]
+    again.accept(("Claude", 1, 1))
+    with pytest.raises(ValueError, match="too much"):
+        again.accept(("Claude", 1, 1))
+    assert Table(file, Service()).store.too_expensive() == []
+
+
+def test_a_question_that_is_asked_again_must_be_the_same(file: Path) -> None:
+    with pytest.raises(UnknownChargeError):
+        Table(file, Service(lambda _: 500)).play()
+    table = Table(file, Service())
+    table.store.ask_again(("Claude", 1, 1))
+    with pytest.raises(WrongAnswersError, match="another question"):
+        table.play(PLAYER._replace(price_in=Decimal(3)))
+    assert table.service.requests == []
+
+
+def test_another_way_to_the_same_file_is_the_same_file(file: Path) -> None:
+    Table(file, Service())
+    other = file.parent.with_name("other")
+    other.mkdir()
+    for name in (file.name, "answers.copy.jsonl"):
+        (other / name).symlink_to(file.parent / name)
+    with pytest.raises(InUseError):
+        Store(other / file.name, {"text": 1})
 
 
 def test_if_the_disk_is_full_nothing_is_sent(file: Path, monkeypatch: pytest.MonkeyPatch) -> None:

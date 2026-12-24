@@ -43,10 +43,16 @@ class Attempt:
     highest: Decimal
     judged: Judged = field(init=False)
     ask_again: bool = False
+    accepted: bool = False
     seconds: float = 0
 
     def __post_init__(self) -> None:
         self.judged = Judged("unknown", self.highest, {}, "no reply")
+
+    @property
+    def too_expensive(self) -> bool:
+        """It cost more than possible. Then our prices are wrong, and a person must look."""
+        return self.judged.cost > self.highest and not self.accepted
 
 
 def money_limit(text: str) -> Decimal:
@@ -67,6 +73,7 @@ class Store:
     ) -> None:
         if file.suffix != ".jsonl":
             raise WrongAnswersError("the file name must end with .jsonl, so git ignores it")
+        file = file.resolve()  # Another way to write the same path must find the same lock.
         self.files = (file, file.with_name(f"{file.stem}.copy.jsonl"))
         self.limit = limit
         self.lock = RLock()
@@ -152,6 +159,8 @@ class Store:
             attempt.judged = Judged("free", Decimal(0), {}, "no connection")
         elif event == "ask again":
             attempt.ask_again = True
+        elif event == "accepted":
+            attempt.accepted = True
         else:
             raise WrongAnswersError(f"unknown line {event!r}")
 
@@ -188,6 +197,20 @@ class Store:
         if attempt is None:
             raise ValueError("this question isn't open")
         self._add({"event": "ask again", "number": self.attempts.index(attempt)})
+
+    def accept(self, key: Key) -> None:
+        """A person looked at the bill of an answer that cost too much."""
+        for number, attempt in enumerate(self.attempts):
+            if _key(attempt.about) == key and attempt.too_expensive:
+                self._add({"event": "accepted", "number": number})
+                return
+        raise ValueError("this answer didn't cost too much")
+
+    def too_expensive(self) -> list[Key]:
+        return [_key(attempt.about) for attempt in self.attempts if attempt.too_expensive]
+
+    def tried(self, key: Key) -> list[Attempt]:
+        return [attempt for attempt in self.attempts if _key(attempt.about) == key]
 
     def unknown(self) -> dict[Key, Attempt]:
         return {

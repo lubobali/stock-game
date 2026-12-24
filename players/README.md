@@ -14,10 +14,12 @@ ChatGPT, Claude and Grok play the same levels as a person, one day at a time. Al
 |---|---|
 | Never pay twice by accident | Every question is on the disk **before** it is sent, and every reply before anybody uses it. After a stop, only missing days are asked |
 | If we can't know, we stop | After a timeout, a crash or a strange reply, maybe we paid and maybe not. All AIs stop, the highest price stays counted, and a person looks at the bill and decides (`again`) |
-| Never pass the limit | Before each question we set aside the most it can cost. The limit counts everything in the file. The key has its own limit at the service, too |
+| Never pass the limit | Before each question we set aside the most it can cost. The limit counts everything in the file. The key has its own limit at the service, too. A forgotten limit stops the command |
+| A price that can't be right | If an answer costs more than possible, all AIs stop until a person has looked at the bill (`accept`) |
+| Small steps | First only one question for each AI, and a person looks at the 3 answers. Later all AIs play the same day at the same time, so after a problem nobody runs ahead |
 | One program at a time | A second program with the same file is refused |
 | No surprise in the data | The levels must have the same fingerprint that the gate on Databricks accepts. This is checked before the first question |
-| No damaged answers | Each line has a fingerprint of all lines before it, and there is a second copy. If both files lose the same last lines, the program can't know |
+| No damaged answers | Each line has a fingerprint of all lines before it, and there is a second copy. If both files lose the same last lines, the program can't know. If the disk is full at the moment of saving, an answer can be lost, but it is never asked again without a person |
 
 ## Fair counting
 
@@ -25,6 +27,7 @@ ChatGPT, Claude and Grok play the same levels as a person, one day at a time. Al
 |---|---|
 | Orders against the rules | The day is a wait, counted as "against the rules" |
 | Wrong form, too long, or refused | The day is a wait, and each one is counted separately |
+| Refused, but reported as an error | Also counts as refused, once |
 | An error of the service | Never counts against the AI. The game stops until it is clear |
 | An answer from another model or company | Not used. The game stops |
 
