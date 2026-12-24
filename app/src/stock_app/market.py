@@ -1,0 +1,54 @@
+"""Reads the approved prices from the market tables. The app may not change them."""
+
+from typing import NamedTuple
+
+import psycopg
+from stock_engine.game_round import GameRound
+
+SLOTS = ("A", "B", "C", "D", "E")
+DAYS = 30
+START_CASH = 1_000_000
+
+
+class Versions(NamedTuple):
+    """The prices and the AI results of a level. A started level keeps them until its end."""
+
+    prices: str
+    ai: str
+
+
+class Open(NamedTuple):
+    versions: Versions
+    levels: int
+
+
+# One question, so the two versions always fit together. `ai_shown` is empty if they don't.
+LIVE = """
+SELECT prices.version, ai.version,
+    (SELECT count(DISTINCT level) FROM market.ai_results AS r WHERE r.version = ai.version)
+FROM market.live AS prices CROSS JOIN market.ai_shown AS ai
+WHERE prices.version IS NOT NULL
+"""
+
+PRICES = """
+SELECT day, slot, cents FROM market.level_prices
+WHERE version = %s AND level = %s AND day BETWEEN 1 AND %s
+"""
+
+
+def open_levels(connection: psycopg.Connection) -> Open | None:
+    """What can be started now: from level 1 up to `levels`. None if nothing is open."""
+    row = connection.execute(LIVE).fetchone()
+    return Open(Versions(row[0], row[1]), row[2]) if row else None
+
+
+def read_round(connection: psycopg.Connection, version: str, level: int) -> GameRound:
+    """All 30 days of a level, also the future ones. They must never leave the server."""
+    found = {
+        (day, slot): cents
+        for day, slot, cents in connection.execute(PRICES, [version, level, DAYS])
+    }
+    if len(found) != DAYS * len(SLOTS):
+        raise LookupError(f"level {level} doesn't have all prices")
+    rows = tuple(tuple(found[day, slot] for slot in SLOTS) for day in range(1, DAYS + 1))
+    return GameRound(SLOTS, rows, START_CASH)

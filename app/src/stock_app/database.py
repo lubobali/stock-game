@@ -22,7 +22,7 @@ def open_pool(settings: Mapping[str, str]) -> ConnectionPool:
         "dbname": settings["PGDATABASE"],
         "user": settings["PGUSER"],
         "sslmode": settings.get("PGSSLMODE", "prefer"),
-        # Every save is one statement, so it is safe without the extra trips of a transaction.
+        # Reading is one statement. Saving a game opens its own transaction.
         "autocommit": True,
     }
     return ConnectionPool(

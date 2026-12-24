@@ -1,0 +1,94 @@
+"""Made-up prices and AI results, for the tests and for trying the game without real prices.
+
+The tables are the real ones: their definitions are read from the pipeline's own code.
+"""
+
+import ast
+from pathlib import Path
+
+import psycopg
+from stock_engine.game_round import GameRound
+from stock_engine.play import Order, play_round
+
+PIPELINE = Path(__file__).parents[2] / "pipeline" / "src" / "stock_pipeline"
+SLOTS = ("A", "B", "C", "D", "E")
+NAMES = ("Apple Pie", "Blue Boats", "Cloud Cats", "Dream Doors", "Easy Eggs")
+AIS = ("chatgpt", "claude", "grok", "deepseek")
+START_CASH = 1_000_000
+
+
+def _tables(file: str) -> str:
+    """The text of CREATE in this file. The file isn't imported, because it needs Spark."""
+    for part in ast.parse((PIPELINE / file).read_text()).body:
+        if isinstance(part, ast.Assign) and part.targets[0].id == "CREATE":
+            return ast.literal_eval(part.value)
+    raise LookupError(f"no tables in {file}")
+
+
+def cents(level: int, slot: int, day: int, change: int = 0) -> int:
+    """Goes up and down in its own way for every stock and level. Never below $10."""
+    wave = (day * (slot + 2) * 7 + level * 13) % 41 - 20
+    return 5_000 + 1_000 * slot + 30 * wave + 10 * day * (slot - 2) + change
+
+
+def made_up_round(level: int, change: int = 0) -> GameRound:
+    rows = tuple(tuple(cents(level, s, day, change) for s in range(5)) for day in range(1, 31))
+    return GameRound(SLOTS, rows, START_CASH)
+
+
+def add_prices(
+    connection: psycopg.Connection, version: str, levels: int = 3, change: int = 0
+) -> None:
+    """Save prices for these levels and make them live. `change` makes all of them different."""
+    connection.execute("INSERT INTO market.versions (version) VALUES (%s)", [version])
+    for level in range(1, levels + 1):
+        for slot, name in enumerate(NAMES):
+            connection.execute(
+                "INSERT INTO market.levels VALUES (%s, %s, %s, %s, %s, '2020-01-02', '2020-02-13')",
+                [version, level, SLOTS[slot], f"MADE{slot}", name],
+            )
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO market.level_prices"
+                " VALUES (%s, %s, %s, %s, date '2020-01-01' + %s::int, %s, 1000)",
+                [
+                    (version, level, SLOTS[slot], day, day, cents(level, slot, day, change))
+                    for slot in range(5)
+                    for day in range(-60, 31)
+                ],
+            )
+        connection.execute(
+            "INSERT INTO market.perfect_answers VALUES (%s, %s, %s, 10000000, 'made-up', 2000000)",
+            [version, level, made_up_round(level, change).round_id],
+        )
+    connection.execute("UPDATE market.live SET version = %s, changes = changes + 1", [version])
+
+
+def add_ai_results(
+    connection: psycopg.Connection, version: str, levels: int = 3, change: int = 0
+) -> None:
+    """Every AI buys one stock on day 1 and keeps it."""
+    connection.execute("INSERT INTO market.ai_versions (version) VALUES (%s)", [version])
+    for level in range(1, levels + 1):
+        game = made_up_round(level, change)
+        for number, player in enumerate(AIS):
+            days = play_round(game, [[Order(SLOTS[number], "buy", 50)], *[[]] * 28])
+            with connection.cursor() as cursor:
+                cursor.executemany(
+                    "INSERT INTO market.ai_days VALUES (%s, %s, %s, %s, %s, NULL, %s, %s)",
+                    [
+                        (version, level, player, day, d.status.value, d.portfolio.cash, d.total)
+                        for day, d in enumerate(days, start=1)
+                    ],
+                )
+            connection.execute(
+                "INSERT INTO market.ai_results VALUES (%s, %s, %s, %s, %s)",
+                [version, level, player, game.round_id, days[-1].total],
+            )
+    connection.execute("UPDATE market.ai_live SET version = %s, changes = changes + 1", [version])
+
+
+def create_market(connection: psycopg.Connection) -> None:
+    """Empty tables, like the pipeline makes them."""
+    connection.execute(_tables("publish.py"))
+    connection.execute(_tables("ai_gate.py"))
