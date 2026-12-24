@@ -4,8 +4,6 @@ A shelf is a group of tables that go live together, or not at all. Every version
 own name, a fingerprint of its rows. The game reads the live row first, so it never sees a mix.
 """
 
-import hashlib
-import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
@@ -13,7 +11,7 @@ import psycopg
 from psycopg import sql
 from psycopg.pq import TransactionStatus
 
-from stock_pipeline.fingerprint import Tables
+from stock_pipeline.fingerprint import Tables, version_of
 
 
 class Shelf(NamedTuple):
@@ -37,12 +35,7 @@ class GateError(Exception):
 
 def name_of(shelf: Shelf, tables: Tables) -> str:
     """The same rows always give the same name, in any order."""
-    content = hashlib.sha256()
-    for name in shelf.columns:
-        content.update(f"{name}\n".encode())
-        for line in sorted(json.dumps(list(row), default=str) for row in tables[name]):
-            content.update(f"{line}\n".encode())
-    return content.hexdigest()
+    return version_of(tables, shelf.columns)
 
 
 def live_on(connection: psycopg.Connection, shelf: Shelf, lock: str = "") -> Live:

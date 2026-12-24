@@ -5,7 +5,7 @@ It needs nothing else, so the AI players check their data with the same fingerpr
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 Rows = Sequence[Sequence[Any]]
@@ -32,10 +32,10 @@ COLUMNS = {
 TABLES = tuple(COLUMNS)
 
 
-def version_of(tables: Tables) -> str:
-    """The same rows always give the same name, in any order."""
+def version_of(tables: Tables, names: Iterable[str] = TABLES) -> str:
+    """The same rows always give the same name, in any order. `names` are the tables to use."""
     content = hashlib.sha256()
-    for name in TABLES:
+    for name in names:
         content.update(f"{name}\n".encode())
         for line in sorted(json.dumps(list(row), default=str) for row in tables[name]):
             content.update(f"{line}\n".encode())
