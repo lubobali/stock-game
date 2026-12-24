@@ -47,16 +47,16 @@ def run_step(
     with open_database(WorkspaceClient(), endpoint) as game:
         # Ends the change that connecting may have started. The gate opens its own.
         game.autocommit = True
-        if step == "send":
-            print(tasks.send(spark, schema, run, game))
-            return
         name = Path(release).name
         approved = approved_rows(root / "pipeline" / "approved.json", name, int(level_count))
+        if step == "send":
+            print(tasks.send(spark, schema, run, approved, game))
+            return
         check_copy(root)
         engine = check_folder(Path(release), name)
         if engine != (root / "ENGINE_FINGERPRINT").read_text().strip():
             raise WrongFilesError("the price files were made for another engine")
-        tasks.start(spark, schema, run, engine, approved, game)
+        tasks.start(spark, schema, run, engine, game)
 
 
 if __name__ == "__main__":

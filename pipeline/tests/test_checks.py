@@ -232,3 +232,11 @@ def test_a_clue_that_is_missing_or_impossible_is_found(
         return table.withColumn(column, expr(f"IF({where}, {value}, {column})"))
 
     assert problems(Market(spark), change_clues=change) == {"clues are complete"}
+
+
+def test_a_second_broken_clue_is_found(spark: SparkSession) -> None:
+    def change(table: DataFrame) -> DataFrame:
+        one = table.where("level = 2 AND slot = 'B' AND day = 7")
+        return table.unionByName(one.withColumn("risk_word", lit("huge")))
+
+    assert problems(Market(spark), change_clues=change) == {"clues are complete"}

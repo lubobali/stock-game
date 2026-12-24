@@ -1,5 +1,8 @@
 import csv
 import json
+from collections.abc import Callable
+from functools import cache
+from hashlib import sha256
 from pathlib import Path
 
 import approve
@@ -7,22 +10,74 @@ import pytest
 from market import Market
 
 from stock_pipeline.publish import COLUMNS, version_of
+from stock_pipeline.release import WrongFilesError
+
+Key = dict[str, list[tuple]]
 
 
-def test_the_key_is_read_back_exactly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    key = Market(None).answer_key("engine-1")
-    for name, columns in COLUMNS.items():
-        with (tmp_path / f"{name}.csv").open("w", newline="") as file:
-            csv.writer(file).writerows([columns, *key[name]])
+@cache
+def right_key() -> Key:
+    return Market(None).answer_key("engine-1")
+
+
+class Place:
+    def __init__(self, folder: Path) -> None:
+        self.key = {name: list(rows) for name, rows in right_key().items()}
+        self.folder, self.file = folder / "key", folder / "approved.json"
+        self.folder.mkdir()
+        manifest = json.dumps({"engine": "engine-1", "files": {}}).encode()
+        self.release = folder / sha256(manifest).hexdigest()
+        self.release.mkdir()
+        (self.release / "manifest.json").write_bytes(manifest)
+
+    def approve(self) -> dict:
+        for name, columns in COLUMNS.items():
+            with (self.folder / f"{name}.csv").open("w", newline="") as file:
+                csv.writer(file).writerows([columns, *self.key[name]])
+        approve.main(str(self.folder), str(self.release), str(self.file))
+        return json.loads(self.file.read_text())
+
+
+@pytest.fixture
+def place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Place:
     monkeypatch.setattr(approve, "LEVEL_COUNTS", (1, 2))
-    approve.main(str(tmp_path), "release-1", str(tmp_path / "approved.json"))
-    saved = json.loads((tmp_path / "approved.json").read_text())
-    one = {name: [row for row in rows if row[0] == 1] for name, rows in key.items()}
-    assert saved == {
-        "release": "release-1",
-        "rows": {"1": version_of(one), "2": version_of(key)},
+    return Place(tmp_path)
+
+
+def test_the_key_is_read_back_exactly(place: Place) -> None:
+    one = {name: [row for row in rows if row[0] == 1] for name, rows in place.key.items()}
+    assert place.approve() == {
+        "release": place.release.name,
+        "rows": {"1": version_of(one), "2": version_of(place.key)},
     }
 
-    monkeypatch.setattr(approve, "LEVEL_COUNTS", (1, 3))
-    with pytest.raises(SystemExit, match="all levels"):
-        approve.main(str(tmp_path), "release-1", str(tmp_path / "approved.json"))
+
+def other_engine(key: Key) -> None:
+    key["perfect_answers"] = [(*row[:3], "engine-2", row[4]) for row in key["perfect_answers"]]
+
+
+def without_day_9(key: Key) -> None:
+    key["perfect_orders"] = [row for row in key["perfect_orders"] if row[:2] != (2, 9)]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        *[lambda key, name=name: key[name].pop() for name in COLUMNS],
+        *[lambda key, name=name: key[name].append(key[name][0]) for name in COLUMNS],
+        without_day_9,
+        other_engine,
+    ],
+)
+def test_an_incomplete_key_is_refused(place: Place, damage: Callable[[Key], object]) -> None:
+    damage(place.key)
+    with pytest.raises(SystemExit, match="The key"):
+        place.approve()
+    assert not place.file.exists()
+
+
+def test_a_damaged_release_is_refused(place: Place) -> None:
+    (place.release / "new.csv").write_text("x")
+    with pytest.raises(WrongFilesError):
+        place.approve()
+    assert not place.file.exists()

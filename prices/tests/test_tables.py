@@ -1,12 +1,18 @@
+import csv
 from pathlib import Path
 
-from market import weekdays
+import exchange_calendars
+import pytest
+from market import rows, weekdays
 from stock_engine.best import BestPlay
 from stock_engine.play import Order
 
+from stock_prices import __main__ as command
 from stock_prices.clean import Prices
 from stock_prices.clues import clues_on
-from stock_prices.rounds import Pick
+from stock_prices.load import load_prices
+from stock_prices.plan import Plan
+from stock_prices.rounds import Pick, pick_rounds
 from stock_prices.tables import (
     Table,
     answer_key,
@@ -128,3 +134,34 @@ def test_the_complete_key_has_the_real_answer_of_the_engine() -> None:
 
 def test_the_engine_knows_the_stocks_only_as_a_to_e() -> None:
     assert to_round(prices(), PICK).stocks == ("A", "B", "C", "D", "E")
+
+
+def test_the_command_writes_the_complete_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calendar = exchange_calendars.get_calendar("XNYS", start="2017-01-03", end="2018-06-29")
+    days = [day.date() for day in calendar.sessions][:290]
+    data = tmp_path / "data"
+    (data / "yahoo").mkdir(parents=True)
+    for stock in STOCKS:
+        with (data / "yahoo" / f"{stock}.csv").open("w", newline="") as file:
+            table = csv.DictWriter(file, list(rows(days)[0]))
+            table.writeheader()
+            table.writerows(rows(days))
+    (tmp_path / "ENGINE_FINGERPRINT").write_text("engine-1\n")
+    plan = Plan(1, 2, days[0], days[-1], {stock: stock.title() for stock in STOCKS})
+    monkeypatch.setattr(command, "DATA", data)
+    monkeypatch.setattr(command, "FOLDER", data / "yahoo")
+    monkeypatch.setattr(command, "load_plan", lambda: plan)
+    command.main("key")
+
+    loaded = load_prices(plan, data / "yahoo")
+    picks = pick_rounds(STOCKS, len(days), 1, 2)
+    games = [to_round(loaded, pick) for pick in picks]
+    best = [perfect_total(game) for game in games]
+    key = answer_key(picks, loaded, plan.stocks, "engine-1", games, best)  # type: ignore[arg-type]
+    files = {file.stem: file.read_text() for file in (data / "key").iterdir()}
+    assert files.keys() == key.keys()
+    for name, table in key.items():
+        write(tmp_path / "expected.csv", table)
+        assert files[name] == (tmp_path / "expected.csv").read_text(), name

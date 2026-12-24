@@ -136,6 +136,29 @@ def test_rows_that_are_not_the_approved_rows_are_refused(database: psycopg.Conne
     assert (live(database), count(database, "level_prices")) == (old, 3)
 
 
+def test_fewer_levels_never_replace_more(database: psycopg.Connection) -> None:
+    more = {name: [*rows, *[(2, *row[1:]) for row in rows]] for name, rows in tables(100).items()}
+    small = publish(database, tables(100), GOOD, expected=NOTHING)
+    big = publish(database, more, GOOD, expected=small)
+    with pytest.raises(GateError, match="fewer levels"):
+        publish(database, tables(100), GOOD, expected=big)
+    assert live(database) == big
+
+
+def test_the_highest_possible_clues_fit(database: psycopg.Connection) -> None:
+    highest = tables()
+    highest["level_clues"] = [
+        (1, "A", 1, 9_999_990_000, 1, 1_000_000, 10**15, 9_999_990_000, "high")
+    ]
+    publish(database, highest, GOOD, expected=NOTHING)
+
+
+def test_an_unknown_name_of_a_check_is_not_shown(database: psycopg.Connection) -> None:
+    with pytest.raises(GateError, match="1 not expected") as problem:
+        publish(database, tables(), [*GOOD, ("secret", 0)], expected=NOTHING)
+    assert "secret" not in str(problem.value)
+
+
 def test_an_old_job_is_refused_after_a_change_and_back(database: psycopg.Connection) -> None:
     start = publish(database, tables(100), GOOD, expected=NOTHING)
     other = publish(database, tables(200), GOOD, expected=start)

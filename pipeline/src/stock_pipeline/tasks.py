@@ -29,17 +29,15 @@ class Start(NamedTuple):
 
     run: str
     engine: str
-    approved: str
-    """The fingerprint of the correct rows."""
     live: Live
 
 
 def start(
-    spark: SparkSession, schema: str, run: str, engine: str, approved: str, game: psycopg.Connection
+    spark: SparkSession, schema: str, run: str, engine: str, game: psycopg.Connection
 ) -> None:
     set_up(game)
-    row = [(run, engine, approved, *live(game))]
-    columns = "run string, engine string, approved string, version string, changes long"
+    row = [(run, engine, *live(game))]
+    columns = "run string, engine string, version string, changes long"
     table = spark.createDataFrame(row, columns)
     table.write.mode("overwrite").saveAsTable(f"{schema}.job_start")
 
@@ -49,7 +47,7 @@ def _started(spark: SparkSession, schema: str, run: str) -> Start:
     if len(rows) != 1 or rows[0]["run"] != run:
         raise GateError("this run didn't start, or a newer one did")
     row = rows[0]
-    return Start(row["run"], row["engine"], row["approved"], Live(row["version"], row["changes"]))
+    return Start(row["run"], row["engine"], Live(row["version"], row["changes"]))
 
 
 def _results(spark: SparkSession, schema: str) -> list[tuple[str, int]]:
@@ -76,11 +74,16 @@ def solve(spark: SparkSession, schema: str, run: str) -> None:
     spark.createDataFrame(orders, ORDERS).write.mode("overwrite").saveAsTable(orders_table)
 
 
-def send(spark: SparkSession, schema: str, run: str, game: psycopg.Connection) -> Live:
-    """Put everything through the gate. Returns what is live now."""
+def send(
+    spark: SparkSession, schema: str, run: str, approved: str, game: psycopg.Connection
+) -> Live:
+    """Put everything through the gate. Returns what is live now.
+
+    `approved` comes from the code, never from a table: a table could be changed.
+    """
     begin = _started(spark, schema, run)
     tables = {name: _rows(spark, schema, name) for name in COLUMNS}
-    return publish(game, tables, _results(spark, schema), begin.approved, begin.live)
+    return publish(game, tables, _results(spark, schema), approved, begin.live)
 
 
 def _rows(spark: SparkSession, schema: str, name: str) -> list[tuple]:

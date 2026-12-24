@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS market.level_clues (
     version text NOT NULL REFERENCES market.versions,
     level integer NOT NULL, slot text NOT NULL, day integer NOT NULL,
     trend bigint NOT NULL, low integer NOT NULL, high integer NOT NULL,
-    activity bigint, risk integer NOT NULL, risk_word text NOT NULL,
+    activity bigint, risk bigint NOT NULL, risk_word text NOT NULL,
     PRIMARY KEY (version, level, slot, day)
 );
 CREATE TABLE IF NOT EXISTS market.perfect_answers (
@@ -149,6 +149,8 @@ def publish(
             now = live(connection, lock=True)
             if now != expected:
                 raise GateError("another job changed the live version")
+            if _count_levels(connection, now.version) > len({row[0] for row in tables["levels"]}):
+                raise GateError("this version has fewer levels than the live one")
             new = connection.execute(
                 "INSERT INTO market.versions (version) VALUES (%s) ON CONFLICT DO NOTHING",
                 [version],
@@ -168,14 +170,24 @@ def publish(
         raise GateError(f"the database refused: {type(problem).__name__}") from None
 
 
+def _count_levels(connection: psycopg.Connection, version: str | None) -> int:
+    question = "SELECT count(DISTINCT level) FROM market.levels WHERE version = %s"
+    row = connection.execute(question, [version]).fetchone()
+    return row[0] if row else 0
+
+
 def check_results(results: Results) -> None:
     """Every check must be there exactly once, with 0 bad rows."""
     names = [name for name, _ in results]
     missing = sorted(set(CHECKS) - set(names))
-    unknown = sorted({name for name in names if name not in CHECKS or names.count(name) > 1})
+    twice = sorted(name for name in CHECKS if names.count(name) > 1)
+    # Only counted: we don't know what is in a name that is not ours.
+    unknown = sum(name not in CHECKS for name in names)
     failed = sorted({name for name, bad in results if name in CHECKS and bad != 0})
-    if missing or unknown or failed:
-        raise GateError(f"checks failed: {failed}, missing: {missing}, not expected: {unknown}")
+    if missing or twice or unknown or failed:
+        raise GateError(
+            f"checks failed: {failed}, missing: {missing}, twice: {twice}, {unknown} not expected"
+        )
 
 
 def _check_complete(tables: Tables) -> None:

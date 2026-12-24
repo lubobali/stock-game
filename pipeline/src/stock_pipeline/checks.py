@@ -108,7 +108,9 @@ def checks(
     ranges = bronze.select(
         cents("Low").alias("low"), cents("Close").alias("close"), cents("High").alias("high")
     )
-    good_clues = level_clues.where("risk_word IN ('low', 'medium', 'high')").dropna()
+    filled = " AND ".join(f"{column} IS NOT NULL" for column in level_clues.columns)
+    keys = ["level", "slot", "day"]
+    broken_clues = _not_good(level_clues, f"{filled} AND risk_word IN ('low', 'medium', 'high')")
     results = [
         _bad(FITS, bronze.where("_rescued_data IS NOT NULL")),
         _bad(
@@ -130,9 +132,8 @@ def checks(
         _bad(
             CLUES,
             _differences(
-                good_clues.select("level", "slot", "day"),
-                every_slot.crossJoin(every_day.where("day >= 1")),
-            ),
+                level_clues.select(keys), every_slot.crossJoin(every_day.where("day >= 1"))
+            ).unionByName(broken_clues.select(keys)),
         ),
     ]
     return reduce(DataFrame.unionByName, results)

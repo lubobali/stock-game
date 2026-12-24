@@ -1,7 +1,8 @@
 """Save the fingerprints of the correct rows, from the answer key on this computer.
 
-approve.py KEY_FOLDER RELEASE_NAME APPROVED_FILE
+approve.py KEY_FOLDER RELEASE_FOLDER APPROVED_FILE
 
+It stops if one row is missing, double or for another engine, and plays all perfect orders again.
 The gate accepts only rows with these fingerprints. A fingerprint shows no prices.
 """
 
@@ -10,7 +11,12 @@ import json
 import sys
 from pathlib import Path
 
+from stock_engine.errors import BadRoundError
+
+from stock_pipeline.gold import DAYS_BEFORE, DAYS_PLAYED
+from stock_pipeline.perfect import SLOTS, Answer, OrderRow, PriceRow, perfect_answers
 from stock_pipeline.publish import COLUMNS, Tables, version_of
+from stock_pipeline.release import check_folder
 
 LEVEL_COUNTS = (3, 100)
 TEXT = {
@@ -42,12 +48,42 @@ def first_levels(tables: Tables, count: int) -> Tables:
     return {name: [row for row in rows if row[0] <= count] for name, rows in tables.items()}
 
 
+def check_key(tables: Tables, engine: str) -> None:
+    levels, days = range(1, max(LEVEL_COUNTS) + 1), range(1 - DAYS_BEFORE, DAYS_PLAYED + 1)
+    expected = {
+        "levels": [(level, slot) for level in levels for slot in SLOTS],
+        "level_prices": [(level, slot, d) for level in levels for slot in SLOTS for d in days],
+        "level_clues": [
+            (level, slot, d) for level in levels for slot in SLOTS for d in days if d >= 1
+        ],
+        "perfect_answers": [(level,) for level in levels],
+    }
+    for name, keys in expected.items():
+        if sorted(row[: len(keys[0])] for row in tables[name]) != sorted(keys):
+            sys.exit(f"The key doesn't have every row of {name} exactly once.")
+    if {row[3] for row in tables["perfect_answers"]} != {engine}:
+        sys.exit("The key was made with another engine.")
+    prices = [
+        PriceRow(level, slot, d, cents) for level, slot, d, _, cents, _ in tables["level_prices"]
+    ]
+    answers = [Answer(*row) for row in tables["perfect_answers"]]
+    orders = [OrderRow(*row) for row in tables["perfect_orders"]]
+    try:
+        again = perfect_answers(prices, engine, answers, orders)
+    except BadRoundError:
+        sys.exit("The key has orders that don't give the perfect totals.")
+    if again[0] != sorted(answers):
+        sys.exit("The key has answers for other prices.")
+
+
 def main(key: str, release: str, file: str) -> None:
+    folder = Path(release)
+    engine = check_folder(folder, folder.name)
     tables = read_key(Path(key))
-    if {row[0] for row in tables["levels"]} != set(range(1, max(LEVEL_COUNTS) + 1)):
-        sys.exit("The key doesn't have all levels.")
+    check_key(tables, engine)
     rows = {str(count): version_of(first_levels(tables, count)) for count in LEVEL_COUNTS}
-    Path(file).write_text(json.dumps({"release": release, "rows": rows}, indent=2) + "\n")
+    Path(file).write_text(json.dumps({"release": folder.name, "rows": rows}, indent=2) + "\n")
+    print(f"Approved: {', '.join(rows)} levels")
 
 
 if __name__ == "__main__":

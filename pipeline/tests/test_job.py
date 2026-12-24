@@ -4,6 +4,7 @@ Only Databricks itself is replaced: it opens the database, and saves what pipeli
 """
 
 import json
+import re
 import runpy
 import shutil
 import sys
@@ -107,6 +108,9 @@ class Job:
         """`after` does something right after a step, like a mistake or another job."""
         for task in in_order(JOB["tasks"]):
             if "pipeline_task" in task:
+                assert task["pipeline_task"] == {
+                    "pipeline_id": "${resources.pipelines.price_pipeline.id}"
+                }
                 self.build(run)
             else:
                 step = task["spark_python_task"]
@@ -290,6 +294,14 @@ def test_an_unexpected_error_never_shows_its_text(
     assert problem.value.__context__ is None
 
 
+def test_the_tables_of_the_job_do_not_know_the_approval(job: Job) -> None:
+    """If they did, somebody could change the approval together with the data."""
+    start = in_order(JOB["tasks"])[0]["spark_python_task"]["parameters"]
+    run_step.main(*(job.fill_in(value, "run-1") for value in start))
+    saved = job.spark.table(f"{SCHEMA}.job_start")
+    assert saved.columns == ["run", "engine", "version", "changes"]
+
+
 def test_the_job_is_safe_to_start() -> None:
     assert JOB["max_concurrent_runs"] == 1
     assert JOB["schedule"]["pause_status"] == "PAUSED"
@@ -302,3 +314,7 @@ def test_the_approved_release_is_the_same_everywhere() -> None:
     approved = json.loads((ROOT / "pipeline" / "approved.json").read_text())
     assert name == BUNDLE["variables"]["release"]["default"] == approved["release"]
     assert str(BUNDLE["variables"]["level_count"]["default"]) in approved["rows"]
+    assert approved["rows"].keys() == {"3", "100"}
+    rows = list(approved["rows"].values())
+    assert all(re.fullmatch("[0-9a-f]{64}", row) and len(set(row)) > 4 for row in rows)
+    assert rows[0] != rows[1]

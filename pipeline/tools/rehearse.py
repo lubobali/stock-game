@@ -42,7 +42,8 @@ def main(folder: str, approved_file: str) -> None:
 
     prices = [row for rows in levels.values() for row in rows]
     again = perfect_answers(prices, engine, answers, orders)
-    print(f"the saved orders give the same answers again: {again == (answers, orders)}")
+    same = again == (answers, orders)
+    print(f"the saved orders give the same answers again: {same}")
 
     tables = {**key, "perfect_answers": answers, "perfect_orders": orders}
     approved = json.loads(Path(approved_file).read_text("utf-8"))["rows"][str(len(levels))]
@@ -57,6 +58,10 @@ def main(folder: str, approved_file: str) -> None:
         set_up(database)
         now = publish(database, tables, results, approved, live(database))
         print(f"the gate accepted {sum(map(len, tables.values()))} rows: {now.version == approved}")
+    if not same or sorted(map(repr, orders)) != sorted(
+        map(repr, (OrderRow(*row) for row in key["perfect_orders"]))
+    ):
+        sys.exit("The new answers are not the same as the key.")
 
 
 if __name__ == "__main__":
