@@ -1,14 +1,20 @@
 from collections.abc import Iterator
+from socket import socket
+from threading import Thread
+from time import sleep
 
 import psycopg
 import pytest
+import uvicorn
 from local_postgres import local_postgres
 from made_up_market import add_ai_results, add_prices, create_market
+from playwright.sync_api import Browser, sync_playwright
 from psycopg_pool import ConnectionPool
 
 from stock_app.database import open_pool
 from stock_app.game import Games
 from stock_app.progress import Progress
+from stock_app.web import create_app
 
 
 @pytest.fixture(scope="session")
@@ -56,3 +62,29 @@ def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
     games = Games(pool)
     games.create_tables()
     return games
+
+
+@pytest.fixture
+def address(games: Games, pool: ConnectionPool) -> Iterator[str]:
+    """The real server on a free port of this computer. The player is "me"."""
+    with socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    app = create_app(Progress(pool), pool, local_player="me")
+    web = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
+    thread = Thread(target=web.run)
+    thread.start()
+    while not web.started:
+        sleep(0.02)
+    yield f"http://127.0.0.1:{port}/"
+    web.should_exit = True
+    thread.join()
+
+
+@pytest.fixture(scope="session")
+def browser() -> Iterator[Browser]:
+    """The Chrome of this computer. The computers of GitHub have it too."""
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        yield browser
+        browser.close()

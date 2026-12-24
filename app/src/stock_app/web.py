@@ -31,7 +31,7 @@ def create_app(
     progress: Progress, pool: ConnectionPool, local_player: str | None = None
 ) -> FastAPI:
     """`local_player` is only for our own computer, where nobody logs in."""
-    app = FastAPI(title="Stock game", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Beat the Bots", docs_url=None, redoc_url=None, openapi_url=None)
 
     def who_plays(x_forwarded_user: Annotated[str | None, Header()] = None) -> str:
         """Databricks checks the login and tells us who it is."""

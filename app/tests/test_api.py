@@ -42,10 +42,11 @@ def test_day_1(client: TestClient) -> None:
     today = answer.json()["today"]
     assert (today["level"], today["day"], today["last_day"]) == (1, 1, 30)
     assert today["cash"] == today["total"] == 1_000_000
-    assert (today["profit"], today["percent"], today["ahead_of"]) == (0, 0, 0)
+    assert (today["profit"], today["percent"]) == (0, 0)
     assert [stock["name"] for stock in today["stocks"]] == list(NAMES)
-    assert today["rivals"] == [
-        {"name": name, "total": 1_000_000} for name in ("ChatGPT", "Claude", "Grok", "DeepSeek")
+    assert today["race"] == [
+        {"name": name, "total": 1_000_000, "place": 1}
+        for name in ("You", "ChatGPT", "Claude", "Grok", "DeepSeek")
     ]
     assert client.get("/api/state").json() == answer.json()
 
@@ -64,9 +65,9 @@ def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
     assert (stock["shares"], stock["value"], stock["profit"]) == (15, 15 * three, 15 * three - paid)
     assert stock["average_paid"] == pytest.approx(paid / 15, abs=0.51)
     assert stock["clues"] == {
-        "trend": 30,
-        "low": 4_000,
-        "high": 12_000,
+        "trend": round(10_000 * (three - cents(1, 0, -2)) / cents(1, 0, -2)),
+        "low": min(cents(1, 0, day) for day in range(-60, 4)),
+        "high": max(cents(1, 0, day) for day in range(-60, 4)),
         "activity": 150,
         "risk": 210,
         "risk_word": "medium",
@@ -77,15 +78,17 @@ def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
     assert today["stocks"][1]["average_paid"] is None
 
 
-def test_the_player_sees_who_is_behind(client: TestClient) -> None:
+def test_the_race_has_the_money_of_today_best_first(client: TestClient) -> None:
     client.post("/api/start", json={"level": 1})
-    today = client.post("/api/skip", json={"level": 1, "day": 1}).json()["today"]
-    totals = [rival["total"] for rival in today["rivals"]]
+    race = client.post("/api/skip", json={"level": 1, "day": 1}).json()["today"]["race"]
+    expected = {"You": 1_000_000}
+    for slot, name in enumerate(("ChatGPT", "Claude", "Grok", "DeepSeek")):
+        expected[name] = 1_000_000 + 50 * (cents(1, slot, 6) - cents(1, slot, 1))
+    assert {racer["name"]: racer["total"] for racer in race} == expected
+    totals = [racer["total"] for racer in race]
     assert totals == sorted(totals, reverse=True)
-    assert today["ahead_of"] == sum(total < 1_000_000 for total in totals)
-    first = {i: cents(1, i, 1) for i in range(4)}
-    expected = {1_000_000 + 50 * (cents(1, i, 6) - first[i]) for i in range(4)}
-    assert set(totals) == expected
+    for racer in race:
+        assert racer["place"] == 1 + sum(total > racer["total"] for total in totals)
 
 
 def test_an_old_click_gets_the_real_state(client: TestClient) -> None:

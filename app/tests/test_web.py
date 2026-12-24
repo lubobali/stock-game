@@ -24,7 +24,7 @@ def test_the_page_opens(client: TestClient) -> None:
     assert 'name="viewport"' in page.text
 
 
-@pytest.mark.parametrize("name", ["style.css", "page.js", "logo.webp", "icon.png"])
+@pytest.mark.parametrize("name", ["style.css", "main.js", "flag.svg", "logo.webp", "icon.png"])
 def test_the_page_has_its_files(client: TestClient, name: str) -> None:
     assert f"static/{name}" in client.get("/").text
     assert client.get(f"/static/{name}").status_code == 200
@@ -73,7 +73,7 @@ def test_a_wrong_request_changes_nothing(client: TestClient, body: object) -> No
 
 
 def test_the_browser_always_asks_for_the_newest(client: TestClient) -> None:
-    for path in ["/", "/static/page.js"]:
+    for path in ["/", "/static/main.js"]:
         assert client.get(path).headers["cache-control"] == "no-cache"
 
 

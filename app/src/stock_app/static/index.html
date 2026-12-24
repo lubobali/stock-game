@@ -3,20 +3,27 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Stock game</title>
+    <title>Beat the Bots</title>
+    <meta name="description" content="The US stock market game: 5 stocks and 30 days against four AIs. No real money.">
     <meta name="theme-color" content="#0a0e1a">
     <link rel="icon" href="static/icon.png">
     <link rel="stylesheet" href="static/style.css">
-    <script src="static/page.js" defer></script>
+    <script type="module" src="static/main.js"></script>
   </head>
   <body>
-    <main>
-      <img src="static/logo.webp" alt="Lubo Bali" width="61" height="64">
-      <h1>Hello</h1>
-      <p id="day" aria-live="polite">Loading...</p>
-      <progress id="bar" max="30" value="0" aria-label="Days played"></progress>
-      <button id="next" type="button" disabled>Next day</button>
-      <p id="message" role="status"></p>
-    </main>
+    <header id="sign" class="sign">
+      <svg class="bulbs" aria-hidden="true"><rect rx="18"></rect></svg>
+      <img src="static/logo.webp" alt="Lubo Bali" width="229" height="240">
+      <div>
+        <h1>Beat <span>the Bots</span></h1>
+        <p class="subtitle">
+          <img src="static/flag.svg" alt="" width="247" height="130">The US stock market game
+        </p>
+      </div>
+    </header>
+    <main id="screen"><p class="quiet center">Loading...</p></main>
+    <p id="message" class="message" role="alert" hidden></p>
+    <footer id="buttons" class="buttons"></footer>
+    <dialog id="stock" aria-labelledby="stock-name"></dialog>
   </body>
 </html>

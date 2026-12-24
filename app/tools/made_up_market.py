@@ -4,6 +4,7 @@ The tables are the real ones: their definitions are read from the pipeline's own
 """
 
 import ast
+from math import sin
 from pathlib import Path
 
 import psycopg
@@ -12,7 +13,7 @@ from stock_engine.play import Order, play_round
 
 PIPELINE = Path(__file__).parents[2] / "pipeline" / "src" / "stock_pipeline"
 SLOTS = ("A", "B", "C", "D", "E")
-NAMES = ("Apple Pie", "Blue Boats", "Cloud Cats", "Dream Doors", "Easy Eggs")
+NAMES = ("Harbor Coffee", "Northwind Energy", "Bluebird Air", "Summit Software", "Willow Foods")
 AIS = ("ChatGPT", "Claude", "Grok", "DeepSeek")
 START_CASH = 1_000_000
 
@@ -27,8 +28,16 @@ def _tables(file: str) -> str:
 
 def cents(level: int, slot: int, day: int, change: int = 0) -> int:
     """Goes up and down in its own way for every stock and level. Never below $10."""
-    wave = (day * (slot + 2) * 7 + level * 13) % 41 - 20
-    return 5_000 + 1_000 * slot + 30 * wave + 10 * day * (slot - 2) + change
+    slow = 0.09 * sin(day / (7 + 2 * slot) + 2 * slot + level)
+    fast = 0.02 * sin(day * (1.7 + slot / 3) + level) + 0.012 * sin(day * 4.1 + slot)
+    trend = 0.002 * day * (1 - (slot + level) % 3)
+    return round((3_000 + 2_600 * slot) * (1 + slow + fast + trend)) + change
+
+
+def _clues(level: int, slot: int, day: int, change: int) -> tuple[int, int, int]:
+    """This week in hundredths of a percent, and the lowest and highest price so far."""
+    seen = [cents(level, slot, earlier, change) for earlier in range(-60, day + 1)]
+    return round(10_000 * (seen[-1] - seen[-6]) / seen[-6]), min(seen), max(seen)
 
 
 def made_up_round(level: int, change: int = 0) -> GameRound:
@@ -59,9 +68,9 @@ def add_prices(
             )
             cursor.executemany(
                 "INSERT INTO market.level_clues"
-                " VALUES (%s, %s, %s, %s, %s, 4000, 12000, 150, 210, 'medium')",
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, 150, 210, 'medium')",
                 [
-                    (version, level, SLOTS[slot], day, 10 * day + slot)
+                    (version, level, SLOTS[slot], day, *_clues(level, slot, day, change))
                     for slot in range(5)
                     for day in range(1, 31)
                 ],

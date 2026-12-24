@@ -15,6 +15,7 @@ from stock_app.game import Position
 from stock_app.market import DAYS, SLOTS, START_CASH, open_levels
 
 DAYS_BEFORE = 30
+YOU = "You"
 AIS = ("ChatGPT", "Claude", "Grok", "DeepSeek")
 
 NAMES = "SELECT slot, name FROM market.levels WHERE version = %s AND level = %s"
@@ -62,9 +63,12 @@ class Stock(Strict):
     profit: int
 
 
-class Rival(Strict):
+class Racer(Strict):
+    """The player or an AI. Equal totals share a place."""
+
     name: str
     total: int
+    place: int
 
 
 class Today(Strict):
@@ -77,9 +81,8 @@ class Today(Strict):
     total: int
     profit: int
     percent: int
-    ahead_of: int
     stocks: list[Stock]
-    rivals: list[Rival]
+    race: list[Racer]
 
 
 class State(Strict):
@@ -111,7 +114,6 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
     clues = {slot: rest for slot, *rest in connection.execute(CLUES, [*where, now.day])}
     prices = now.round.prices_on(now.day)
     profits = held_profit(now.portfolio, prices)
-    rivals = _rivals(connection, now)
     return Today(
         level=now.level,
         day=now.day,
@@ -119,7 +121,6 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
         total=now.total,
         profit=now.total - START_CASH,
         percent=_hundredths(percent_return(now.total, START_CASH)),
-        ahead_of=sum(now.total > rival.total for rival in rivals),
         stocks=[
             Stock(
                 slot=slot,
@@ -135,16 +136,18 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
             )
             for slot in SLOTS
         ],
-        rivals=rivals,
+        race=_race(connection, now),
     )
 
 
-def _rivals(connection: psycopg.Connection, now: Position) -> list[Rival]:
-    """The money of every AI at today's prices, best first. A trade doesn't change a total."""
+def _race(connection: psycopg.Connection, now: Position) -> list[Racer]:
+    """Everybody's money at today's prices, best first. A trade doesn't change a total."""
     where = [now.versions.ai, now.level, now.day, list(AIS)]
     found = dict(connection.execute(AI_TOTALS, where).fetchall())
-    totals = {name: found[name] for name in AIS}
-    return [Rival(name=name, total=totals[name]) for name in places(totals)]
+    totals = {YOU: now.total} | {name: found[name] for name in AIS}
+    return [
+        Racer(name=name, total=totals[name], place=place) for name, place in places(totals).items()
+    ]
 
 
 def _cents(exact: Fraction | None) -> int | None:

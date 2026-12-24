@@ -13,7 +13,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "axe-playwright-python==0.1.9",
     "httpx2==2.18.1",
+    "playwright==1.66.0",
     "pytest==9.2.0",
     "ruff==0.17.7",
 ]

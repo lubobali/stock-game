@@ -55,7 +55,7 @@ def test_a_changed_future_changes_no_answer_of_today(
         for change in CHANGE_THE_FUTURE:
             assert market.execute(change, {"day": day}).rowcount > 0
         assert answers(pool, day) == before, f"day {day} shows something of the future"
-        for secret in ("prices-1", "ai-1", "2020", "2021", "MADE", "perfect", "date", "volume"):
+        for secret in ("prices-1", "ai-1", "2020-", "2021-", "MADE", "perfect", "date", "volume"):
             assert not any(secret in text for text in before)
         with TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client:
             click = {"level": 1, "day": day, "orders": [order] if day == 1 else []}

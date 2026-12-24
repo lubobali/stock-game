@@ -1,9 +1,9 @@
 # Stock app
 
-The web page of the stock game. At the moment it is a small test page: a day number and a "Next day" button.
+The web page of the stock game. The player gets five stocks, 30 days and $10,000 of game money, against four AIs. The result after a level comes next.
 
-- Try it on this computer: `uvx uv@0.13.15 run python tools/run_local.py`, then open http://127.0.0.1:8123. It needs Postgres (`brew install postgresql@17`).
-- Run every check: `./check.sh`. The tests use a real, empty Postgres and never touch Databricks.
+- Try it on this computer: `uvx uv@0.13.15 run python tools/run_local.py`, then open http://127.0.0.1:8123. The prices are made up. With a folder from `../pipeline/tools/load_local.py` it uses the approved real prices; that folder never goes to git. It needs Postgres (`brew install postgresql@17`).
+- Run every check: `./check.sh`. The screen tests click through the game in Chrome, in phone and computer size. The tests use a real, empty Postgres and never touch Databricks.
 - Put it on Databricks, from the folder above: `databricks bundle deploy && databricks bundle run stock_game`. This also makes the database.
 
 - The game engine comes as one file in `packages/`, made from the approved copy in `../engine`: `PYTHONPATH=../engine/tools uv run python tools/pack_engine.py`. A test compares every file. `tools/try_alone.sh` installs only this folder in an empty place, like Databricks does.

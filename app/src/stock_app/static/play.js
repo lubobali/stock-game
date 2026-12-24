@@ -1,0 +1,76 @@
+// The main screen of a level: money, the race against the AIs, and the five stocks.
+
+import { smallChart } from "./chart.js";
+import { cashAfter, change, direction, money, percent, roundMoney } from "./money.js";
+import { make, tip } from "./page.js";
+import { SMALL_PRINT } from "./start.js";
+
+const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
+const SKIP = 5;
+
+function moneyBox(today, draft) {
+  const cash = cashAfter(today, draft);
+  return make("section", { class: "money", "aria-label": "Your money" },
+    make("p", { class: "between" },
+      make("span", {}, make("b", {}, `Day ${today.day}`), make("span", { class: "quiet" }, ` of ${today.last_day}`)),
+      make("span", { class: "quiet" }, `Level ${today.level}`)),
+    make("p", { class: "quiet" }, "Your game money today"),
+    make("p", { class: "between" },
+      make("strong", { id: "total", class: "total" }, money(today.total)),
+      make("b", { class: direction(today.profit) }, change(today.profit))),
+    make("p", { class: "split" },
+      make("span", {}, make("span", { class: "quiet" }, "Cash "), make("b", { id: "cash" }, money(cash))),
+      make("span", {}, make("span", { class: "quiet" }, "In stocks "), make("b", { id: "in-stocks" }, money(today.total - cash)))));
+}
+
+function race(today) {
+  const [ask, line] = tip("The race",
+    "Everybody's money at today's prices. The AIs played this level before. They saw no stock names and no other player.");
+  return make("section", { "aria-label": "The race" },
+    make("p", { class: "race-title quiet" }, "You against the AIs", ask), line,
+    make("ol", { class: "race" }, today.race.map(({ name, total, place }) =>
+      make("li", { class: name === "You" ? "you" : null },
+        make("i", {}, PLACES[place - 1]), make("b", {}, name), make("span", {}, roundMoney(total))))));
+}
+
+function ownLine(stock, order) {
+  if (order) return make("span", { class: "order" }, `${order.side === "buy" ? "Buy" : "Sell"} ${order.shares} today`);
+  if (stock.shares === 0) return make("span", { class: "quiet" }, "No shares");
+  return make("span", { class: "quiet" }, `${stock.shares} ${stock.shares === 1 ? "share" : "shares"} `,
+    make("span", { class: direction(stock.profit) }, change(stock.profit)));
+}
+
+const row = (stock, order, open) =>
+  make("li", {}, make("button", { type: "button", class: "row", onclick: () => open(stock) },
+    make("span", { class: "name" }, make("b", {}, stock.name), ownLine(stock, order)),
+    smallChart(stock.history),
+    make("span", { class: "price" }, make("b", {}, money(stock.price)),
+      make("span", { class: direction(stock.change) }, percent(stock.change)))));
+
+export const playScreen = (today, draft, open) => [
+  moneyBox(today, draft),
+  race(today),
+  make("ul", { class: "stocks", "aria-label": "The five stocks" },
+    today.stocks.map((stock) => row(stock, draft.get(stock.slot), open))),
+];
+
+function draftText(today, draft) {
+  const missing = -cashAfter(today, draft);
+  if (missing > 0) return `These orders cost ${money(missing)} more than you have. Change one of them.`;
+  const count = draft.size;
+  return count === 0 ? null : `${count} ${count === 1 ? "order waits" : "orders wait"} for "Next day". Not saved yet.`;
+}
+
+/** Skipping is off while orders wait, so they are never lost by accident. */
+export function playButtons(today, draft, { next, skip }) {
+  const left = Math.min(SKIP, today.last_day - today.day);
+  const text = draftText(today, draft);
+  return [
+    text === null ? null : make("p", { id: "draft", class: "draft" }, text),
+    make("div", { class: "pair" },
+      left < 2 ? null : make("button", { type: "button", class: "ghost", disabled: draft.size > 0, onclick: skip }, `Skip ${left} days`),
+      make("button", { type: "button", class: "go", disabled: cashAfter(today, draft) < 0, onclick: next },
+        left === 1 ? "Finish the level" : "Next day")),
+    make("p", { class: "small-print" }, ...SMALL_PRINT.map((part) => part.cloneNode?.(true) ?? part)),
+  ];
+}
