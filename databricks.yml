@@ -23,6 +23,9 @@ variables:
   level_count:
     description: How many levels the pipeline builds, from level 1.
     default: 100
+  keep_the_game_on:
+    description: UNPAUSED while people should play. PAUSED while nobody needs the game, to save units.
+    default: PAUSED
 
 resources:
   postgres_projects:
@@ -159,6 +162,7 @@ resources:
         # Twice a night: the app never comes closer than 4 hours to its limit.
         quartz_cron_expression: "0 0 1,5 * * ?"
         timezone_id: America/Chicago
+        pause_status: ${var.keep_the_game_on}
       max_concurrent_runs: 1
       timeout_seconds: 7200
       email_notifications: *email_me
@@ -202,6 +206,7 @@ resources:
         # itself. If the two still meet, this one never turns the app off.
         quartz_cron_expression: "0 0/5 0,2-4,6-23 * * ?"
         timezone_id: America/Chicago
+        pause_status: ${var.keep_the_game_on}
       max_concurrent_runs: 1
       timeout_seconds: 1500  # app_power.py must fit in
       email_notifications: *email_me
