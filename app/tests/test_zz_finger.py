@@ -25,7 +25,7 @@ LOG = """() => { window.log = []; for (const n of ['touchstart','touchend','touc
  window.addEventListener(n, e => window.log.push(n + ' ' + e.target.nodeName + ' ' + (e.target.className ?? '') + ' ' + Math.round(e.clientX ?? -1) + ',' + Math.round(e.clientY ?? -1) + ' @' + Math.round(performance.now())), true) }"""
 
 
-@pytest.mark.parametrize("mode", ["swipe", "no swipe", "slow swipe", "wait after"])
+@pytest.mark.parametrize("mode", ["0", "100", "200", "300", "400", "600", "900", "0 rest", "0 none", "0 title"])
 def test_finger(browser: Browser, address: str, mode: str) -> None:
     phone = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
@@ -44,21 +44,28 @@ def test_finger(browser: Browser, address: str, mode: str) -> None:
         finger.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
 
     page.evaluate(LOG)
+    wait, _, kind = mode.partition(" ")
+    if kind == "none":
+        page.evaluate("document.querySelectorAll('.chart, .chart *').forEach(e => e.style.touchAction = 'none')")
+    if kind == "title":  # the same swipe, but over the clues and not over the chart
+        box = page.locator(".clues").bounding_box()
+    print("RESULT", mode, page.evaluate("[...document.querySelectorAll('.chart, .chart *')].map(e => e.nodeName + ':' + getComputedStyle(e).touchAction).join(' ')")[:300])
     if mode != "no swipe":
         touch("touchStart", 150)
         for x in range(140, 0, -10):
             touch("touchMove", x)
-            if mode == "slow swipe":
-                page.wait_for_timeout(30)
+        if kind == "rest":  # the finger stands still before it leaves
+            for _ in range(4):
+                page.wait_for_timeout(60)
+                touch("touchMove", 10)
         touch("touchEnd")
-    if mode == "wait after":
-        page.wait_for_timeout(2000)
+    page.wait_for_timeout(int(wait))
     trade = page.get_by_role("button", name="Trade")
     print("RESULT", mode, browser.version, trade.bounding_box(), page.evaluate("[innerWidth, innerHeight, visualViewport.scale, visualViewport.offsetTop, visualViewport.pageTop, scrollY]"))
     for number in (1, 2):
         page.evaluate("window.log.push('--- tap')")
         trade.tap()
-        page.wait_for_timeout(1500)
+        page.wait_for_timeout(700)
         opened = page.get_by_label("How many shares").count()
         print("RESULT", mode, "tap", number, "opened", opened)
         if opened:

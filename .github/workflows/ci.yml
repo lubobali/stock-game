@@ -7,6 +7,10 @@ permissions:
 jobs:
   finger:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["0 or 100 or 200", "300 or 400 or 600 or 900"]
     timeout-minutes: 8
     env:
       UV_PYTHON: "3.12"
@@ -20,4 +24,4 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.15"
-      - run: uv run --locked pytest -q -s tests/test_zz_finger.py
+      - run: uv run --locked pytest -q -s tests/test_zz_finger.py -k "${{ matrix.part }}"
