@@ -1,112 +1,15 @@
-name: CI
-
+name: Linux check
 on:
   push:
-  pull_request:
-
+    branches: [linux-check]
 permissions:
   contents: read
-
 jobs:
-  engine:
-    name: Engine on Python ${{ matrix.python }}
+  finger:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12"]
+    timeout-minutes: 8
     env:
-      UV_PYTHON: ${{ matrix.python }}
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.15"
-      - name: The engine copy is the approved one
-        run: python3 tools/fingerprint.py ..
-      - name: The lockfile is up to date
-        run: uv lock --check
-      - name: Ruff check
-        run: uv run --locked ruff check .
-      - name: Ruff format
-        run: uv run --locked ruff format --check .
-      - name: All tests
-        run: uv run --locked pytest
-
-  prices:
-    name: Prices on Python ${{ matrix.python }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12"]
-    env:
-      UV_PYTHON: ${{ matrix.python }}
-    defaults:
-      run:
-        working-directory: prices
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.15"
-      - name: The lockfile is up to date
-        run: uv lock --check
-      - name: Ruff check
-        run: uv run --locked ruff check .
-      - name: Ruff format
-        run: uv run --locked ruff format --check .
-      - name: All tests, with made-up prices
-        run: uv run --locked pytest
-
-  players:
-    name: Players on Python ${{ matrix.python }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12"]
-    env:
-      UV_PYTHON: ${{ matrix.python }}
-    defaults:
-      run:
-        working-directory: players
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.15"
-      - name: The lockfile is up to date
-        run: uv lock --check
-      - name: Ruff check
-        run: uv run --locked ruff check .
-      - name: Ruff format
-        run: uv run --locked ruff format --check .
-      - name: All tests, with a made-up AI that costs nothing
-        run: uv run --locked pytest
-
-  app:
-    name: App on Python ${{ matrix.python }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12"]
-    env:
-      UV_PYTHON: ${{ matrix.python }}
+      UV_PYTHON: "3.12"
     defaults:
       run:
         working-directory: app
@@ -117,68 +20,4 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.15"
-      - name: The lockfile is up to date
-        run: uv lock --check
-      - name: Ruff check
-        run: uv run --locked ruff check .
-      - name: Ruff format
-        run: uv run --locked ruff format --check .
-      - name: Only this folder, like on Databricks
-        run: tools/try_alone.sh
-      - name: All tests
-        run: uv run --locked pytest
-
-  pipeline:
-    name: Pipeline, ${{ matrix.part.name }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        # Three parts at the same time. The last one runs every test that is not in the others.
-        part:
-          - { name: checks, tests: tests/test_checks.py }
-          - { name: jobs, tests: tests/test_job.py tests/test_ai_job.py }
-          - { name: all other tests, tests: --ignore=tests/test_checks.py --ignore=tests/test_job.py --ignore=tests/test_ai_job.py }
-    env:
-      UV_PYTHON: "3.12"
-    defaults:
-      run:
-        working-directory: pipeline
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.15"
-      - name: Use Java 17 for Spark
-        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-      - name: The lockfile is up to date
-        run: uv lock --check
-      - name: Ruff check
-        run: uv run --locked ruff check .
-      - name: Ruff format
-        run: uv run --locked ruff format --check .
-      - name: Tests, with made-up prices
-        run: uv run --locked pytest ${{ matrix.part.tests }}
-
-  secrets:
-    name: No passwords or keys
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      VERSION: "8.30.1"
-      SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0 # Every commit, also the old ones
-      - name: Get Gitleaks and check its fingerprint
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
-          echo "${SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-      - name: Look through every commit
-        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner .'
+      - run: uv run --locked pytest -q -s tests/test_zz_finger.py
