@@ -4,13 +4,16 @@ import json
 import random
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import date, timedelta
 
 import httpx
 
-from stock_players.levels import FIRST_DAY, LAST_DAY, SLOTS, Clue, Level
+from stock_players.levels import FIRST_DAY, LAST_DAY, SLOTS, Clue, History, Level
+
+OLDER = 400  # Days before the 30 days that are shown one by one
 
 
-def made_up_level(number: int = 1) -> Level:
+def made_up_level(number: int = 1, last_day: date = date(2020, 1, 15)) -> Level:
     dice = random.Random(number)
     cents, clues = {}, {}
     for slot in SLOTS:
@@ -27,11 +30,20 @@ def made_up_level(number: int = 1) -> Level:
                     risk=dice.randrange(50, 400),
                     risk_word=dice.choice(["low", "medium", "high"]),
                 )
-    return Level(number, cents, clues)
+    days, day = [], last_day
+    while len(days) < OLDER + LAST_DAY + 1 - FIRST_DAY:
+        if day.weekday() < 5:
+            days.append(day)
+        day -= timedelta(1)
+    older = [tuple(dice.randrange(2_000, 30_000) for _ in SLOTS) for _ in range(OLDER)]
+    shown = [tuple(cents[d, slot] for slot in SLOTS) for d in range(FIRST_DAY, LAST_DAY + 1)]
+    return Level(number, cents, clues, History(tuple(reversed(days)), (*older, *shown)))
 
 
 def with_other_future(level: Level, day: int) -> Level:
     """Every number after `day` is different."""
+    end = len(level.history.days) - LAST_DAY + day
+    rows = level.history.rows
     return replace(
         level,
         cents={key: c + 1_111 if key[0] > day else c for key, c in level.cents.items()},
@@ -39,6 +51,9 @@ def with_other_future(level: Level, day: int) -> Level:
             key: Clue(1, 2, 3, 4, 5, "high") if key[0] > day else clue
             for key, clue in level.clues.items()
         },
+        history=level.history._replace(
+            rows=(*rows[:end], *(tuple(c + 1_111 for c in row) for row in rows[end:]))
+        ),
     )
 
 

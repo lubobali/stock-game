@@ -31,6 +31,9 @@ COLUMNS = {
 }
 TABLES = tuple(COLUMNS)
 
+# Every price of every stock. It has its own fingerprint, because it is the same for all levels.
+HISTORY = {"silver": ("stock", "date", "cents", "volume")}
+
 
 def version_of(tables: Tables, names: Iterable[str] = TABLES) -> str:
     """The same rows always give the same name, in any order. `names` are the tables to use."""

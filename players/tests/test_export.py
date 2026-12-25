@@ -9,7 +9,7 @@ from stock_engine.play import Order, play_round
 from stock_pipeline.release import MANIFEST, check_folder
 
 from stock_players.export import export, main
-from stock_players.play import play_level
+from stock_players.play import answers_beside, play_level
 from stock_players.players import PLAYERS, Player
 from stock_players.store import InUseError, Store
 
@@ -28,7 +28,7 @@ def buys_one(player: Player, _: int) -> dict:
 
 @pytest.fixture
 def store(tmp_path: Path) -> Iterator[Store]:
-    found = Store(tmp_path / "ai" / "answers.jsonl", {}, limit=1000, new=True)
+    found = Store(answers_beside(tmp_path / "key"), {}, limit=1000, new=True)
     yield found
     found.close()
 

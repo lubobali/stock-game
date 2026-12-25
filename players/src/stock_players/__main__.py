@@ -1,7 +1,7 @@
 """python -m stock_players COMMAND KEY_FOLDER ...
 
 check KEY                  Look through every text of every level.
-new KEY                    Start the file for the answers: ai/answers.jsonl beside KEY.
+new KEY                    Start the file for the answers: ai_extended/answers.jsonl beside KEY.
 first KEY LIMIT            One question for each AI: level 1, day 1. REAL MONEY.
 play KEY FIRST LAST LIMIT  Let the AIs play these levels. REAL MONEY.
 report KEY FIRST LAST      Show the saved results.
@@ -34,7 +34,7 @@ from stock_players.ask import (
     whole_request,
 )
 from stock_players.levels import LAST_DAY, Level, read_levels
-from stock_players.play import made_with, play_level
+from stock_players.play import answers_beside, made_with, play_level
 from stock_players.players import PLAYERS, Player
 from stock_players.simple import nothing, play_simple, random_moves
 from stock_players.store import (
@@ -233,7 +233,7 @@ def main(command: str = "", key: str = "", *values: str) -> None:
     if command == "check":
         check(Path(key), levels)
         return
-    file = Path(key).resolve().parent / "ai" / "answers.jsonl"
+    file = answers_beside(Path(key))
     store = Store(file, made_with(data), limit, new=command == "new")
     try:
         run(command, values, levels, store)

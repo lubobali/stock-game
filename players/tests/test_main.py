@@ -6,11 +6,11 @@ from pathlib import Path
 import httpx
 import pytest
 from made_up import Service, made_up_level, moves, reply
-from stock_pipeline.fingerprint import COLUMNS, version_of
+from stock_pipeline.fingerprint import COLUMNS, HISTORY, version_of
 
 from stock_players import __main__ as program
 from stock_players.ask import UnknownChargeError
-from stock_players.levels import Level, WrongDataError, read_levels
+from stock_players.levels import SLOTS, History, Level, WrongDataError, read_levels
 from stock_players.players import PLAYERS
 from stock_players.store import InUseError, MoneyLimitError, WrongAnswersError
 
@@ -20,7 +20,11 @@ NAMES = {"LOW", "Lowe's Companies", "C"}
 def key_tables() -> dict[str, list[tuple]]:
     levels = [made_up_level(1), made_up_level(2)]
     return {
-        "levels": [(lv.number, "A", "LOW", "Lowe's", "2019-01-01", "2020-01-01") for lv in levels],
+        "levels": [
+            (lv.number, slot, f"{lv.number}{slot}", name, "2019-12-05", str(lv.history.days[-1]))
+            for lv in levels
+            for slot, name in zip(SLOTS, ("Lowe's", "LOW", "Other", "More", "Last"), strict=True)
+        ],
         "level_prices": [
             *(
                 (lv.number, s, d, "2019-01-01", c, 7)
@@ -37,10 +41,22 @@ def key_tables() -> dict[str, list[tuple]]:
     }
 
 
+def history() -> dict[str, list[tuple]]:
+    """Both levels in one: every level has its own five stocks."""
+    return {
+        "silver": [
+            (f"{lv.number}{slot}", str(day), row[place], 7)
+            for lv in (made_up_level(1), made_up_level(2))
+            for day, row in zip(lv.history.days, lv.history.rows, strict=True)
+            for place, slot in enumerate(SLOTS)
+        ]
+    }
+
+
 def save(folder: Path, tables: dict[str, list[tuple]]) -> None:
     for name, rows in tables.items():
         with (folder / f"{name}.csv").open("w", newline="") as file:
-            csv.writer(file).writerows([COLUMNS[name], *rows])
+            csv.writer(file).writerows([(COLUMNS | HISTORY)[name], *rows])
 
 
 @pytest.fixture
@@ -48,9 +64,11 @@ def key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     tables = key_tables()
     folder = tmp_path / "key"
     folder.mkdir()
-    save(folder, tables)
+    save(folder, tables | history())
     approved = tmp_path / "approved.json"
-    approved.write_text(json.dumps({"rows": {"2": version_of(tables)}}))
+    approved.write_text(
+        json.dumps({"rows": {"2": version_of(tables)}, "history": version_of(history(), HISTORY)})
+    )
     monkeypatch.setattr(program, "APPROVED", approved)
     monkeypatch.setenv("OPENROUTER_API_KEY", "the-key")
     return folder
@@ -107,15 +125,20 @@ def test_a_level_checks_itself() -> None:
     level = made_up_level()
     clues = level.clues | {(1, "A"): level.clues[1, "A"]._replace(risk_word="NAME 2019")}
     with pytest.raises(WrongDataError, match="word"):
-        Level(1, level.cents, clues)
+        Level(1, level.cents, clues, level.history)
     with pytest.raises(WrongDataError, match="clues"):
-        Level(1, level.cents, {k: c for k, c in level.clues.items() if k != (20, "A")})
+        Level(
+            1, level.cents, {k: c for k, c in level.clues.items() if k != (20, "A")}, level.history
+        )
     with pytest.raises(WrongDataError, match="prices"):
-        Level(1, level.cents | {(31, "A"): 5}, level.clues)
+        Level(1, level.cents | {(31, "A"): 5}, level.clues, level.history)
+    with pytest.raises(WrongDataError, match="history"):
+        Level(1, level.cents, level.clues, made_up_level(2).history)
 
 
 def test_the_real_approval_is_the_one_of_the_gate() -> None:
     assert json.loads(program.APPROVED.read_text())["rows"].keys() == {"3", "100"}
+    assert len(json.loads(program.APPROVED.read_text())["history"]) == 64
 
 
 @pytest.mark.parametrize("secret", ["LOW", "Lowe's Companies", "2019", "2019-03-01"])
@@ -333,4 +356,12 @@ def test_the_file_stays_locked_while_answers_are_on_the_way(
 
 
 def test_a_level_knows_no_names() -> None:
-    assert list(Level.__dataclass_fields__) == ["number", "cents", "clues"]
+    assert list(Level.__dataclass_fields__) == ["number", "cents", "clues", "history"]
+    assert History._fields == ("days", "rows")
+
+
+def test_another_history_than_the_approved_one_is_refused(key: Path) -> None:
+    rows = history()["silver"]
+    save(key, {"silver": [(*rows[0][:2], rows[0][2] + 1, 7), *rows[1:]]})
+    with pytest.raises(WrongDataError, match="approved"):
+        read_levels(key, program.APPROVED)

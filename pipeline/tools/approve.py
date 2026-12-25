@@ -9,8 +9,10 @@ The gate accepts only rows with these fingerprints. A fingerprint shows no price
 import csv
 import json
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
+from stock_pipeline.fingerprint import HISTORY
 from stock_pipeline.gold import DAYS_BEFORE, DAYS_PLAYED
 from stock_pipeline.perfect import SLOTS, Answer, OrderRow, PriceRow, perfect_answers
 from stock_pipeline.publish import COLUMNS, Tables, version_of
@@ -29,9 +31,9 @@ def value(column: str, text: str) -> int | str | None:
     return text if column in TEXT else int(text)
 
 
-def read_key(folder: Path) -> Tables:
+def read_key(folder: Path, wanted: Mapping[str, tuple[str, ...]] = COLUMNS) -> Tables:
     tables: dict[str, list[tuple]] = {}
-    for name, columns in COLUMNS.items():
+    for name, columns in wanted.items():
         with (folder / f"{name}.csv").open(encoding="utf-8", newline="") as lines:
             tables[name] = []
             for number, row in enumerate(csv.DictReader(lines), 2):
@@ -74,13 +76,31 @@ def check_key(tables: Tables, engine: str) -> None:
         sys.exit("The key has orders that don't give the perfect totals.")
 
 
+def check_history(tables: Tables, history: Tables) -> None:
+    """Every price of a level must be the same in the complete history."""
+    known = {(stock, day): rest for stock, day, *rest in history["silver"]}
+    if len(known) != len(history["silver"]):
+        sys.exit("The history has a double row.")
+    stocks = {(level, slot): stock for level, slot, stock, *_ in tables["levels"]}
+    for level, slot, _, day, cents, volume in tables["level_prices"]:
+        if known.get((stocks[level, slot], day)) != [cents, volume]:
+            sys.exit("The history has another price than a level.")
+
+
 def main(key: str, release: str, file: str) -> None:
     folder = Path(release)
     engine = check_folder(folder, folder.name)
     tables = read_key(Path(key))
     check_key(tables, engine)
     rows = {str(count): version_of(first_levels(tables, count)) for count in LEVEL_COUNTS}
-    Path(file).write_text(json.dumps({"release": folder.name, "rows": rows}, indent=2) + "\n")
+    history = read_key(Path(key), HISTORY)
+    check_history(tables, history)
+    content = {
+        "release": folder.name,
+        "rows": rows,
+        "history": version_of(history, HISTORY),
+    }
+    Path(file).write_text(json.dumps(content, indent=2) + "\n")
     print(f"Approved: {', '.join(rows)} levels")
 
 

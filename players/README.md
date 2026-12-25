@@ -2,13 +2,22 @@
 
 ChatGPT, Claude, Grok and DeepSeek play the same levels as a person, one day at a time. All moves are collected before anybody plays, so the game never calls an AI for a player.
 
-**The same for everybody.** Every AI gets the same text: the rules, the prices of 30 days before the level and up to today, the 4 clues, its cash and its shares. No tools, the same limit for the length of an answer.
+**The same for everybody.** Every AI gets the same text: the rules, the prices, the 3 clues, its cash and its shares. The prices are daily for the 30 days before the level and up to today, one per week for the rest of the last year, and one per month before that, back to December 2016. It also gets the change over 1 week, 1 month, 3 months, 1 year, 5 years and the whole history. No tools, the same limit for the length of an answer.
 
-**What the AI never gets:** stock names, dates and later prices. A test changes every later number, and the text of today stays the same.
+**What the AI never gets:** stock names, dates and later prices. The history is cut at today before anything is calculated. A test changes every later number, and the text of today stays the same, on all 29 days.
 
 **The players:** GPT-6.2 Sol, Claude Sonnet 5.6, Grok 4.7 and DeepSeek V4.1 Flash. The first three are asked directly at their makers. DeepSeek is an open model that many companies run, and we always use the same one, Fireworks.
 
 **The AI never counts.** It only says "buy", "sell" or nothing. The engine checks every order and counts the money. If one order breaks a rule, the whole day is a wait, and we count it.
+
+## Two runs
+
+| Run | What the AIs saw | Answers | Text version |
+|---|---|---|---|
+| Short history, December 24, 2026 | Prices of 30 days, 4 clues | `ai/` | `b7800d58fd22`, code at commit `e2c3790` |
+| Extended history | Also weekly and monthly prices back to December 2016, 3 clues | `ai_extended/` | see `python -m stock_players check KEY` |
+
+We changed the game after the first people had tried it. We already knew the results of the first run then. Both runs are kept, with the same models, levels, order of the stocks, start money, scoring and random player. The second run can't prove that more history helps an AI: ten levels are too few.
 
 ## Real money
 
@@ -37,10 +46,10 @@ ChatGPT, Claude and Grok use the thinking level "medium". It is the normal level
 
 **Two simple players** to compare with: one does nothing, and one makes random legal moves with a fixed seed (`stock-game-random-player-1`). It goes from stock A to E, so on one day it can't buy A with money from selling E.
 
-**An honest limit:** an AI may know old prices by heart and recognize a stock. This is a game and an experiment, not a scientific test. Nobody here predicts the market.
+**An honest limit:** names and dates are left out, but an AI may know old prices by heart and recognize a stock or a time. A longer history makes that easier. This is a game and an experiment, not a scientific test. Nobody here predicts the market.
 
 - Run every check: `./check.sh`. The AI in the tests is made up, and no test can reach the internet.
-- Look through the texts of all real levels: `python -m stock_players check KEY`. On December 23, 2026: 5,800 texts, no name and no date.
+- Look through the texts of all real levels: `python -m stock_players check KEY`. On December 25, 2026: 5,800 texts, no name and no date.
 - Take out the moves for Databricks, without prices or texts: `python -m stock_players.export KEY RELEASES_FOLDER`. It asks no AI anything.
 - All commands: `python -m stock_players`. **`first` and `play` cost real money.**
 

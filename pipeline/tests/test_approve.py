@@ -9,6 +9,7 @@ import approve
 import pytest
 from market import Market
 
+from stock_pipeline.fingerprint import HISTORY
 from stock_pipeline.publish import COLUMNS, version_of
 from stock_pipeline.release import WrongFilesError
 
@@ -20,9 +21,21 @@ def right_key() -> Key:
     return Market(None).answer_key("engine-1")
 
 
+@cache
+def right_history() -> tuple[tuple, ...]:
+    """Every price of the levels, once."""
+    stocks = {(level, slot): stock for level, slot, stock, *_ in right_key()["levels"]}
+    rows = {
+        (stocks[level, slot], str(day), cents, volume)
+        for level, slot, _, day, cents, volume in right_key()["level_prices"]
+    }
+    return tuple(sorted(rows))
+
+
 class Place:
     def __init__(self, folder: Path) -> None:
         self.key = {name: list(rows) for name, rows in right_key().items()}
+        self.history = list(right_history())
         self.folder, self.file = folder / "key", folder / "approved.json"
         self.folder.mkdir()
         manifest = json.dumps({"engine": "engine-1", "files": {}}).encode()
@@ -34,6 +47,8 @@ class Place:
         for name, columns in COLUMNS.items():
             with (self.folder / f"{name}.csv").open("w", newline="") as file:
                 csv.writer(file).writerows([columns, *self.key[name]])
+        with (self.folder / "silver.csv").open("w", newline="") as file:
+            csv.writer(file).writerows([HISTORY["silver"], *self.history])
         approve.main(str(self.folder), str(self.release), str(self.file))
         return json.loads(self.file.read_text())
 
@@ -49,6 +64,7 @@ def test_the_key_is_read_back_exactly(place: Place) -> None:
     assert place.approve() == {
         "release": place.release.name,
         "rows": {"1": version_of(one), "2": version_of(place.key)},
+        "history": version_of({"silver": place.history}, HISTORY),
     }
 
 
@@ -78,6 +94,20 @@ def wrong_total(key: Key) -> None:
 def test_an_incomplete_key_is_refused(place: Place, damage: Callable[[Key], object]) -> None:
     damage(place.key)
     with pytest.raises(SystemExit, match="The key"):
+        place.approve()
+    assert not place.file.exists()
+
+
+def changed_price(rows: list[tuple]) -> None:
+    rows[0] = (*rows[0][:2], rows[0][2] + 1, rows[0][3])
+
+
+@pytest.mark.parametrize("damage", [list.pop, lambda rows: rows.append(rows[0]), changed_price])
+def test_a_history_that_does_not_fit_is_refused(
+    place: Place, damage: Callable[[list[tuple]], object]
+) -> None:
+    damage(place.history)
+    with pytest.raises(SystemExit, match="The history"):
         place.approve()
     assert not place.file.exists()
 

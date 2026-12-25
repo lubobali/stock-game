@@ -1,4 +1,6 @@
 import re
+from dataclasses import replace
+from datetime import date
 
 import pytest
 from made_up import made_up_level, with_other_future
@@ -21,12 +23,61 @@ def portfolio(day: int) -> Portfolio:
     return now
 
 
-@pytest.mark.parametrize("day", [1, 2, 15, 29])
+@pytest.mark.parametrize("day", range(1, 30))
 def test_the_text_never_knows_the_future(day: int) -> None:
     now = text.question(LEVEL, day, portfolio(day))
     assert text.question(with_other_future(LEVEL, day), day, portfolio(day)) == now
     # The test itself works: other prices of today do change the text.
     assert text.question(with_other_future(LEVEL, day - 1), day, portfolio(day)) != now
+
+
+@pytest.mark.parametrize(
+    "last_day", [date(2020, 1, 15), date(2024, 3, 29), date(2022, 7, 20), date(2021, 12, 31)]
+)
+def test_a_week_month_or_year_that_is_not_over_shows_no_later_price(last_day: date) -> None:
+    """Day 1 to 29 cover every weekday, the end of months and of a year, and a leap day."""
+    level = made_up_level(3, last_day)
+    now = level.start()
+    for day in range(1, 30):
+        question = text.question(level, day, now)
+        assert text.question(with_other_future(level, day), day, now) == question
+        now = play_day(level.game(), now, day=day, orders=[]).portfolio
+
+
+def test_the_older_prices_end_where_the_daily_prices_begin() -> None:
+    """The last weekly price is from the day before the first daily one, and no day is twice."""
+    lines = text.question(LEVEL, 1, portfolio(1)).splitlines()
+    header = "A | B | C | D | E"
+    monthly, weekly = (at for at, line in enumerate(lines) if line == header)
+    older, daily = LEVEL.history.rows[:-60], lines[lines.index(f"day | {header}") + 1]
+    written = [" | ".join(map(text.dollars, row)) for row in older]
+    assert lines[lines.index("", weekly) - 1] == written[-1]
+    assert daily == " | ".join(["-29", *map(text.dollars, LEVEL.history.rows[-60])])
+    shown = (
+        lines[monthly + 1 : lines.index("", monthly)] + lines[weekly + 1 : lines.index("", weekly)]
+    )
+    places = [written.index(line) for line in shown]
+    assert places == sorted(set(places))
+
+
+def test_the_changes_of_the_buttons_are_there() -> None:
+    today, first = LEVEL.cents[1, "A"], LEVEL.history.rows[0][0]
+    exact = (today - first) * 100 / first
+    line = next(x for x in text.question(LEVEL, 1, portfolio(1)).splitlines() if "MAX" in x)
+    assert line.startswith("A: 1W ")
+    assert "5Y N/A" in line
+    assert float(line.rsplit("MAX ")[1].rstrip("%")) == pytest.approx(exact, abs=0.006)
+
+
+def test_the_place_between_low_and_high() -> None:
+    def shown(low: int, high: int) -> str:
+        clue = LEVEL.clues[1, "A"]._replace(low=low, high=high)
+        level = replace(LEVEL, clues={**LEVEL.clues, (1, "A"): clue})
+        return text.question(level, 1, portfolio(1))
+
+    today = LEVEL.cents[1, "A"]
+    assert "place 25%," in shown(today - 100, today + 300)
+    assert "place flat," in shown(today, today)
 
 
 def test_the_text_has_every_number_of_today() -> None:
@@ -42,7 +93,7 @@ def test_the_text_has_every_number_of_today() -> None:
 
 def test_an_empty_clue_is_not_a_number() -> None:
     clues = {key: clue._replace(activity=None) for key, clue in LEVEL.clues.items()}
-    level = type(LEVEL)(LEVEL.number, LEVEL.cents, clues)
+    level = replace(LEVEL, clues=clues)
     assert "activity N/A" in text.question(level, 1, portfolio(1))
 
 

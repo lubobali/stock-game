@@ -20,7 +20,7 @@ from stock_pipeline.release import MANIFEST, fingerprint, fingerprints
 
 from stock_players.answer import REFUSED, TOO_LONG, WRONG_FORM, read
 from stock_players.levels import LAST_DAY, SLOTS, Level, read_levels
-from stock_players.play import made_with, play_level
+from stock_players.play import answers_beside, made_with, play_level
 from stock_players.players import PLAYERS, Player
 from stock_players.simple import Mover, nothing, play_simple, random_moves
 from stock_players.store import Store
@@ -109,7 +109,7 @@ def _csv(columns: Sequence[str], rows: Sequence[tuple]) -> bytes:
 
 def main(key: str, releases: str) -> None:
     levels, data = read_levels(Path(key), ROOT / "pipeline" / "approved.json")
-    store = Store(Path(key).parent / "ai" / "answers.jsonl", made_with(data))
+    store = Store(answers_beside(Path(key)), made_with(data))
     try:
         played = {attempt.about["level"] for attempt in store.attempts}
         engine = (ROOT / "ENGINE_FINGERPRINT").read_text("utf-8").strip()

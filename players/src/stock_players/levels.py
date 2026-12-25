@@ -1,8 +1,12 @@
-"""One level as an AI may see it: five stocks called A to E, prices and clues, no names or dates."""
+"""One level: five stocks called A to E, their prices and clues, and their older prices.
+
+The dates are only here to find the end of a week and a month. The text for an AI has none.
+"""
 
 import csv
 import json
 from dataclasses import dataclass
+from datetime import date
 from itertools import product
 from pathlib import Path
 from typing import NamedTuple
@@ -10,7 +14,9 @@ from typing import NamedTuple
 from stock_engine.game_round import GameRound
 from stock_engine.limits import MAX_PRICE, check_whole
 from stock_engine.portfolio import Portfolio
-from stock_pipeline.fingerprint import COLUMNS, version_of
+from stock_pipeline.fingerprint import COLUMNS, HISTORY, version_of
+
+from stock_players.past import Past, past_on
 
 SLOTS = ("A", "B", "C", "D", "E")
 FIRST_DAY, LAST_DAY = -29, 30  # 30 days before the level, then the 30 days that are played
@@ -34,11 +40,19 @@ class Clue(NamedTuple):
     risk_word: str
 
 
+class History(NamedTuple):
+    """Every trading day up to day 30. One row for a day, with the price of each stock."""
+
+    days: tuple[date, ...]
+    rows: tuple[tuple[int, ...], ...]
+
+
 @dataclass(frozen=True)
 class Level:
     number: int
     cents: dict[tuple[int, str], int]
     clues: dict[tuple[int, str], Clue]
+    history: History
 
     def __post_init__(self) -> None:
         """Every day of every stock is there, and there are only numbers and three fixed words."""
@@ -46,6 +60,11 @@ class Level:
             raise WrongDataError(f"level {self.number} has missing or extra prices")
         if self.clues.keys() != set(product(range(1, LAST_DAY + 1), SLOTS)):
             raise WrongDataError(f"level {self.number} has missing or extra clues")
+        last = [
+            tuple(self.cents[day, slot] for slot in SLOTS) for day in range(FIRST_DAY, LAST_DAY + 1)
+        ]
+        if list(self.history.rows[-len(last) :]) != last:
+            raise WrongDataError(f"level {self.number} has another history")
         for cents in self.cents.values():
             check_whole(cents, "price", 1, MAX_PRICE)
         for clue in self.clues.values():
@@ -63,6 +82,13 @@ class Level:
         prices = tuple(tuple(self.cents[day, slot] for slot in SLOTS) for day in days)
         return GameRound(SLOTS, prices, START_CASH)
 
+    def past(self, day: int) -> Past:
+        """All later days are cut off before anything is calculated."""
+        if not 1 <= day <= LAST_DAY:
+            raise ValueError(f"there is no day {day}")
+        end = len(self.history.days) - LAST_DAY + day
+        return past_on(self.history.days[:end], self.history.rows[:end], day + 1 - FIRST_DAY)
+
     def start(self) -> Portfolio:
         return Portfolio.start(self.game())
 
@@ -79,7 +105,10 @@ def read_levels(key: Path, approved: Path) -> tuple[list[Level], str]:
     """
     tables = {name: _rows(key / f"{name}.csv", columns) for name, columns in COLUMNS.items()}
     version = version_of(tables)
-    if version not in json.loads(approved.read_text("utf-8"))["rows"].values():
+    silver = {name: _rows(key / f"{name}.csv", columns) for name, columns in HISTORY.items()}
+    history = version_of(silver, HISTORY)
+    allowed = json.loads(approved.read_text("utf-8"))
+    if version not in allowed["rows"].values() or history != allowed["history"]:
         raise WrongDataError("the levels are not the approved ones")
     numbers = sorted({row[0] for row in tables["levels"]})
     cents: dict[int, dict] = {number: {} for number in numbers}
@@ -89,7 +118,31 @@ def read_levels(key: Path, approved: Path) -> tuple[list[Level], str]:
             cents[level][day, slot] = price
     for level, slot, day, *clue in tables["level_clues"]:
         clues[level][day, slot] = Clue(*clue)
-    return [Level(number, cents[number], clues[number]) for number in numbers], version
+    histories = _histories(tables["levels"], silver["silver"])
+    levels = [Level(number, cents[number], clues[number], histories[number]) for number in numbers]
+    return levels, f"{version} {history}"
+
+
+def _histories(levels: list[tuple], silver: list[tuple]) -> dict[int, History]:
+    prices: dict[str, dict[str, int]] = {}
+    for stock, day, cents, _ in silver:
+        prices.setdefault(stock, {})[day] = cents
+    chosen: dict[int, dict[str, tuple[str, str]]] = {}
+    for level, slot, stock, _, _, last in levels:
+        chosen.setdefault(level, {})[slot] = stock, last
+    found = {}
+    for level, by_slot in chosen.items():
+        stocks = [by_slot[slot][0] for slot in SLOTS]
+        ends = {last for _, last in by_slot.values()}
+        calendars = {tuple(sorted(prices[stock])) for stock in stocks}
+        if len(ends) != 1 or len(calendars) != 1:
+            raise WrongDataError(f"level {level}: the stocks have other trading days")
+        days = [day for day in calendars.pop() if day <= min(ends)]
+        found[level] = History(
+            tuple(map(date.fromisoformat, days)),
+            tuple(tuple(prices[stock][day] for stock in stocks) for day in days),
+        )
+    return found
 
 
 def _rows(file: Path, columns: tuple[str, ...]) -> list[tuple]:

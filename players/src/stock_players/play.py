@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from hashlib import sha256
 from importlib.metadata import version
+from pathlib import Path
 
 import httpx
 from stock_engine.play import DayResult, Status, play_day
@@ -18,7 +19,13 @@ from stock_players.players import PLAYERS, Player
 from stock_players.simple import SEED
 from stock_players.store import Store, WrongAnswersError
 
+# The first run is in "ai". It had only the prices of 30 days and never changes again.
+RUN = "ai_extended"
 SCORING = 1  # Goes up if we ever count an answer in another way.
+
+
+def answers_beside(key: Path) -> Path:
+    return key.resolve().parent / RUN / "answers.jsonl"
 
 
 def made_with(data: str) -> dict:
