@@ -13,10 +13,20 @@ from datetime import UTC, datetime, timedelta
 from itertools import islice
 from typing import Any
 
+import psycopg
 from databricks.sdk import WorkspaceClient
 from lakebase import open_database
 
 OFF = ("STOPPED", "ERROR")
+
+# A new level opens only with live prices, their long history, and AI results that fit to them.
+CAN_BE_PLAYED = """
+SELECT (SELECT count(*) FROM game.days), count(DISTINCT result.level)
+FROM market.live AS prices
+JOIN market.history_of AS link ON link.prices = prices.version
+CROSS JOIN market.ai_shown AS ai
+JOIN market.ai_results AS result ON result.version = ai.version
+"""
 
 # Together they fit into the time limit of the tasks in databricks.yml. A test checks that.
 STOP_TIME = timedelta(minutes=7)
@@ -70,6 +80,15 @@ def keep_on(
         print(f"Saved days: {read_progress()}")
 
 
+def saved_days(connection: psycopg.Connection) -> int:
+    """How many days are saved? Fails if nobody could start a level now."""
+    days, levels = connection.execute(CAN_BE_PLAYED).fetchone()
+    if levels == 0:
+        raise RuntimeError("no level is open: the prices and the AI results don't fit together")
+    print(f"Open levels: {levels}")
+    return days
+
+
 def told_lately(jobs: Any, job_id: int, now: float) -> bool:  # noqa: ANN401
     """Did a run of this job fail in the last 55 minutes? Databricks sent an email for it."""
     runs = islice(jobs.list_runs(job_id=job_id, completed_only=True, limit=25), 25)
@@ -108,7 +127,7 @@ def main(what: str, name: str, endpoint: str = "", job: str = "") -> None:
 
     def read_progress() -> int:
         with open_database(databricks, endpoint) as connection:
-            return connection.execute("SELECT count(*) FROM game.finished_days").fetchone()[0]
+            return saved_days(connection)
 
     if what == "restart":
         restart(databricks.apps, name)

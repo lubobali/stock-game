@@ -1,5 +1,9 @@
+import psycopg
 import pytest
-from speed_test import PLAYERS, problems
+from psycopg_pool import ConnectionPool
+from speed_test import PLAYERS, make_game, play_all, problems, server
+
+from stock_app.progress import Progress
 
 GOOD = [(200, 0.2)] * 290
 ROWS = [(player, 29, 29) for player in PLAYERS]
@@ -25,3 +29,19 @@ def test_every_click_must_be_saved(status: int) -> None:
 )
 def test_exactly_our_players_have_all_days(rows: list[tuple[str, int, int]]) -> None:
     assert problems(GOOD, rows) == ["the saved days are not right"]
+
+
+def test_the_complete_run_on_this_computer(settings: dict[str, str], pool: ConnectionPool) -> None:
+    """The same run as on Databricks, only with the database of the tests."""
+    database = {
+        "host": settings["PGHOST"],
+        "user": settings["PGUSER"],
+        "dbname": settings["PGDATABASE"],
+    }
+    with psycopg.connect(**database, autocommit=True) as connection:
+        connection.execute("DROP SCHEMA IF EXISTS game CASCADE")
+        connection.execute("DROP SCHEMA IF EXISTS market CASCADE")
+    progress = Progress(pool)
+    make_game(progress, pool, database)
+    with server(progress, pool) as address:
+        assert play_all(address, database) == []

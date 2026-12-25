@@ -1,11 +1,19 @@
+"""The nightly copy of all saved games, and bringing one back into an empty database."""
+
 import hashlib
+import json
+from collections.abc import Callable
 from pathlib import Path
 
 import psycopg
 import pytest
-from copy_progress import COLUMNS, BadCopyError, check_copy, copy_progress
+from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
+from psycopg_pool import ConnectionPool
+from stock_engine.play import Order
 
-from stock_app.progress import Progress
+from stock_app.game import Games
+
+STRANGE = "strange \"name\", with\nnew line and 'quotes' \\ é"
 
 
 def connect(settings: dict[str, str]) -> psycopg.Connection:
@@ -13,47 +21,81 @@ def connect(settings: dict[str, str]) -> psycopg.Connection:
 
 
 @pytest.fixture
-def copy(progress: Progress, settings: dict[str, str], tmp_path: Path) -> Path:
-    for day in (1, 2, 3):
-        progress.finish_day("ana", day)
-    progress.finish_day('strange "name", with\nnew line', 1)
+def copy(games: Games, settings: dict[str, str], tmp_path: Path) -> Path:
+    """Ana finished level 1 and is on day 6 of level 2. Another player is on day 2."""
+    games.start("ana", 1)
+    games.play("ana", 1, 1, [Order("A", "buy", 40), Order("C", "buy", 30)])
+    for day in range(2, 30, 5):
+        games.skip("ana", 1, day)
+    games.start("ana", 2)
+    games.play("ana", 2, 1, [Order("B", "buy", 12)])
+    for day in range(2, 6):
+        games.play("ana", 2, day, [])
+    games.start(STRANGE, 1)
+    games.play(STRANGE, 1, 1, [Order("E", "buy", 1)])
     with connect(settings) as connection:
         return copy_progress(connection, tmp_path)
 
 
-def test_a_checked_copy_brings_everything_back(copy: Path, settings: dict[str, str]) -> None:
-    everything = "SELECT * FROM game.finished_days ORDER BY player, day"
-    assert check_copy(copy) == 4
+def empty(pool: ConnectionPool) -> None:
+    with pool.connection() as connection:
+        connection.execute("DROP SCHEMA game CASCADE")
+    Games(pool).create_tables()
+
+
+def rows(settings: dict[str, str]) -> list[list[tuple]]:
+    tables = ("players", "level_starts", "days", "level_results")
     with connect(settings) as connection:
-        before = connection.execute(everything).fetchall()
-        connection.execute("DELETE FROM game.finished_days")
-        with connection.cursor().copy(
-            f"COPY game.finished_days ({COLUMNS}) FROM STDIN (FORMAT csv, HEADER)"
-        ) as back:
-            back.write(copy.read_bytes())
-        assert connection.execute(everything).fetchall() == before
-    assert len(before) == 4
+        return [
+            sorted(connection.execute(f"SELECT * FROM game.{name}").fetchall(), key=repr)
+            for name in tables
+        ]
+
+
+def test_a_copy_brings_everything_back_and_the_game_goes_on(
+    copy: Path, games: Games, pool: ConnectionPool, settings: dict[str, str]
+) -> None:
+    before, ana, other = rows(settings), games.position("ana"), games.position(STRANGE)
+    assert check_copy(copy) == 29 + 5 + 1
+    empty(pool)
+    assert games.position("ana") is None
+    with connect(settings) as connection:
+        assert bring_back(connection, copy) == 35
+    assert rows(settings) == before
+    assert (games.position("ana"), games.position(STRANGE)) == (ana, other)
+    assert games.play("ana", 2, 6, [Order("B", "sell", 12)]).day == 7
+    assert [done.level for done in games.finished("ana")] == [1]
+
+
+def test_a_copy_never_goes_over_saved_games(
+    copy: Path, games: Games, settings: dict[str, str]
+) -> None:
+    before = rows(settings)
+    with connect(settings) as connection, pytest.raises(BadCopyError, match="not empty"):
+        bring_back(connection, copy)
+    assert rows(settings) == before
 
 
 def test_a_second_copy_keeps_the_first(copy: Path, settings: dict[str, str]) -> None:
     with connect(settings) as connection:
         second = copy_progress(connection, copy.parent)
     assert second != copy
-    assert check_copy(copy) == check_copy(second) == 4
+    assert check_copy(copy) == check_copy(second) == 35
 
 
 def test_a_copy_without_players_is_fine(
-    progress: Progress, settings: dict[str, str], tmp_path: Path
+    games: Games, settings: dict[str, str], tmp_path: Path
 ) -> None:
     with connect(settings) as connection:
         assert check_copy(copy_progress(connection, tmp_path)) == 0
 
 
-def test_a_cut_off_copy_is_refused(copy: Path) -> None:
-    lines = copy.read_bytes().splitlines(keepends=True)
-    copy.write_bytes(b"".join(lines[:-1]))
+def test_a_cut_off_copy_is_refused(copy: Path, settings: dict[str, str]) -> None:
+    copy.write_bytes(copy.read_bytes()[:-9])
     with pytest.raises(BadCopyError, match="changed or cut off"):
         check_copy(copy)
+    with connect(settings) as connection, pytest.raises(BadCopyError, match="changed or cut off"):
+        bring_back(connection, copy)
 
 
 def test_a_copy_that_was_never_finished_is_refused(copy: Path) -> None:
@@ -66,10 +108,10 @@ def test_a_missing_day_is_refused_and_older_copies_stay(
     copy: Path, settings: dict[str, str]
 ) -> None:
     with connect(settings) as connection:
-        connection.execute("DELETE FROM game.finished_days WHERE player = 'ana' AND day = 2")
+        connection.execute("DELETE FROM game.days WHERE player = 'ana' AND level = 2 AND day = 2")
         with pytest.raises(BadCopyError, match="missing day"):
             copy_progress(connection, copy.parent)
-    assert check_copy(copy) == 4
+    assert check_copy(copy) == 35
     assert len(list(copy.parent.glob("*.sha256"))) == 1
 
 
@@ -80,35 +122,54 @@ def test_a_half_written_file_is_never_marked_as_good(
     monkeypatch.setattr(Path, "write_bytes", lambda file, content: write(file, content[:-9]))
     with connect(settings) as connection, pytest.raises(BadCopyError, match="changed or cut off"):
         copy_progress(connection, copy.parent)
-    assert check_copy(copy) == 4
+    assert check_copy(copy) == 35
     assert len(list(copy.parent.glob("*.sha256"))) == 1
 
 
-def test_another_column_order_in_the_table_changes_nothing(
-    progress: Progress, settings: dict[str, str], tmp_path: Path
+def drop_last_result(tables: dict[str, list[dict]]) -> None:
+    tables["level_results"].pop()
+
+
+def result_too_early(tables: dict[str, list[dict]]) -> None:
+    tables["level_results"][0]["level"] = 2
+
+
+def day_without_start(tables: dict[str, list[dict]]) -> None:
+    tables["level_starts"] = [row for row in tables["level_starts"] if row["level"] != 2]
+
+
+def skipped_level(tables: dict[str, list[dict]]) -> None:
+    for name in ("level_starts", "days"):
+        for row in tables[name]:
+            row["level"] = 3 if row["level"] == 2 else row["level"]
+
+
+def unknown_player(tables: dict[str, list[dict]]) -> None:
+    tables["players"].pop()
+
+
+def another_table(tables: dict[str, list[dict]]) -> None:
+    tables["other"] = []
+
+
+@pytest.mark.parametrize(
+    "break_it",
+    [
+        drop_last_result,
+        result_too_early,
+        day_without_start,
+        skipped_level,
+        unknown_player,
+        another_table,
+    ],
+)
+def test_tables_that_do_not_fit_together_are_refused(
+    copy: Path, break_it: Callable[[dict[str, list[dict]]], None]
 ) -> None:
-    with connect(settings) as connection:
-        connection.execute("DROP TABLE game.finished_days")
-        connection.execute(
-            "CREATE TABLE game.finished_days (finished_at timestamptz DEFAULT now(), level integer,"
-            " day integer, game integer, player text)"
-        )
-        connection.execute(
-            "INSERT INTO game.finished_days (player, game, level, day) VALUES ('ana', 1, 2, 1)"
-        )
-        rows = copy_progress(connection, tmp_path).read_text().splitlines()
-    assert rows[0] == "player,game,level,day,finished_at"
-    assert rows[1].startswith("ana,1,2,1,")
-
-
-def test_a_wrong_first_line_is_refused(copy: Path) -> None:
-    content = copy.read_bytes().replace(b"game,level", b"level,game", 1)
+    tables = json.loads(copy.read_text())
+    break_it(tables)
+    content = json.dumps(tables).encode()
     copy.write_bytes(content)
     copy.with_suffix(".sha256").write_text(hashlib.sha256(content).hexdigest())
-    with pytest.raises(BadCopyError, match="first line"):
+    with pytest.raises(BadCopyError):
         check_copy(copy)
-
-
-def test_the_restore_steps_name_the_same_columns() -> None:
-    readme = (Path(__file__).parents[1] / "README.md").read_text()
-    assert f"\\copy game.finished_days ({COLUMNS}) FROM" in readme

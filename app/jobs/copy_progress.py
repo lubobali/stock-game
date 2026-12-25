@@ -1,15 +1,15 @@
-"""Copy the progress of all players to a file, and check copies.
+"""Copy all saved games to a file, check copies, and bring one back.
 
-copy_progress.py copy ENDPOINT FOLDER    Make a new copy. Older copies stay.
-copy_progress.py check FILE              Is this copy complete? Run this before a restore.
+copy_progress.py copy ENDPOINT FOLDER         Make a new copy. Older copies stay.
+copy_progress.py check FILE                   Is this copy complete?
+copy_progress.py bring_back ENDPOINT FILE     Only into empty tables. It checks the copy first.
 
-A good copy is two files: the rows (.csv) and their fingerprint (.sha256). The fingerprint is
+A good copy is two files: the games (.json) and their fingerprint (.sha256). The fingerprint is
 written last, so a copy without one was never finished.
 """
 
-import csv
 import hashlib
-import io
+import json
 import sys
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -18,9 +18,13 @@ from pathlib import Path
 import psycopg
 from databricks.sdk import WorkspaceClient
 from lakebase import open_database
+from psycopg import sql
 
-# Always this order, whatever the order in the table is. The restore names the same columns.
-COLUMNS = "player, game, level, day, finished_at"
+# In this order they can be filled again: a day needs its level, and a level needs its player.
+TABLES = ("players", "level_starts", "days", "level_results")
+DAYS = 29  # Day 30 has no orders, so it is not saved.
+
+Tables = dict[str, list[dict]]
 
 
 class BadCopyError(Exception):
@@ -28,17 +32,32 @@ class BadCopyError(Exception):
 
 
 def count_days(content: bytes) -> int:
-    """Count the finished days. Every level must have day 1, 2, 3 and so on, without a hole."""
-    first_line = content.split(b"\n", 1)[0].decode()
-    if first_line != COLUMNS.replace(" ", ""):
-        raise BadCopyError(f"wrong first line: {first_line}")
-    levels = defaultdict(list)
-    for row in csv.DictReader(io.StringIO(content.decode(), newline="")):
-        levels[row["player"], row["game"], row["level"]].append(int(row["day"]))
-    for (_, game, level), days in levels.items():
-        if sorted(days) != list(range(1, len(days) + 1)):
-            raise BadCopyError(f"missing day in game {game}, level {level}: {sorted(days)}")
-    return sum(map(len, levels.values()))
+    """Count the saved days. All tables must fit together, without a hole."""
+    tables: Tables = json.loads(content)
+    if tuple(tables) != TABLES:
+        raise BadCopyError(f"wrong tables: {', '.join(tables)}")
+    days = defaultdict(list)
+    for row in tables["days"]:
+        days[_level(row)].append(row["day"])
+    for (_, game, level), found in days.items():
+        if sorted(found) != list(range(1, len(found) + 1)):
+            raise BadCopyError(f"missing day in game {game}, level {level}: {sorted(found)}")
+    started = {_level(row) for row in tables["level_starts"]}
+    if not days.keys() <= started:
+        raise BadCopyError("days of a level that was never started")
+    if not {player for player, _, _ in started} <= {row["player"] for row in tables["players"]}:
+        raise BadCopyError("a level of an unknown player")
+    full = {level for level, found in days.items() if len(found) == DAYS}
+    if full != {_level(row) for row in tables["level_results"]}:
+        raise BadCopyError("the results are not exactly the finished levels")
+    for player, game, level in started:
+        if level > 1 and (player, game, level - 1) not in full:
+            raise BadCopyError(f"level {level} was started before level {level - 1} was finished")
+    return len(tables["days"])
+
+
+def _level(row: dict) -> tuple[str, int, int]:
+    return row["player"], row["game"], row["level"]
 
 
 def same_as(content: bytes, fingerprint: str, file: Path) -> None:
@@ -46,42 +65,82 @@ def same_as(content: bytes, fingerprint: str, file: Path) -> None:
         raise BadCopyError(f"{file} was changed or cut off")
 
 
-def check_copy(file: Path) -> int:
-    """How many finished days are in this copy? Fails if the copy is not complete."""
+def read_copy(file: Path) -> bytes:
+    """The content of a good copy. Fails if the copy is not complete."""
     mark = file.with_suffix(".sha256")
     if not mark.exists():
         raise BadCopyError(f"{file} was never finished")
     content = file.read_bytes()
     same_as(content, mark.read_text().split(" ")[0], file)
-    return count_days(content)
+    count_days(content)
+    return content
+
+
+def check_copy(file: Path) -> int:
+    """How many saved days are in this copy?"""
+    return count_days(read_copy(file))
+
+
+def _read_tables(connection: psycopg.Connection) -> bytes:
+    """One question for all tables, so they are from the same moment."""
+    parts = [
+        sql.SQL("(SELECT coalesce(json_agg(t), '[]') FROM {} AS t)").format(_table(name))
+        for name in TABLES
+    ]
+    row = connection.execute(sql.SQL("SELECT {}").format(sql.SQL(", ").join(parts))).fetchone()
+    return json.dumps(dict(zip(TABLES, row, strict=True)), ensure_ascii=False).encode()
+
+
+def _table(name: str) -> sql.Identifier:
+    return sql.Identifier("game", name)
 
 
 def copy_progress(connection: psycopg.Connection, folder: Path) -> Path:
-    file = folder / f"finished_days_{datetime.now(UTC):%Y-%m-%dT%H%M%S.%fZ}.csv"
-    with connection.cursor() as cursor:
-        with cursor.copy(
-            f"COPY game.finished_days ({COLUMNS}) TO STDOUT (FORMAT csv, HEADER)"
-        ) as rows:
-            content = b"".join(rows)
-        sent = cursor.rowcount
+    file = folder / f"games_{datetime.now(UTC):%Y-%m-%dT%H%M%S.%fZ}.json"
+    content = _read_tables(connection)
     fingerprint = hashlib.sha256(content).hexdigest()
     file.write_bytes(content)
     same_as(file.read_bytes(), fingerprint, file)
-    days = count_days(content)
-    if days != sent:
-        raise BadCopyError(f"{file} has {days} days, the database sent {sent}")
+    count_days(content)
     file.with_suffix(".sha256").write_text(f"{fingerprint}  {file.name}\n")
-    print(f"Copied and checked {check_copy(file)} finished days: {file}")
+    print(f"Copied and checked {check_copy(file)} saved days: {file}")
     return file
 
 
-def copy_from_databricks(endpoint: str, folder: str) -> None:
+def bring_back(connection: psycopg.Connection, file: Path) -> int:
+    """All tables or none. It never writes over a saved game."""
+    content = read_copy(file)
+    tables: Tables = json.loads(content)
+    with connection.transaction():
+        for name in TABLES:
+            connection.execute(sql.SQL("LOCK TABLE {}").format(_table(name)))
+            if connection.execute(
+                sql.SQL("SELECT 1 FROM {} LIMIT 1").format(_table(name))
+            ).rowcount:
+                raise BadCopyError(f"the table {name} is not empty")
+        for name in TABLES:
+            connection.execute(
+                sql.SQL(
+                    "INSERT INTO {0} SELECT * FROM json_populate_recordset(null::{0}, %s)"
+                ).format(_table(name)),
+                [json.dumps(tables[name])],
+            )
+    return count_days(content)
+
+
+def main(what: str, *values: str) -> None:
+    if what == "check":
+        print(f"Good copy with {check_copy(Path(values[0]))} saved days")
+        return
+    endpoint, path = values
     with open_database(WorkspaceClient(), endpoint) as connection:
-        copy_progress(connection, Path(folder))
+        if what == "copy":
+            copy_progress(connection, Path(path))
+        elif what == "bring_back":
+            print(f"Brought back {bring_back(connection, Path(path))} saved days")
+        else:
+            raise ValueError(what)
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "copy":
-        copy_from_databricks(*sys.argv[2:])
-    else:
-        print(f"Good copy with {check_copy(Path(sys.argv[2]))} finished days")
+    main(*sys.argv[1:])

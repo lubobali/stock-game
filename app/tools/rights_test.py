@@ -22,7 +22,9 @@ from databricks.sdk.errors import PermissionDenied
 ENDPOINT = "projects/stock-game/branches/production/endpoints/primary"
 COPIES = "/Volumes/workspace/stock_game_backup/progress"
 PRICES = "/Volumes/workspace/stock_game_prices/files"
-PRICE_TABLE = "workspace.stock_game_prices.level_prices"
+AI_MOVES = "/Volumes/workspace/stock_game_prices/ai_moves"
+SCHEMA = "workspace.stock_game_prices"
+TABLES = ("silver", "level_prices", "perfect_answers", "ai_results")
 PIPELINE = "stock-game-prices"
 JOBS = ("stock-game-nightly", "stock-game-keep-on", "stock-game-prices", "stock-game-ai")
 
@@ -92,7 +94,7 @@ def main(owner_profile: str, player_profile: str) -> None:
 
     def read_database(who: WorkspaceClient) -> None:
         with open_database(who) as connection:
-            connection.execute("SELECT count(*) FROM game.finished_days").fetchone()
+            connection.execute("SELECT count(*) FROM game.days").fetchone()
 
     forbidden: dict[str, Callable[[WorkspaceClient], object]] = {
         "get a database password": lambda who: who.postgres.generate_database_credential(
@@ -103,7 +105,11 @@ def main(owner_profile: str, player_profile: str) -> None:
         "read a copy": lambda who: who.files.download(copy).contents.read(),
         "list the price files": lambda who: list(who.files.list_directory_contents(release)),
         "read a price file": lambda who: who.files.download(prices).contents.read(),
-        "see the price table": lambda who: who.tables.get(PRICE_TABLE),
+        "list the moves of the AIs": lambda who: list(who.files.list_directory_contents(AI_MOVES)),
+        **{
+            f"see the table {name}": lambda who, name=name: who.tables.get(f"{SCHEMA}.{name}")
+            for name in TABLES
+        },
         "see the pipeline": lambda who: who.pipelines.get(pipeline),
         **{f"see the job {job}": lambda who, i=jobs[job]: who.jobs.get(i) for job in JOBS},
         "see the app rights": lambda who: who.apps.get_permissions("stock-game"),
