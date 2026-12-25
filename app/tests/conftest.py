@@ -6,9 +6,10 @@ from time import sleep
 import psycopg
 import pytest
 import uvicorn
+from clicks import PHONE, Open
 from local_postgres import local_postgres
 from made_up_market import add_ai_results, add_prices, create_market
-from playwright.sync_api import Browser, sync_playwright
+from playwright.sync_api import Browser, Page, sync_playwright
 from psycopg_pool import ConnectionPool
 
 from stock_app.database import open_pool
@@ -88,3 +89,24 @@ def browser() -> Iterator[Browser]:
         browser = playwright.chromium.launch(channel="chrome")
         yield browser
         browser.close()
+
+
+@pytest.fixture
+def open_game(browser: Browser, address: str) -> Iterator[Open]:
+    """Opens the page in this size. At the end there must be no error in the browser."""
+    pages, errors = [], []
+
+    def open_page(size: tuple[int, int] = PHONE) -> Page:
+        page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+        page.set_default_timeout(5_000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        # Our rules for the page refuse something, for example a style that is not from our file.
+        page.on("console", lambda m: "Content Security" in m.text and errors.append(m.text))
+        page.goto(address)
+        pages.append(page)
+        return page
+
+    yield open_page
+    for page in pages:
+        page.close()
+    assert errors == []

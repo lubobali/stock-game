@@ -1,0 +1,3 @@
+lightweight-charts.js is TradingView Lightweight Charts, version 5.4.0, unchanged.
+Copyright (c) TradingView, Inc. https://www.tradingview.com/
+Licensed under the Apache License 2.0, see LICENSE.txt.

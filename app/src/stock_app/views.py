@@ -1,17 +1,18 @@
-"""The only place that decides what a player may know. Nothing here reads a later day.
+"""What a player may know. Only this file and history.py decide it, and none reads a later day.
 
 Every question to the database stops at today. The answers have fixed fields, so a new column can
 never slip out. Money is in cents, and percents are in hundredths.
 """
 
+from datetime import date
 from fractions import Fraction
 
 import psycopg
-from pydantic import BaseModel, ConfigDict
 from stock_engine.results import held_profit, percent_return, places
 from stock_engine.rounding import round_half_away
 
 from stock_app.game import Position
+from stock_app.history import Strict
 from stock_app.market import DAYS, SLOTS, START_CASH, open_levels
 
 DAYS_BEFORE = 30
@@ -23,8 +24,11 @@ HISTORY = """
 SELECT slot, array_agg(cents ORDER BY day) FROM market.level_prices
 WHERE version = %s AND level = %s AND day BETWEEN %s AND %s GROUP BY slot
 """
+DATE = """
+SELECT DISTINCT date FROM market.level_prices WHERE version = %s AND level = %s AND day = %s
+"""
 CLUES = """
-SELECT slot, trend, low, high, activity, risk, risk_word FROM market.level_clues
+SELECT slot, low, high, activity, risk, risk_word FROM market.level_clues
 WHERE version = %s AND level = %s AND day = %s
 """
 AI_TOTALS = """
@@ -33,14 +37,9 @@ WHERE version = %s AND level = %s AND day = %s AND player = ANY(%s)
 """
 
 
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-
 class Clues(Strict):
     """`activity` is None if the volume before today was 0."""
 
-    trend: int
     low: int
     high: int
     activity: int | None
@@ -77,6 +76,7 @@ class Today(Strict):
     level: int
     day: int
     last_day: int = DAYS
+    date: date
     cash: int
     total: int
     profit: int
@@ -111,12 +111,14 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
     where = [now.versions.prices, now.level]
     names = dict(connection.execute(NAMES, where).fetchall())
     history = dict(connection.execute(HISTORY, [*where, 1 - DAYS_BEFORE, now.day]).fetchall())
+    [(today,)] = connection.execute(DATE, [*where, now.day]).fetchall()
     clues = {slot: rest for slot, *rest in connection.execute(CLUES, [*where, now.day])}
     prices = now.round.prices_on(now.day)
     profits = held_profit(now.portfolio, prices)
     return Today(
         level=now.level,
         day=now.day,
+        date=today,
         cash=now.portfolio.cash,
         total=now.total,
         profit=now.total - START_CASH,

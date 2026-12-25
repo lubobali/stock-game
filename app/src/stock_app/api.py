@@ -10,7 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from stock_engine.play import Order
 
 from stock_app.game import Games, MovedError, Position, RefusedError
+from stock_app.history import History, show_history
 from stock_app.views import State, show_state
+
+Slot = Literal["A", "B", "C", "D", "E"]
 
 
 class Asked(BaseModel):
@@ -27,7 +30,7 @@ class Skip(Asked):
 
 
 class AskedOrder(Asked):
-    slot: Literal["A", "B", "C", "D", "E"]
+    slot: Slot
     side: Literal["buy", "sell"]
     shares: int = Field(ge=1, le=1_000_000_000)
 
@@ -67,6 +70,15 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str]) -> APIRou
     @router.get("/state")
     def state(player: Player) -> State:
         return show(games.position(player))
+
+    @router.get("/history")
+    def history(player: Player, level: int, day: int, slot: Slot) -> History:
+        """All prices of one stock up to today, if the player is really on this day."""
+        now = games.position(player)
+        if now is None or now.finished or (now.level, now.day) != (level, day):
+            raise HTTPException(409, "The game is on another day.")
+        with pool.connection() as connection:
+            return show_history(connection, now, slot)
 
     @router.post("/start", response_model=State, dependencies=ours)
     def start(asked: Start, player: Player, response: Response) -> State | JSONResponse:

@@ -1,20 +1,22 @@
-// The main screen of a level: money, the race against the AIs, and the five stocks.
+// The main screen of a level: money, the race against the AI bots, and the five stocks.
 
 import { smallChart } from "./chart.js";
+import { dateText } from "./long_chart.js";
 import { cashAfter, change, direction, money, percent, roundMoney } from "./money.js";
 import { make, tip } from "./page.js";
 import { SMALL_PRINT } from "./start.js";
 
 const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
 const SKIP = 5;
+const LAST_LEVEL = 100;
 
 function moneyBox(today, draft) {
   const cash = cashAfter(today, draft);
   return make("section", { class: "money", "aria-label": "Your money" },
-    make("p", { class: "between" },
-      make("span", {}, make("b", {}, `Day ${today.day}`), make("span", { class: "quiet" }, ` of ${today.last_day}`)),
-      make("span", { class: "quiet" }, `Level ${today.level}`)),
-    make("p", { class: "quiet" }, "Your game money today"),
+    make("p", { class: "day between" },
+      make("b", {}, `Level ${today.level}, day ${today.day} of ${today.last_day}`),
+      make("span", {}, make("span", { class: "quiet" }, "Today: "), make("b", { id: "date" }, dateText(today.date)))),
+    make("p", { class: "quiet" }, "Your game money"),
     make("p", { class: "between" },
       make("strong", { id: "total", class: "total" }, money(today.total)),
       make("b", { class: direction(today.profit) }, change(today.profit))),
@@ -25,9 +27,9 @@ function moneyBox(today, draft) {
 
 function race(today) {
   const [ask, line] = tip("The race",
-    "Everybody's money at today's prices. The AIs played this level before. They saw no stock names and no other player.");
+    "Everybody's money at today's prices. The AI bots played this level before. They got the same clues, but no names and no dates.");
   return make("section", { "aria-label": "The race" },
-    make("p", { class: "race-title quiet" }, "You against the AIs", ask), line,
+    make("p", { class: "race-title quiet" }, "You against the AI bots", ask), line,
     make("ol", { class: "race" }, today.race.map(({ name, total, place }) =>
       make("li", { class: name === "You" ? "you" : null },
         make("i", {}, PLACES[place - 1]), make("b", {}, name), make("span", {}, roundMoney(total))))));
@@ -36,12 +38,12 @@ function race(today) {
 function ownLine(stock, order) {
   if (order) return make("span", { class: "order" }, `${order.side === "buy" ? "Buy" : "Sell"} ${order.shares} today`);
   if (stock.shares === 0) return make("span", { class: "quiet" }, "No shares");
-  return make("span", { class: "quiet" }, `${stock.shares} ${stock.shares === 1 ? "share" : "shares"} `,
+  return make("span", {}, make("span", { class: "owned" }, `You own ${stock.shares}`), " ",
     make("span", { class: direction(stock.profit) }, change(stock.profit)));
 }
 
 const row = (stock, order, open) =>
-  make("li", {}, make("button", { type: "button", class: "row", onclick: () => open(stock) },
+  make("li", {}, make("button", { type: "button", class: stock.shares > 0 ? "row own" : "row", onclick: () => open(stock) },
     make("span", { class: "name" }, make("b", {}, stock.name), ownLine(stock, order)),
     smallChart(stock.history),
     make("span", { class: "price" }, make("b", {}, money(stock.price)),
@@ -50,6 +52,9 @@ const row = (stock, order, open) =>
 export const playScreen = (today, draft, open) => [
   moneyBox(today, draft),
   race(today),
+  make("p", { class: "same-stocks between" },
+    make("b", {}, `Level ${today.level}: same 5 stocks all ${today.last_day} days`),
+    today.level === LAST_LEVEL ? null : make("span", { class: "quiet" }, `Level ${today.level + 1}: a new mix`)),
   make("ul", { class: "stocks", "aria-label": "The five stocks" },
     today.stocks.map((stock) => row(stock, draft.get(stock.slot), open))),
 ];

@@ -34,7 +34,7 @@ stock-engine = { path = "packages/stock_engine-1.0.0-py3-none-any.whl" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["jobs", "tools", "../engine/tools"]
+pythonpath = ["jobs", "tools", "../engine/tools", "../players/src"]
 addopts = "--strict-markers --strict-config"
 xfail_strict = true
 filterwarnings = ["error"]

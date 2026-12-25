@@ -5,7 +5,8 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from made_up_market import NAMES, add_ai_results, add_prices, cents
+from httpx2 import Response
+from made_up_market import HISTORY, NAMES, add_ai_results, add_prices, cents, date_of
 from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
@@ -41,6 +42,7 @@ def test_day_1(client: TestClient) -> None:
     assert answer.status_code == 200
     today = answer.json()["today"]
     assert (today["level"], today["day"], today["last_day"]) == (1, 1, 30)
+    assert today["date"] == "2020-01-15"
     assert today["cash"] == today["total"] == 1_000_000
     assert (today["profit"], today["percent"]) == (0, 0)
     assert [stock["name"] for stock in today["stocks"]] == list(NAMES)
@@ -65,7 +67,6 @@ def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
     assert (stock["shares"], stock["value"], stock["profit"]) == (15, 15 * three, 15 * three - paid)
     assert stock["average_paid"] == pytest.approx(paid / 15, abs=0.51)
     assert stock["clues"] == {
-        "trend": round(10_000 * (three - cents(1, 0, -2)) / cents(1, 0, -2)),
         "low": min(cents(1, 0, day) for day in range(-60, 4)),
         "high": max(cents(1, 0, day) for day in range(-60, 4)),
         "activity": 150,
@@ -76,6 +77,63 @@ def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
     assert today["total"] == today["cash"] + 15 * three
     assert today["profit"] == today["total"] - 1_000_000
     assert today["stocks"][1]["average_paid"] is None
+
+
+def ask_history(client: TestClient, level: int, day: int, slot: str = "A") -> Response:
+    return client.get("/api/history", params={"level": level, "day": day, "slot": slot})
+
+
+def test_the_date_moves_with_every_day(client: TestClient) -> None:
+    client.post("/api/start", json={"level": 1})
+    after = client.post("/api/skip", json={"level": 1, "day": 1}).json()["today"]
+    assert (after["day"], after["date"]) == (6, "2020-01-22")  # A weekend is between.
+
+
+def test_the_history_has_every_price_up_to_today(client: TestClient) -> None:
+    client.post("/api/start", json={"level": 1})
+    client.post("/api/play", json={"level": 1, "day": 1, "orders": []})
+    found = ask_history(client, 1, 2, "C").json()
+    days = range(1 - HISTORY[1], 3)
+    assert found["dates"] == [str(date_of(day)) for day in days]
+    assert found["prices"] == [cents(1, 2, day) for day in days]
+    assert len(found["volumes"]) == len(days)
+    assert (found["level"], found["day"], found["slot"]) == (1, 2, "C")
+    # Less than 5 years of prices, so there is no button for 5 years.
+    assert [button["name"] for button in found["buttons"]] == ["1W", "1M", "3M", "1Y", "MAX"]
+    week, *_, longest = found["buttons"]
+    assert found["dates"][week["start"]] == str(date_of(-3))
+    assert longest["start"] == 0
+    old, now = found["prices"][0], found["prices"][-1]
+    assert longest["change"] == pytest.approx((now - old) / old * 10_000, abs=0.51)
+
+
+def test_a_long_history_has_a_button_for_5_years(client: TestClient) -> None:
+    finish(client, 1)
+    client.post("/api/start", json={"level": 2})
+    found = ask_history(client, 2, 1).json()
+    start = {button["name"]: found["dates"][button["start"]] for button in found["buttons"]}
+    assert start["5Y"] == "2015-01-15"
+
+
+@pytest.mark.parametrize(("level", "day"), [(1, 2), (1, 30), (2, 1)])
+def test_the_history_of_another_day_or_level_is_refused(
+    client: TestClient, level: int, day: int
+) -> None:
+    assert ask_history(client, 1, 1).status_code == 409  # Nothing has started.
+    client.post("/api/start", json={"level": 1})
+    answer = ask_history(client, level, day)
+    assert answer.status_code == 409
+    assert answer.json().keys() == {"detail"}
+    assert ask_history(client, 1, 1, "F").status_code == 422
+    finish(client, 1)
+    assert ask_history(client, 1, 30).status_code == 409
+
+
+def test_without_the_history_no_level_is_open(
+    client: TestClient, market: psycopg.Connection
+) -> None:
+    market.execute("DELETE FROM market.history_of")
+    assert client.get("/api/state").json()["next_level"] is None
 
 
 def test_the_race_has_the_money_of_today_best_first(client: TestClient) -> None:
@@ -150,6 +208,7 @@ def test_nobody_can_play_as_another_player(client: TestClient) -> None:
 def test_without_a_login_nothing_works(client: TestClient) -> None:
     nobody = {"X-Forwarded-User": ""}
     assert client.get("/api/state", headers=nobody).status_code == 401
+    assert client.get("/api/history", headers=nobody).status_code == 401
     for path in ("start", "play", "skip"):
         answer = client.post(f"/api/{path}", json={"level": 1, "day": 1}, headers=nobody)
         assert answer.status_code == 401

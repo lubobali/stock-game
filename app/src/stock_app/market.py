@@ -23,10 +23,12 @@ class Open(NamedTuple):
 
 
 # One question, so the two versions always fit together. `ai_shown` is empty if they don't.
+# Without the long history of the prices, no new level can be started.
 LIVE = """
 SELECT prices.version, ai.version,
     (SELECT count(DISTINCT level) FROM market.ai_results AS r WHERE r.version = ai.version)
 FROM market.live AS prices CROSS JOIN market.ai_shown AS ai
+JOIN market.history_of AS link ON link.prices = prices.version
 WHERE prices.version IS NOT NULL
 """
 

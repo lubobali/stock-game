@@ -4,6 +4,7 @@ The tables are the real ones: their definitions are read from the pipeline's own
 """
 
 import ast
+from datetime import date, timedelta
 from math import sin
 from pathlib import Path
 
@@ -16,6 +17,9 @@ SLOTS = ("A", "B", "C", "D", "E")
 NAMES = ("Harbor Coffee", "Northwind Energy", "Bluebird Air", "Summit Software", "Willow Foods")
 AIS = ("ChatGPT", "Claude", "Grok", "DeepSeek")
 START_CASH = 1_000_000
+# How many days before day 1 the history of a level begins: about 4 years, 6 years and 1 year.
+HISTORY = {1: 1_050, 2: 1_600, 3: 290}
+DAY_1 = date(2020, 1, 15)
 
 
 def _tables(file: str) -> str:
@@ -26,11 +30,21 @@ def _tables(file: str) -> str:
     raise LookupError(f"no tables in {file}")
 
 
+def date_of(day: int) -> date:
+    """Trading days from Monday to Friday. This market has no holidays."""
+    weeks, rest = divmod(DAY_1.weekday() + day - 1, 5)
+    return DAY_1 + timedelta(7 * weeks + rest - DAY_1.weekday())
+
+
+def stock(level: int, slot: int) -> str:
+    return f"MADE{level}{SLOTS[slot]}"
+
+
 def cents(level: int, slot: int, day: int, change: int = 0) -> int:
     """Goes up and down in its own way for every stock and level. Never below $10."""
     slow = 0.09 * sin(day / (7 + 2 * slot) + 2 * slot + level)
     fast = 0.02 * sin(day * (1.7 + slot / 3) + level) + 0.012 * sin(day * 4.1 + slot)
-    trend = 0.002 * day * (1 - (slot + level) % 3)
+    trend = 0.002 * max(day, -60) * (1 - (slot + level) % 3)
     return round((3_000 + 2_600 * slot) * (1 + slow + fast + trend)) + change
 
 
@@ -53,15 +67,14 @@ def add_prices(
     for level in range(1, levels + 1):
         for slot, name in enumerate(NAMES):
             connection.execute(
-                "INSERT INTO market.levels VALUES (%s, %s, %s, %s, %s, '2020-01-02', '2020-02-13')",
-                [version, level, SLOTS[slot], f"MADE{slot}", name],
+                "INSERT INTO market.levels VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [version, level, SLOTS[slot], stock(level, slot), name, date_of(1), date_of(30)],
             )
         with connection.cursor() as cursor:
             cursor.executemany(
-                "INSERT INTO market.level_prices"
-                " VALUES (%s, %s, %s, %s, date '2020-01-01' + %s::int, %s, 1000)",
+                "INSERT INTO market.level_prices VALUES (%s, %s, %s, %s, %s, %s, %s)",
                 [
-                    (version, level, SLOTS[slot], day, day, cents(level, slot, day, change))
+                    (version, level, SLOTS[slot], day, *_row(level, slot, day, change))
                     for slot in range(5)
                     for day in range(-60, 31)
                 ],
@@ -79,7 +92,26 @@ def add_prices(
             "INSERT INTO market.perfect_answers VALUES (%s, %s, %s, 10000000, 'made-up', 2000000)",
             [version, level, made_up_round(level, change).round_id],
         )
+    _add_history(connection, version, levels, change)
     connection.execute("UPDATE market.live SET version = %s, changes = changes + 1", [version])
+
+
+def _row(level: int, slot: int, day: int, change: int) -> tuple[date, int, int]:
+    """The date, the price and the volume."""
+    return date_of(day), cents(level, slot, day, change), 1_000 + 7 * (day % 11) + slot
+
+
+def _add_history(connection: psycopg.Connection, prices: str, levels: int, change: int) -> None:
+    """Every price of every stock, also from after the level."""
+    version = f"history of {prices}"
+    connection.execute("INSERT INTO market.history_versions (version) VALUES (%s)", [version])
+    rows = connection.cursor()
+    with rows.copy("COPY market.price_history FROM STDIN") as copy:
+        for level in range(1, levels + 1):
+            for slot in range(5):
+                for day in range(1 - HISTORY.get(level, 290), 61):
+                    copy.write_row((version, stock(level, slot), *_row(level, slot, day, change)))
+    connection.execute("INSERT INTO market.history_of VALUES (%s, %s)", [prices, version])
 
 
 def add_ai_results(
@@ -113,4 +145,5 @@ def add_ai_results(
 def create_market(connection: psycopg.Connection) -> None:
     """Empty tables, like the pipeline makes them."""
     connection.execute(_tables("publish.py"))
+    connection.execute(_tables("history.py"))
     connection.execute(_tables("ai_gate.py"))

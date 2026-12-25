@@ -2,6 +2,7 @@
 
 import psycopg
 from fastapi.testclient import TestClient
+from made_up_market import date_of
 from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
@@ -21,9 +22,23 @@ CHANGE_THE_FUTURE = [
     "UPDATE market.ai_results SET total = total + 5555",
     "UPDATE market.perfect_answers SET total = total + 777",
     "UPDATE market.levels SET first_date = first_date + 400, last_date = last_date + 400",
-    "UPDATE market.level_prices SET date = date + 400",
+    "UPDATE market.level_prices SET date = date + 400 WHERE level > 1 OR day > %(day)s",
+    "UPDATE market.price_history SET cents = cents + 211, volume = volume + 13"
+    " WHERE stock NOT LIKE 'MADE1%%' OR date > %(today)s",
+    "DELETE FROM market.price_history WHERE date = %(today)s::date + 28",
     "UPDATE market.levels SET stock = stock || 'X', name = name || ' X' WHERE level > 1",
 ]
+
+# The two price tables must fit together again before the next day is played.
+SAVE_THE_PRICES = """
+CREATE TEMP TABLE old_days AS TABLE market.level_prices;
+CREATE TEMP TABLE old_history AS TABLE market.price_history;
+"""
+BRING_THEM_BACK = """
+TRUNCATE market.level_prices, market.price_history;
+INSERT INTO market.level_prices TABLE old_days;
+INSERT INTO market.price_history TABLE old_history;
+"""
 
 
 def answers(pool: ConnectionPool, day: int) -> list[str]:
@@ -41,6 +56,10 @@ def answers(pool: ConnectionPool, day: int) -> list[str]:
     ]
     with TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client:
         found = [client.get("/api/state").text]
+        for at in (day, day + 1, 30):
+            for slot in "ABCDE":
+                asked = {"level": 1, "day": at, "slot": slot}
+                found.append(client.get("/api/history", params=asked).text)
         return found + [client.post(path, json=body).text for path, body in clicks]
 
 
@@ -50,13 +69,16 @@ def test_a_changed_future_changes_no_answer_of_today(
     order = {"slot": "B", "side": "buy", "shares": 20}
     with TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client:
         client.post("/api/start", json={"level": 1})
+    market.execute(SAVE_THE_PRICES)
     for day in range(1, 30):
         before = answers(pool, day)
         for change in CHANGE_THE_FUTURE:
-            assert market.execute(change, {"day": day}).rowcount > 0
+            values = {"day": day, "today": date_of(day)}
+            assert market.execute(change, values).rowcount > 0
         assert answers(pool, day) == before, f"day {day} shows something of the future"
-        for secret in ("prices-1", "ai-1", "2020-", "2021-", "MADE", "perfect", "date", "volume"):
+        for secret in ("prices-1", "ai-1", "history of", "MADE", "perfect", str(date_of(day + 1))):
             assert not any(secret in text for text in before)
+        market.execute(BRING_THEM_BACK)
         with TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client:
             click = {"level": 1, "day": day, "orders": [order] if day == 1 else []}
             assert client.post("/api/play", json=click).status_code == 200

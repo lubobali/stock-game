@@ -13,6 +13,9 @@ How it works:
 - The server decides which day it is. Every finished day is one row in Postgres (Lakebase on Databricks).
 - The key of the table is player, game, level and day. So the same day can never count twice, also with two tabs open.
 - The player is the ID from the Databricks login. We don't save an email or a name.
+- The date moves with every day. The question for the prices of a stock stops at today's date, so the server never even reads a later price. A test changes the whole future on each of the 29 days, and no answer changes.
+- The numbers on the buttons (1W to MAX) are calculated on the server. A test compares them with the numbers that the AI bots get. On December 25, 2026, all 2,350 real cases were equal.
+- The chart is drawn by [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts), Apache License 2.0. Our unchanged copy, its license and its notice are in `src/stock_app/static/lib`.
 - The database logs in with a password that is valid for one hour, and it sleeps when nobody plays.
 
 Two jobs keep the game online and the progress safe:
