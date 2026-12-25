@@ -24,6 +24,17 @@ from psycopg import sql
 TABLES = ("players", "level_starts", "days", "level_results")
 DAYS = 29  # Day 30 has no orders, so it is not saved.
 
+# The levels of saved games that could not be opened here.
+WITHOUT_MARKET = """
+SELECT DISTINCT start.level FROM game.level_starts AS start
+WHERE NOT EXISTS (
+    SELECT FROM market.levels AS stock JOIN market.history_of AS link ON link.prices = stock.version
+    WHERE (stock.version, stock.level) = (start.prices, start.level)
+) OR NOT EXISTS (
+    SELECT FROM market.ai_results AS bot WHERE (bot.version, bot.level) = (start.ai, start.level)
+) ORDER BY start.level
+"""
+
 Tables = dict[str, list[dict]]
 
 
@@ -108,7 +119,10 @@ def copy_progress(connection: psycopg.Connection, folder: Path) -> Path:
 
 
 def bring_back(connection: psycopg.Connection, file: Path) -> int:
-    """All tables or none. It never writes over a saved game."""
+    """All tables or none. It never writes over a saved game.
+
+    The jobs for the prices and the AI results must have run before: a game needs its own versions.
+    """
     content = read_copy(file)
     tables: Tables = json.loads(content)
     with connection.transaction():
@@ -125,7 +139,17 @@ def bring_back(connection: psycopg.Connection, file: Path) -> int:
                 ).format(_table(name)),
                 [json.dumps(tables[name])],
             )
+        _check_market(connection)
     return count_days(content)
+
+
+def _check_market(connection: psycopg.Connection) -> None:
+    try:
+        missing = [level for (level,) in connection.execute(WITHOUT_MARKET)]
+    except psycopg.errors.UndefinedTable:
+        raise BadCopyError("this database has no prices or bots: run their jobs first") from None
+    if missing:
+        raise BadCopyError(f"this database has not the prices or bots of the levels {missing}")
 
 
 def main(what: str, *values: str) -> None:

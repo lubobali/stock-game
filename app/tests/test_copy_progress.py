@@ -64,7 +64,7 @@ def test_a_copy_brings_everything_back_and_the_game_goes_on(
     assert rows(settings) == before
     assert (games.position("ana"), games.position(STRANGE)) == (ana, other)
     assert games.play("ana", 2, 6, [Order("B", "sell", 12)]).day == 7
-    assert [done.level for done in games.finished("ana")] == [1]
+    assert [level.level for level in games.levels("ana") if level.finished] == [1]
 
 
 def test_a_copy_never_goes_over_saved_games(
@@ -74,6 +74,41 @@ def test_a_copy_never_goes_over_saved_games(
     with connect(settings) as connection, pytest.raises(BadCopyError, match="not empty"):
         bring_back(connection, copy)
     assert rows(settings) == before
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "DROP SCHEMA market CASCADE",
+        "DELETE FROM market.history_of",
+        "DELETE FROM market.ai_results WHERE level = 2",
+        "DELETE FROM market.levels WHERE level = 2",
+    ],
+)
+def test_a_copy_needs_the_prices_and_the_bots_of_its_levels(
+    copy: Path, pool: ConnectionPool, settings: dict[str, str], missing: str
+) -> None:
+    empty(pool)
+    with connect(settings) as connection:
+        connection.execute(missing)
+        connection.commit()
+        with pytest.raises(BadCopyError, match="prices or bots"):
+            bring_back(connection, copy)
+    assert rows(settings) == [[], [], [], []]
+
+
+def test_a_level_without_a_day_is_in_the_copy(
+    games: Games, pool: ConnectionPool, settings: dict[str, str], tmp_path: Path
+) -> None:
+    games.start("ana", 1)
+    before = games.position("ana")
+    with connect(settings) as connection:
+        file = copy_progress(connection, tmp_path)
+    empty(pool)
+    with connect(settings) as connection:
+        assert bring_back(connection, file) == 0
+    assert before is not None
+    assert games.position("ana") == before
 
 
 def test_a_second_copy_keeps_the_first(copy: Path, settings: dict[str, str]) -> None:

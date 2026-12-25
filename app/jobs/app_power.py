@@ -19,13 +19,41 @@ from lakebase import open_database
 
 OFF = ("STOPPED", "ERROR")
 
-# A new level opens only with live prices, their long history, and AI results that fit to them.
-CAN_BE_PLAYED = """
-SELECT (SELECT count(*) FROM game.days), count(DISTINCT result.level)
-FROM market.live AS prices
-JOIN market.history_of AS link ON link.prices = prices.version
-CROSS JOIN market.ai_shown AS ai
-JOIN market.ai_results AS result ON result.version = ai.version
+# Every level from 1 to the last one, and if it has everything that the game reads: the results of
+# 6 players for exactly these prices, 29 days of the 4 AI bots, the clues of 5 stocks, and the
+# prices of 5 stocks on 30 days, which must also be in the long history.
+LEVELS = """
+WITH live AS (
+    SELECT prices.version AS prices, link.history, ai.version AS ai
+    FROM market.live AS prices
+    JOIN market.history_of AS link ON link.prices = prices.version
+    CROSS JOIN market.ai_shown AS ai
+)
+SELECT level, (
+    SELECT count(*) FROM market.ai_results AS result
+    JOIN market.perfect_answers AS best USING (level, round_id)
+    WHERE result.version = live.ai AND best.version = live.prices AND level = number.level
+) = 6 AND (
+    SELECT count(*) FROM market.ai_days
+    WHERE version = live.ai AND level = number.level AND day BETWEEN 1 AND 29
+    AND player NOT IN ('Do nothing', 'Random')
+) = 4 * 29 AND (
+    SELECT count(*) FROM market.level_clues
+    WHERE version = live.prices AND level = number.level AND day BETWEEN 1 AND 29
+) = 5 * 29 AND (
+    SELECT count(*) FROM market.level_prices AS price
+    JOIN market.levels AS stock
+        ON (stock.version, stock.level, stock.slot) = (price.version, price.level, price.slot)
+    JOIN market.price_history AS long
+        ON (long.version, long.stock, long.date) = (live.history, stock.stock, price.date)
+    WHERE price.version = live.prices AND price.level = number.level
+    AND price.day BETWEEN 1 AND 30
+    AND long.cents = price.cents
+) = 5 * 30
+FROM live, generate_series(
+    1, (SELECT max(level) FROM market.ai_results WHERE version = live.ai)
+) AS number (level)
+ORDER BY level
 """
 
 # Together they fit into the time limit of the tasks in databricks.yml. A test checks that.
@@ -81,11 +109,15 @@ def keep_on(
 
 
 def saved_days(connection: psycopg.Connection) -> int:
-    """How many days are saved? Fails if nobody could start a level now."""
-    days, levels = connection.execute(CAN_BE_PLAYED).fetchone()
-    if levels == 0:
+    """How many days are saved? Fails if a level can't be played now."""
+    days = connection.execute("SELECT count(*) FROM game.days").fetchone()[0]
+    levels = connection.execute(LEVELS).fetchall()
+    if not levels:
         raise RuntimeError("no level is open: the prices and the AI results don't fit together")
-    print(f"Open levels: {levels}")
+    for level, complete in levels:
+        if not complete:
+            raise RuntimeError(f"level {level} is not complete: prices, clues or AI bots")
+    print(f"Open levels: {len(levels)}")
     return days
 
 

@@ -42,6 +42,38 @@ def test_new_prices_without_their_ai_results_are_a_problem(
         saved_days(market)
 
 
+def test_it_counts_levels_and_not_rows(
+    games: Games, market: psycopg.Connection, capsys: pytest.CaptureFixture
+) -> None:
+    saved_days(market)
+    assert capsys.readouterr().out == "Open levels: 3\n"
+
+
+LEVEL_2 = "WHERE level = 2 AND"
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        f"DELETE FROM market.ai_days {LEVEL_2} player = 'Grok' AND day = 1",
+        f"DELETE FROM market.ai_results {LEVEL_2} player = 'Random'",
+        f"DELETE FROM market.level_prices {LEVEL_2} slot = 'C' AND day = 17",
+        f"DELETE FROM market.level_clues {LEVEL_2} slot = 'E' AND day = 29",
+        f"DELETE FROM market.levels {LEVEL_2} slot = 'A'",
+        "DELETE FROM market.perfect_answers WHERE level = 2",
+        "UPDATE market.ai_results SET round_id = 'other prices' WHERE level = 2",
+        "DELETE FROM market.price_history WHERE stock = 'MADE2B'",
+        "DELETE FROM market.ai_results WHERE level = 2",
+    ],
+)
+def test_one_missing_part_of_a_level_is_a_problem(
+    games: Games, market: psycopg.Connection, problem: str
+) -> None:
+    assert market.execute(problem).rowcount > 0
+    with pytest.raises(RuntimeError, match="level 2 is not complete"):
+        saved_days(market)
+
+
 def test_lost_saved_games_are_a_problem(games: Games, market: psycopg.Connection) -> None:
     market.execute("DROP TABLE game.days CASCADE")
     with pytest.raises(psycopg.errors.UndefinedTable):
