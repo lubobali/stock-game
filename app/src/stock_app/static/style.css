@@ -104,7 +104,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .race i { font-style: normal; font-weight: 900; font-size: 11px; color: var(--quiet); }
 .race .you { background: #1c2f66; border-color: var(--light); }
 .race .you i { color: #fff; }
-.same-stocks { font-size: min(12px, 3vw); white-space: nowrap; margin: 0 2px 5px; }
+.same-stocks { font-size: min(12px, 3vw); flex-wrap: wrap; gap: 0 8px; margin: 0 2px 5px; }
 .row {
   display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(70px, 1fr) auto; align-items: center; gap: 8px; width: 100%;
   min-height: 66px; margin-bottom: 6px; padding: 6px 12px; text-align: left; background: var(--card);

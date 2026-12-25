@@ -49,6 +49,11 @@ def test_a_complete_level(open_game: Open, games: Games, size: tuple[int, int]) 
     assert me(games).days == play_round(made_up_round(1), [*moves, *[[]] * 27])
 
 
+# Letters are wider on some phones and on Linux
+FONTS = pytest.mark.parametrize("font", ["ui-rounded, system-ui", "Verdana, DejaVu Sans"])
+USE_FONT = "font => { document.body.style.fontFamily = font }"
+
+
 def test_orders_wait_until_next_day(open_game: Open, games: Games) -> None:
     page = open_game()
     start(page)
@@ -129,12 +134,14 @@ def test_everybody_can_use_it(open_game: Open) -> None:
     check()
 
 
+@FONTS
 def test_long_names_and_five_orders_fit_on_a_small_phone(
-    open_game: Open, market: psycopg.Connection
+    open_game: Open, market: psycopg.Connection, font: str
 ) -> None:
     name = "International <b>Consolidated</b> Holdings & Manufacturing Corporation"
     market.execute("UPDATE market.levels SET name = %s || ' ' || slot", [name])
     page = open_game(SMALL_PHONE)
+    page.evaluate(USE_FONT, font)
     start(page)
     for slot in "ABCDE":
         order(page, f"{name} {slot}", "Buy", 1)
@@ -207,8 +214,7 @@ def test_no_two_light_bulbs_touch(open_game: Open, width: int) -> None:
     )
 
 
-# Letters are wider on some phones and on Linux
-@pytest.mark.parametrize("font", ["ui-rounded, system-ui", "Verdana, DejaVu Sans"])
+@FONTS
 @pytest.mark.parametrize(
     ("size", "at_least"), [(IPHONE_LARGE, 1.0), (COMPUTER, 1.0), (IPHONE, 0.4)]
 )
@@ -216,7 +222,7 @@ def test_nobody_overlooks_the_fifth_stock(
     open_game: Open, size: tuple[int, int], at_least: float, font: str
 ) -> None:
     page = open_game(size)
-    page.evaluate("font => { document.body.style.fontFamily = font }", font)
+    page.evaluate(USE_FONT, font)
     start(page)
     row, bar = page.locator(".row").nth(4).bounding_box(), page.locator("#buttons").bounding_box()
     assert row
