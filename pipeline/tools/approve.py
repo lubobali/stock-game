@@ -3,6 +3,7 @@
 approve.py KEY_FOLDER RELEASE_FOLDER APPROVED_FILE
 
 It stops if one row is missing, double or for another engine, and plays all perfect orders again.
+The complete history must be exactly the cleaned price files of the release.
 The gate accepts only rows with these fingerprints. A fingerprint shows no prices.
 """
 
@@ -11,6 +12,10 @@ import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+
+from stock_prices.clean import Prices, clean
+from stock_prices.download import read_file
+from stock_prices.market_days import check_market_days
 
 from stock_pipeline.fingerprint import HISTORY
 from stock_pipeline.gold import DAYS_BEFORE, DAYS_PLAYED
@@ -76,11 +81,25 @@ def check_key(tables: Tables, engine: str) -> None:
         sys.exit("The key has orders that don't give the perfect totals.")
 
 
-def check_history(tables: Tables, history: Tables) -> None:
-    """Every price of a level must be the same in the complete history."""
+def original_prices(release: Path) -> Prices:
+    """Cleaned again from the price files, on exactly the days when the market was open."""
+    prices = clean({file.stem: read_file(file) for file in (release / "prices").glob("*.csv")})
+    check_market_days(prices.days)
+    return prices
+
+
+def check_history(tables: Tables, history: Tables, original: Prices) -> None:
+    """Every stock and day once, like in the price files, and the same prices in the levels."""
+    expected = [
+        (stock, str(day), cents, volume)
+        for stock in original.cents
+        for day, cents, volume in zip(
+            original.days, original.cents[stock], original.volume[stock], strict=True
+        )
+    ]
+    if sorted(history["silver"]) != sorted(expected):
+        sys.exit("The history is not the same as the price files.")
     known = {(stock, day): rest for stock, day, *rest in history["silver"]}
-    if len(known) != len(history["silver"]):
-        sys.exit("The history has a double row.")
     stocks = {(level, slot): stock for level, slot, stock, *_ in tables["levels"]}
     for level, slot, _, day, cents, volume in tables["level_prices"]:
         if known.get((stocks[level, slot], day)) != [cents, volume]:
@@ -94,7 +113,7 @@ def main(key: str, release: str, file: str) -> None:
     check_key(tables, engine)
     rows = {str(count): version_of(first_levels(tables, count)) for count in LEVEL_COUNTS}
     history = read_key(Path(key), HISTORY)
-    check_history(tables, history)
+    check_history(tables, history, original_prices(folder))
     content = {
         "release": folder.name,
         "rows": rows,

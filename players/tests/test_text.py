@@ -8,7 +8,7 @@ from stock_engine.game_round import GameRound
 from stock_engine.play import Order, play_day
 from stock_engine.portfolio import Portfolio
 
-from stock_players import text
+from stock_players import past, text
 from stock_players.levels import SLOTS
 
 LEVEL = made_up_level()
@@ -120,6 +120,15 @@ def test_the_version_covers_the_text_for_shares(monkeypatch: pytest.MonkeyPatch)
     assert text.version() != before
 
 
+@pytest.mark.parametrize("name", past.MONTHS)
+def test_the_version_covers_how_every_change_is_calculated(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    before = text.version()
+    monkeypatch.setitem(past.MONTHS, name, past.MONTHS[name] + 12)
+    assert text.version() != before
+
+
 def test_the_text_says_what_a_player_needs() -> None:
     for words in (
         "days 1 through 29",
@@ -128,6 +137,10 @@ def test_the_text_says_what_a_player_needs() -> None:
         "without the minus signs",
         "digits only",
         "cut off",
+        "may be incomplete",
+        "including prices that you don't see",
+        "MAX starts at the earliest daily price",
+        "rounded to the nearest whole percent",
     ):
         assert words in text.RULES.replace(" \n", " ")
 

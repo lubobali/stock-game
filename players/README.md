@@ -15,9 +15,11 @@ ChatGPT, Claude, Grok and DeepSeek play the same levels as a person, one day at 
 | Run | What the AIs saw | Answers | Text version |
 |---|---|---|---|
 | Short history, December 24, 2026 | Prices of 30 days, 4 clues | `ai/` | `b7800d58fd22`, code at commit `e2c3790` |
-| Extended history | Also weekly and monthly prices back to December 2016, 3 clues | `ai_extended/` | see `python -m stock_players check KEY` |
+| Extended history | Also weekly and monthly prices back to December 2016, 3 clues | `ai_extended/` | `fda7b4221350` |
 
 We changed the game after the first people had tried it. We already knew the results of the first run then. Both runs are kept, with the same models, levels, order of the stocks, start money, scoring and random player. The second run can't prove that more history helps an AI: ten levels are too few.
+
+**Decided before the first question of the second run:** 4 AIs, levels 1 to 10, 29 days each, so 1,160 answers, and level 1 counts. It may cost at most $35. After level 1 it goes on only if the bill matches our own count and ten times the price of level 1 fits into the limit. We never look at the results to decide if it goes on. An answer is asked again only if it was broken and cost nothing. The results are published, good or bad.
 
 ## Real money
 

@@ -11,7 +11,7 @@ from stock_engine.rounding import round_half_away
 
 from stock_players.answer import SCHEMA
 from stock_players.levels import FIRST_DAY, LAST_DAY, SLOTS, Clue, History, Level
-from stock_players.past import CHANGES, YEAR, Row
+from stock_players.past import CHANGES, Row
 
 MAX_TOKENS = 16_000
 
@@ -38,13 +38,17 @@ The older prices
 - Weekly prices: the last closing price of each week, for the rest of the last 252 trading days.
 - Monthly prices: the last closing price of each month, for everything before that. In some games \
 this history is longer than in others.
+- The first and last week or month of a section may be incomplete. Then you see the last closing \
+price that belongs to that section.
 - Changes: today's price compared with the price 5 trading days ago (1W), 1 month, 3 months, 1 \
-year and 5 years ago, and with the first price of the history (MAX). N/A means that the history is \
-too short.
+year and 5 years ago, and with the first price of the history (MAX). They use all daily prices, \
+including prices that you don't see. MAX starts at the earliest daily price, not at the first \
+monthly price. N/A means that the history is too short.
 
 The clues
 - low and high: the lowest and highest closing price of the last 252 trading days, with today. The \
-place is where today's price is between them: 0% is the low, 100% is the high.
+place is where today's price is between them: 0% is the low, 100% is the high. \
+It is rounded to the nearest whole percent.
 - activity: today's trading volume compared with the average of the 30 trading days before. 2.00x \
 means twice as busy. N/A means that this average is zero.
 - risk: the average of the last 30 daily changes in percent, without the minus signs. Low is \
@@ -152,14 +156,14 @@ def request(text: str) -> dict:
 def version() -> str:
     """Changes with the rules, the form of the question and every setting."""
     days = range(FIRST_DAY, LAST_DAY + 1)
-    old = YEAR + 60
+    old = 6 * 366  # More than 5 years, so every change has a number
     level = Level(
         0,
         {(day, slot): 100 for day in days for slot in SLOTS},
         {(day, slot): Clue(1, 2, 300, 4, 5, "low") for day in days if day >= 1 for slot in SLOTS},
         History(
             tuple(date(2001, 1, 1) + timedelta(n) for n in range(old)),
-            tuple((100,) * len(SLOTS) for _ in range(old)),
+            tuple((100 + max(0, old - len(days) - n),) * len(SLOTS) for n in range(old)),
         ),
     )
     orders = [Order("A", "buy", 1), Order("B", "buy", 2)]

@@ -13,7 +13,7 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 
 **Two programs must agree.** `../prices` calculates the same tables with plain Python and exact fractions. On December 23, 2026, all 251,200 clean prices, 140,500 level prices and 15,000 clue rows were equal.
 
-**New prices need a new approval.** Make the release and the answer key in `../prices`, then run `tools/approve.py KEY_FOLDER RELEASE_FOLDER approved.json` and commit the file. A fingerprint shows no prices.
+**New prices need a new approval.** Make the release and the answer key in `../prices`, then run `tools/approve.py KEY_FOLDER RELEASE_FOLDER approved.json` and commit the file. It compares the complete history with the price files of the release and with a calendar of the stock exchange. A fingerprint shows no prices.
 
 **The clues never know the future.** A test changes every later price and volume, and the clues of today stay the same.
 
