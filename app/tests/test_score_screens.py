@@ -146,6 +146,84 @@ def money(text: str) -> int:
     return cents if "+" in text else -cents
 
 
+def test_wins_and_ties_are_two_numbers(
+    open_game: Open, games: Games, market: psycopg.Connection
+) -> None:
+    """Three levels without a trade: $10,000 each. One win and two ties against Grok."""
+    totals = {1: 990_000, 2: 1_000_000, 3: 1_000_000}
+    for level, total in totals.items():
+        market.execute(
+            "UPDATE market.ai_results SET total = %s WHERE level = %s AND player = 'Grok'",
+            [total, level],
+        )
+        play_level(games, level)
+    page = open_game()
+    page.get_by_role("button", name="My scores").click()
+    grok = page.locator(".bots li", has_text="Grok")
+    expect(grok).to_contain_text("1 of 3")
+    expect(grok).to_contain_text("2 tied")
+
+
+def test_trades_only_in_the_open_level(open_game: Open, games: Games) -> None:
+    play_level(games, 1)
+    games.start("me", 2)
+    games.play("me", 2, 1, [Order("A", "buy", 1)])
+    page = open_game()
+    page.get_by_role("button", name="My scores").click()
+    expect(page.get_by_text("No trades in finished levels yet.")).to_be_visible()
+
+
+@pytest.mark.parametrize(
+    ("problem", "why"),
+    [
+        ("too long", "answer was too long and was cut off"),
+        ("refused", "did not want to answer"),
+        ("wrong form", "answer had the wrong form"),
+        ("against the rules", "orders were against the rules"),
+    ],
+)
+def test_the_result_says_why_a_bot_waited(
+    open_game: Open, games: Games, market: psycopg.Connection, problem: str, why: str
+) -> None:
+    market.execute(
+        "UPDATE market.ai_days SET status = 'broken', problem = %s"
+        " WHERE player = 'DeepSeek' AND level = 1 AND day IN (2, 3)",
+        [problem],
+    )
+    play_level(games, 1)
+    page = open_game()
+    page.get_by_role("button", name="My scores").click()
+    page.get_by_role("button", name="Level 1").click()
+    line = page.locator(".waits li")
+    expect(line).to_have_count(1)
+    expect(line).to_contain_text("DeepSeek waited on 2 days")
+    expect(line).to_contain_text(why)
+
+
+def test_continue_shows_the_newest_day(open_game: Open, games: Games) -> None:
+    """The player goes on in another window. This one must not go back to its old day."""
+    page = open_game()
+    start(page)
+    page.get_by_role("button", name="My scores").click()
+    games.skip("me", 1, 1)
+    page.get_by_role("button", name="Continue level 1").click()
+    on_day(page, 6)
+
+
+def test_almost_perfect_is_not_100_percent(
+    open_game: Open, games: Games, market: psycopg.Connection
+) -> None:
+    play_level(games, 1, Order("C", "buy", 100))
+    total = me(games).total
+    assert total > 1_000_000
+    for best, text in ((total, "100% of the best"), (total + 1, "over 99% of the best")):
+        market.execute("UPDATE market.perfect_answers SET total = %s", [best])
+        page = open_game()
+        page.get_by_role("button", name="My scores").click()
+        page.get_by_role("button", name="Level 1").click()
+        expect(page.locator(".runner.you")).to_contain_text(text)
+
+
 def test_a_page_that_does_not_load_can_be_tried_again(open_game: Open, games: Games) -> None:
     play_level(games, 1)
     page = open_game()

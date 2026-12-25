@@ -21,9 +21,9 @@ TOTALS = """
 SELECT player, total FROM market.ai_results
 WHERE version = %s AND level = %s AND round_id = %s
 """
-MISTAKES = """
-SELECT player, count(*) FROM market.ai_days
-WHERE version = %s AND level = %s AND status = 'broken' GROUP BY player
+WAITS = """
+SELECT player, coalesce(problem, 'unknown') AS reason, count(*) FROM market.ai_days
+WHERE version = %s AND level = %s AND status = 'broken' GROUP BY player, reason
 """
 PERFECT = """
 SELECT total FROM market.perfect_answers WHERE version = %s AND level = %s AND round_id = %s
@@ -33,7 +33,8 @@ SELECT total FROM market.perfect_answers WHERE version = %s AND level = %s AND r
 class Runner(Strict):
     """`possible` is the part of the best possible profit. Only a player with a profit has it.
 
-    `mistakes` are the days when the answer of an AI was broken, so the day was a wait.
+    `waits` has the days when we could not use the answer of an AI, so the day was a wait. The key
+    is the reason, for example "too long".
     """
 
     name: str
@@ -41,7 +42,7 @@ class Runner(Strict):
     profit: int
     place: int
     possible: int | None
-    mistakes: int
+    waits: dict[str, int]
 
 
 class Result(Strict):
@@ -99,7 +100,9 @@ class Scores(Strict):
 def show_result(connection: psycopg.Connection, now: Position) -> Result:
     totals = _totals(connection, now)
     race = {YOU: now.total} | {name: totals[name] for name in AIS}
-    mistakes = dict(connection.execute(MISTAKES, [now.versions.ai, now.level]).fetchall())
+    waits = {name: {} for name in race}
+    for name, reason, days in connection.execute(WAITS, [now.versions.ai, now.level]):
+        waits[name][reason] = days
     best = _perfect(connection, now)
     stocks = connection.execute(STOCKS, [now.versions.prices, now.level]).fetchall()
     return Result(
@@ -116,7 +119,7 @@ def show_result(connection: psycopg.Connection, now: Position) -> Result:
                 profit=race[name] - START_CASH,
                 place=place,
                 possible=_possible(race[name], best),
-                mistakes=mistakes.get(name, 0),
+                waits=waits[name],
             )
             for name, place in places(race).items()
         ],
@@ -125,16 +128,10 @@ def show_result(connection: psycopg.Connection, now: Position) -> Result:
     )
 
 
-def show_scores(
-    connection: psycopg.Connection, finished: list[Position], now: Position | None
-) -> Scores:
-    """`now` is the last started level, finished or not.
-
-    It was read first. If it was finished in another window since then, it still counts as open,
-    and only once.
-    """
-    if now and not now.finished:
-        finished = [done for done in finished if done.level != now.level]
+def show_scores(connection: psycopg.Connection, levels: list[Position]) -> Scores:
+    """`levels` has all started levels. Only the last one can be open."""
+    now = levels[-1] if levels else None
+    finished = [level for level in levels if level.finished]
     totals = {done.level: _totals(connection, done) for done in finished}
     playing = _playing(connection, now)
     average = average_return(percent_return(done.total, START_CASH) for done in finished)
@@ -198,6 +195,8 @@ def _perfect(connection: psycopg.Connection, done: Position) -> int:
 
 
 def _possible(total: int, best: int) -> int | None:
+    """Only the best result itself is 100%."""
     if total <= START_CASH or best <= START_CASH:
         return None
-    return hundredths(Fraction(100 * (total - START_CASH), best - START_CASH))
+    part = hundredths(Fraction(100 * (total - START_CASH), best - START_CASH))
+    return part if total == best else min(part, 9_999)

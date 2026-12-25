@@ -24,7 +24,9 @@ const best = (result) => make("section", { class: "card best", "aria-label": "Th
 function howGood({ profit, possible }) {
   if (profit < 0) return "lost money";
   if (possible === null) return "no profit";
-  return possible < 100 ? "less than 1% of the best profit" : `${Math.round(possible / 100)}% of the best profit`;
+  if (possible < 100) return "less than 1% of the best profit";
+  if (possible > 9_900 && possible < 10_000) return "over 99% of the best profit";
+  return `${Math.round(possible / 100)}% of the best profit`;
 }
 
 const runner = (one) =>
@@ -37,11 +39,18 @@ const runner = (one) =>
       make("p", { class: "between small" }, make("span", { class: direction(one.profit) }, change(one.profit)),
         make("span", { class: "quiet" }, howGood(one)))));
 
-function mistakes(race) {
-  const found = race.filter((one) => one.mistakes > 0);
-  if (found.length === 0) return null;
-  return make("p", { class: "quiet small" }, "Answers that broke a rule, so the bot had to wait that day: ",
-    `${found.map((one) => `${one.name} ${one.mistakes}`).join(", ")}.`);
+const WHY = {
+  "too long": "its answer was too long and was cut off",
+  refused: "it did not want to answer",
+  "wrong form": "its answer had the wrong form",
+  "against the rules": "its orders were against the rules",
+};
+
+/** The days when a bot did nothing because we could not use its answer. */
+function waits(race) {
+  const lines = race.flatMap((one) => Object.entries(one.waits).map(([reason, days]) =>
+    make("li", {}, `${one.name} waited on ${days} ${days === 1 ? "day" : "days"}, because ${WHY[reason] ?? "its answer could not be used"}.`)));
+  return lines.length === 0 ? null : make("ul", { class: "quiet small waits" }, lines);
 }
 
 export function resultScreen(result) {
@@ -52,7 +61,7 @@ export function resultScreen(result) {
     best(result),
     make("ol", { class: "runners", "aria-label": "The race" }, result.race.map(runner)),
     make("p", { class: "quiet small" }, `To compare: do nothing ${money(result.do_nothing)}, random orders ${money(result.random)}. One level is mostly luck.`),
-    mistakes(result.race),
+    waits(result.race),
     make("h3", { class: "list-title" }, "Your 5 stocks", ask), line,
     stockList(result.stocks),
   ];

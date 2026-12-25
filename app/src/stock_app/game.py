@@ -74,10 +74,10 @@ class Games:
         with self._pool.connection() as connection:
             return self._position(connection, player)
 
-    def finished(self, player: str) -> list[Position]:
-        """All finished levels, played again from the saved orders."""
+    def levels(self, player: str) -> list[Position]:
+        """All started levels, played again from the saved orders. Only the last can be open."""
         with self._pool.connection() as connection:
-            saved = saves.finished_levels(connection, player)
+            saved = saves.all_levels(connection, player)
             return [self._play_again(connection, level) for level in saved]
 
     def start(self, player: str, level: int) -> Position:

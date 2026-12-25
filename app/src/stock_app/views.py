@@ -35,6 +35,7 @@ AI_TOTALS = """
 SELECT player, total FROM market.ai_days
 WHERE version = %s AND level = %s AND day = %s AND player = ANY(%s)
 """
+NEXT = "SELECT EXISTS (SELECT FROM market.ai_results WHERE version = %s AND level = %s)"
 
 
 class Clues(Strict):
@@ -83,6 +84,7 @@ class Today(Strict):
     percent: int
     stocks: list[Stock]
     race: list[Racer]
+    more: bool  # Is there a next level? Like everything here, it stays the same until the end.
 
 
 class Finished(Strict):
@@ -101,9 +103,10 @@ class State(Strict):
     scores: Finished | None
 
 
-def show_state(connection: psycopg.Connection, now: Position | None, totals: list[int]) -> State:
-    """`totals` has the money at the end of every finished level."""
+def show_state(connection: psycopg.Connection, now: Position | None, before: list[int]) -> State:
+    """`before` has the money at the end of every level before this one."""
     playing = now is not None and not now.finished
+    totals = [*before, now.total] if now and now.finished else before
     profit = sum(totals) - len(totals) * START_CASH
     return State(
         today=show_today(connection, now) if playing else None,
@@ -131,6 +134,7 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
     clues = {slot: rest for slot, *rest in connection.execute(CLUES, [*where, now.day])}
     prices = now.round.prices_on(now.day)
     profits = held_profit(now.portfolio, prices)
+    [(more,)] = connection.execute(NEXT, [now.versions.ai, now.level + 1]).fetchall()
     return Today(
         level=now.level,
         day=now.day,
@@ -155,6 +159,7 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
             for slot in SLOTS
         ],
         race=race_today(connection, now),
+        more=more,
     )
 
 

@@ -255,6 +255,16 @@ def test_it_says_that_the_five_stocks_stay_for_the_whole_level(open_game: Open) 
     expect(page.get_by_text("Level 2: a new mix")).to_be_visible()
 
 
+def test_the_last_open_level_promises_no_next_one(open_game: Open, games: Games) -> None:
+    for level in (1, 2, 3):
+        games.start("me", level)
+        for day in range(1, 27 if level < 3 else 1, 5):
+            games.skip("me", level, day)
+    page = open_game()
+    expect(page.get_by_text("Level 3: same 5 stocks all 30 days")).to_be_visible()
+    expect(page.get_by_text("a new mix")).to_have_count(0)
+
+
 def test_it_says_how_it_works(open_game: Open) -> None:
     page = open_game()
     page.get_by_text("How it works").click()

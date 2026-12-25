@@ -38,7 +38,8 @@ function put(name, look, parts, below) {
 }
 
 const start = (level) => send("start", { level });
-const goOn = () => { view = "game"; show(); window.scrollTo(0, 0); };
+/** Back to the level. The player may have gone on in another window, so it asks for the newest day. */
+const goOn = async () => { await send("state"); window.scrollTo(0, 0); };
 
 function show() {
   const { today } = state;
@@ -100,7 +101,9 @@ const lock = (locked) => {
   screen.inert = buttons.inert = locked;
 };
 
-/** Without a `body` it only asks where the player is. An old click gets the real state back. */
+/** Without a `body` it only asks where the player is. An old click gets the real state back.
+
+    Orders that wait stay only if nothing was sent and the day is still the same. */
 async function send(path, body = null) {
   lock(true);
   try {
@@ -110,7 +113,8 @@ async function send(path, body = null) {
     if (answer.ok || answer.status === 409) {
       const before = state?.today;
       state = await answer.json();
-      draft = new Map();
+      const same = before?.level === state.today?.level && before?.day === state.today?.day;
+      if (body !== null || !same) draft = new Map();
       view = "game";
       show();
       if (before?.day !== state.today?.day) window.scrollTo(0, 0);

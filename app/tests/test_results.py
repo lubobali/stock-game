@@ -1,6 +1,6 @@
 """The result of a level and all scores of a player, with a game that is calculated by hand."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import psycopg
 import pytest
@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from made_up_market import AIS, NAMES, SLOTS, add_ai_results, add_prices, date_of
 from psycopg_pool import ConnectionPool
 
-from stock_app.game import Games, Position
+from stock_app.game import Games
 from stock_app.market import read_round
 from stock_app.progress import Progress
 from stock_app.web import create_app
@@ -72,10 +72,12 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
     easy_prices(market)
     bots(market, 1, 1_020_000, 1_016_000, 990_000, 1_000_000)
     market.execute("UPDATE market.perfect_answers SET total = 1200000")
-    market.execute(
-        "UPDATE market.ai_days SET status = 'broken', problem = 'against the rules'"
-        " WHERE level = 1 AND player = 'Grok' AND day IN (4, 7)"
-    )
+    for day, problem in ((4, "too long"), (7, "against the rules"), (9, "too long")):
+        market.execute(
+            "UPDATE market.ai_days SET status = 'broken', problem = %s"
+            " WHERE level = 1 AND player = 'Grok' AND day = %s",
+            [problem, day],
+        )
     play(client, 1, {1: [("A", "buy", 10), ("B", "buy", 5)], 2: [("A", "sell", 4)]})
     result = client.get("/api/result?level=1").json()
     random = result.pop("random")
@@ -91,15 +93,15 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
         "do_nothing": 1_000_000,
         "race": [
             {"name": "ChatGPT", "total": 1_020_000, "profit": 20_000, "place": 1}
-            | {"possible": 1_000, "mistakes": 0},
+            | {"possible": 1_000, "waits": {}},
             {"name": "You", "total": 1_016_000, "profit": 16_000, "place": 2}
-            | {"possible": 800, "mistakes": 0},
+            | {"possible": 800, "waits": {}},
             {"name": "Claude", "total": 1_016_000, "profit": 16_000, "place": 2}
-            | {"possible": 800, "mistakes": 0},
+            | {"possible": 800, "waits": {}},
             {"name": "DeepSeek", "total": 1_000_000, "profit": 0, "place": 4}
-            | {"possible": None, "mistakes": 0},
+            | {"possible": None, "waits": {}},
             {"name": "Grok", "total": 990_000, "profit": -10_000, "place": 5}
-            | {"possible": None, "mistakes": 2},
+            | {"possible": None, "waits": {"against the rules": 1, "too long": 2}},
         ],
         "stocks": [
             {"name": NAMES[0], "trades": 2, "bought": 10, "sold": 4, "left": 6, "profit": 16_000},
@@ -226,22 +228,40 @@ def test_the_score_is_finished_levels_and_the_open_one(
 
 
 def test_a_level_that_ends_right_now_counts_once(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, market: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The level is finished in another window, between the two questions of My scores."""
+    """The level is finished in another window, just after a page has read the saved days."""
     play(client, 1, {1: [("A", "buy", 10)]}, last=28)
-    before = client.get("/api/scores").json()
-    really = Games.finished
+    paths = {"position": "/api/state", "levels": "/api/scores"}
+    before = {path: client.get(path).json() for path in paths.values()}
+    assert before["/api/scores"]["profit"] != 0
+    assert before["/api/state"]["scores"] is None
+    for question, path in paths.items():
+        really = getattr(Games, question)
 
-    def after_the_last_day(games: Games, player: str) -> list[Position]:
-        client.post("/api/play", json={"level": 1, "day": 29, "orders": []})
-        return really(games, player)
+        def then_the_last_day(games: Games, player: str, really: Callable = really) -> object:
+            found = really(games, player)
+            games.play(player, 1, 29, [])
+            return found
 
-    monkeypatch.setattr(Games, "finished", after_the_last_day)
-    assert before["profit"] != 0
-    assert client.get("/api/scores").json() == before
-    monkeypatch.setattr(Games, "finished", really)
-    assert len(client.get("/api/scores").json()["levels"]) == 1
+        with monkeypatch.context() as other_window:
+            other_window.setattr(Games, question, then_the_last_day)
+            assert client.get(path).json() == before[path]
+        assert len(client.get("/api/scores").json()["levels"]) == 1
+        market.execute("DELETE FROM game.level_results")
+        market.execute("DELETE FROM game.days WHERE day = 29")
+
+
+def test_only_the_perfect_result_is_100_percent(
+    client: TestClient, market: psycopg.Connection
+) -> None:
+    """The profit is $1,800. One cent less than the best is 99.99%, and 2/3 is rounded up."""
+    easy_prices(market)
+    play(client, 1, {1: [("A", "buy", 90)]})
+    for best, possible in ((1_180_000, 10_000), (1_180_001, 9_999), (1_270_000, 6_667)):
+        market.execute("UPDATE market.perfect_answers SET total = %s", [best])
+        race = client.get("/api/result?level=1").json()["race"]
+        assert [one["possible"] for one in race if one["name"] == "You"] == [possible]
 
 
 def test_a_new_player_has_empty_scores(client: TestClient) -> None:

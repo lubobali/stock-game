@@ -61,8 +61,10 @@ LEFT JOIN game.level_results AS result USING (player, game, level)
 WHERE start.player = %s AND start.game = %s
 """
 LAST_LEVEL = LEVELS + "ORDER BY start.level DESC LIMIT 1"
-FINISHED = LEVELS + "AND result.total IS NOT NULL ORDER BY start.level"
-FINISHED_TOTALS = "SELECT total FROM game.level_results WHERE player = %s AND game = %s"
+ALL_LEVELS = LEVELS + "ORDER BY start.level"
+TOTALS_BEFORE = """
+SELECT total FROM game.level_results WHERE player = %s AND game = %s AND level < %s
+"""
 
 
 class SavedLevel(NamedTuple):
@@ -88,12 +90,13 @@ def last_level(connection: psycopg.Connection, player: str) -> SavedLevel | None
     return _level(row) if row else None
 
 
-def finished_levels(connection: psycopg.Connection, player: str) -> list[SavedLevel]:
-    return [_level(row) for row in connection.execute(FINISHED, [player, GAME])]
+def all_levels(connection: psycopg.Connection, player: str) -> list[SavedLevel]:
+    return [_level(row) for row in connection.execute(ALL_LEVELS, [player, GAME])]
 
 
-def finished_totals(connection: psycopg.Connection, player: str) -> list[int]:
-    return [total for (total,) in connection.execute(FINISHED_TOTALS, [player, GAME])]
+def totals_before(connection: psycopg.Connection, player: str, level: int) -> list[int]:
+    """These levels are finished, so no click in another window can change them."""
+    return [total for (total,) in connection.execute(TOTALS_BEFORE, [player, GAME, level])]
 
 
 def _level(row: tuple) -> SavedLevel:

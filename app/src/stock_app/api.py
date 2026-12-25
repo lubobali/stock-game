@@ -12,7 +12,7 @@ from stock_engine.play import Order
 from stock_app.game import Games, MovedError, Position, RefusedError
 from stock_app.history import History, show_history
 from stock_app.results import Result, Scores, show_result, show_scores
-from stock_app.saves import finished_totals
+from stock_app.saves import totals_before
 from stock_app.views import State, show_state
 
 Slot = Literal["A", "B", "C", "D", "E"]
@@ -55,7 +55,8 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str]) -> APIRou
 
     def show(player: str, now: Position | None) -> State:
         with pool.connection() as connection:
-            return show_state(connection, now, finished_totals(connection, player))
+            before = totals_before(connection, player, now.level) if now else []
+            return show_state(connection, now, before)
 
     def after(
         player: str, response: Response, click: Callable[[], Position]
@@ -85,17 +86,17 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str]) -> APIRou
     @router.get("/result")
     def result(player: Player, level: int) -> Result:
         """Only of a level that this player has finished."""
-        for done in games.finished(player):
-            if done.level == level:
+        for done in games.levels(player):
+            if done.level == level and done.finished:
                 with pool.connection() as connection:
                     return show_result(connection, done)
         raise HTTPException(404, "This level is not finished.")
 
     @router.get("/scores")
     def scores(player: Player) -> Scores:
-        now, finished = games.position(player), games.finished(player)
+        levels = games.levels(player)
         with pool.connection() as connection:
-            return show_scores(connection, finished, now)
+            return show_scores(connection, levels)
 
     @router.post("/start", response_model=State, dependencies=ours)
     def start(asked: Start, player: Player, response: Response) -> State | JSONResponse:

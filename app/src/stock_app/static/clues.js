@@ -4,12 +4,15 @@ import { money } from "./money.js";
 import { make } from "./page.js";
 
 function yearClue({ low, high }, price) {
-  const text = "Near the low can mean a cheap price, or a company in trouble. Press MAX to see the long story.";
-  if (low === high) return ["Price in the last year", "Flat", text];
+  if (low === high) return ["Price in the last year", "Flat", "The price was the same for the whole last year."];
   const place = ((price - low) / (high - low)) * 100;
+  const [word, third] = place < 100 / 3 ? ["Near the low", "lower"]
+    : place > 200 / 3 ? ["Near the high", "upper"]
+      : ["In the middle", "middle"];
+  const text = `Today's price is in the ${third} third between the low and the high. This does not say why. Press MAX to see the long story.`;
   const dot = make("i");
   dot.style.left = `${place}%`;
-  return ["Price in the last year", place < 33 ? "Near the low" : place > 67 ? "Near the high" : "In the middle", text,
+  return ["Price in the last year", word, text,
     make("div", { class: "bar", "aria-hidden": "true" }, dot),
     make("p", { class: "ends between" }, make("span", {}, `Low ${money(low)}`), make("span", {}, `High ${money(high)}`))];
 }

@@ -43,7 +43,7 @@ export function scoresScreen(scores, { open, goOn }) {
     make("h3", { class: "list-title" }, "Every level", ask), line,
     make("ul", { class: "levels" }, levels.map((one) => row(one, open)), now),
     make("h3", { class: "list-title" }, "My stocks"),
-    stocks.length === 0 ? make("p", { class: "quiet" }, "You have not traded a stock yet.") : stockList(stocks),
+    stocks.length === 0 ? make("p", { class: "quiet" }, "No trades in finished levels yet.") : stockList(stocks),
     stocks.length === 0 ? null : make("p", { class: "quiet small" }, "All stocks from my finished levels. Shares kept to the end count at the price of day 30."),
   ];
 }

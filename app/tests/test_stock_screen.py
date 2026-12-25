@@ -42,6 +42,27 @@ def test_clues_without_a_number(open_game: Open, market: psycopg.Connection) -> 
     expect(page.locator(".bar")).to_have_count(0)
 
 
+@pytest.mark.parametrize(
+    ("low", "high", "word", "text"),
+    [
+        (-1, 1_000, "Near the low", "in the lower third"),
+        (-1_000, 1, "Near the high", "in the upper third"),
+        (-500, 500, "In the middle", "in the middle third"),
+    ],
+)
+def test_the_price_clue_says_where_the_price_is(
+    open_game: Open, market: psycopg.Connection, low: int, high: int, word: str, text: str
+) -> None:
+    price = cents(1, 0, 1)
+    market.execute("UPDATE market.level_clues SET low = %s, high = %s", [price + low, price + high])
+    page = open_game()
+    start(page)
+    open_stock(page)
+    clue = page.locator(".clues li").first
+    expect(clue).to_contain_text(word)
+    expect(clue).to_contain_text(text)
+
+
 def test_every_button_shows_its_time(open_game: Open) -> None:
     page = open_game()
     start(page)

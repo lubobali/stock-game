@@ -8,7 +8,6 @@ import { SMALL_PRINT } from "./start.js";
 
 export const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
 const SKIP = 5;
-const LAST_LEVEL = 100;
 
 function moneyBox(today, draft) {
   const cash = cashAfter(today, draft);
@@ -27,7 +26,7 @@ function moneyBox(today, draft) {
 
 function race(today, scores) {
   const [ask, line] = tip("The race",
-    "Everybody's money at today's prices. The AI bots played this level before. They got the same clues, but no names and no dates.");
+    "Everybody's money at today's prices. The AI bots played this level before. They got the same clues, but no names and no dates, and they never saw anybody else's money.");
   return make("section", { "aria-label": "The race" },
     make("p", { class: "race-title quiet" }, make("span", {}, "You against the AI bots"), ask,
       make("button", { type: "button", class: "to-scores", onclick: scores }, make("span", {}, "My scores ›"))), line,
@@ -55,7 +54,7 @@ export const playScreen = (today, draft, { open, scores }) => [
   race(today, scores),
   make("p", { class: "same-stocks between" },
     make("b", {}, `Level ${today.level}: same 5 stocks all ${today.last_day} days`),
-    today.level === LAST_LEVEL ? null : make("span", { class: "quiet" }, `Level ${today.level + 1}: a new mix`)),
+    today.more ? make("span", { class: "quiet" }, `Level ${today.level + 1}: a new mix`) : null),
   make("ul", { class: "stocks", "aria-label": "The five stocks" },
     today.stocks.map((stock) => row(stock, draft.get(stock.slot), open))),
 ];
