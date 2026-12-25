@@ -6,7 +6,7 @@ import { cashAfter, change, direction, money, percent, roundMoney } from "./mone
 import { make, tip } from "./page.js";
 import { SMALL_PRINT } from "./start.js";
 
-const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
+export const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
 const SKIP = 5;
 const LAST_LEVEL = 100;
 
@@ -25,11 +25,12 @@ function moneyBox(today, draft) {
       make("span", {}, make("span", { class: "quiet" }, "In stocks "), make("b", { id: "in-stocks" }, money(today.total - cash)))));
 }
 
-function race(today) {
+function race(today, scores) {
   const [ask, line] = tip("The race",
     "Everybody's money at today's prices. The AI bots played this level before. They got the same clues, but no names and no dates.");
   return make("section", { "aria-label": "The race" },
-    make("p", { class: "race-title quiet" }, "You against the AI bots", ask), line,
+    make("p", { class: "race-title quiet" }, make("span", {}, "You against the AI bots"), ask,
+      make("button", { type: "button", class: "to-scores", onclick: scores }, make("span", {}, "My scores ›"))), line,
     make("ol", { class: "race" }, today.race.map(({ name, total, place }) =>
       make("li", { class: name === "You" ? "you" : null },
         make("i", {}, PLACES[place - 1]), make("b", {}, name), make("span", {}, roundMoney(total))))));
@@ -49,9 +50,9 @@ const row = (stock, order, open) =>
     make("span", { class: "price" }, make("b", {}, money(stock.price)),
       make("span", { class: direction(stock.change) }, percent(stock.change)))));
 
-export const playScreen = (today, draft, open) => [
+export const playScreen = (today, draft, { open, scores }) => [
   moneyBox(today, draft),
-  race(today),
+  race(today, scores),
   make("p", { class: "same-stocks between" },
     make("b", {}, `Level ${today.level}: same 5 stocks all ${today.last_day} days`),
     today.level === LAST_LEVEL ? null : make("span", { class: "quiet" }, `Level ${today.level + 1}: a new mix`)),

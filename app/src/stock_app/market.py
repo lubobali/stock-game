@@ -39,8 +39,16 @@ WHERE version = %s AND level = %s AND day BETWEEN 1 AND %s
 
 
 def open_levels(connection: psycopg.Connection) -> Open | None:
-    """What can be started now: from level 1 up to `levels`. None if nothing is open."""
-    row = connection.execute(LIVE).fetchone()
+    """What can be started now: from level 1 up to `levels`. None if nothing is open.
+
+    The jobs make the tables, so before their first run there are none.
+    """
+    try:
+        # Its own small transaction: a missing table must not break the one of a click.
+        with connection.transaction():
+            row = connection.execute(LIVE).fetchone()
+    except psycopg.errors.UndefinedTable:
+        return None
     return Open(Versions(row[0], row[1]), row[2]) if row else None
 
 

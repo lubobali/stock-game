@@ -7,6 +7,7 @@ const short = new Intl.NumberFormat("en-US", {
 });
 
 export const money = (cents) => dollars.format(cents / 100);
+export const whole = (count) => new Intl.NumberFormat("en-US").format(count);
 export const roundMoney = (cents) => short.format(cents / 100);
 
 // An arrow and a sign, so nobody needs to see the color.

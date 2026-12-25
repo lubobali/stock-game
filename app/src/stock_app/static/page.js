@@ -17,6 +17,19 @@ export const make = (tag, attributes = {}, ...children) =>
 export const draw = (tag, attributes = {}, ...children) =>
   fill(document.createElementNS(SVG, tag), attributes, children);
 
+const SHADES = ["ChatGPT", "Claude", "Grok", "DeepSeek"];
+
+/** The logo of an AI on a chip of the casino. */
+export const chip = (name) => make("span", { class: `chip shade-${SHADES.indexOf(name) + 1}` },
+  make("img", { src: `static/ai/${name.toLowerCase()}.svg`, alt: "", width: 48, height: 48 }));
+
+/** A bar that is filled from 0 to 1. The number is always written beside it too. */
+export function part(share) {
+  const bar = make("i", {});
+  bar.style.width = `${100 * Math.min(1, share)}%`;
+  return make("div", { class: "part", "aria-hidden": "true" }, bar);
+}
+
 let tips = 0;
 
 /** A "?" that opens one line of explanation. Returns the button and the line. */

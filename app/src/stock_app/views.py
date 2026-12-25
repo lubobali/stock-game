@@ -1,4 +1,4 @@
-"""What a player may know. Only this file and history.py decide it, and none reads a later day.
+"""What a player may know today. Only this file, history.py and results.py decide what is sent.
 
 Every question to the database stops at today. The answers have fixed fields, so a new column can
 never slip out. Money is in cents, and percents are in hundredths.
@@ -85,24 +85,40 @@ class Today(Strict):
     race: list[Racer]
 
 
+class Finished(Strict):
+    """All finished levels together."""
+
+    levels: int
+    profit: int
+
+
 class State(Strict):
     """`next_level` can be started now. `finished_level` is the last one that was played."""
 
     today: Today | None
     next_level: int | None
     finished_level: int | None
+    scores: Finished | None
 
 
-def show_state(connection: psycopg.Connection, now: Position | None) -> State:
+def show_state(connection: psycopg.Connection, now: Position | None, totals: list[int]) -> State:
+    """`totals` has the money at the end of every finished level."""
+    playing = now is not None and not now.finished
+    profit = sum(totals) - len(totals) * START_CASH
+    return State(
+        today=show_today(connection, now) if playing else None,
+        next_level=next_level(connection, now),
+        finished_level=None if playing or now is None else now.level,
+        scores=Finished(levels=len(totals), profit=profit) if totals else None,
+    )
+
+
+def next_level(connection: psycopg.Connection, now: Position | None) -> int | None:
     if now is not None and not now.finished:
-        return State(today=show_today(connection, now), next_level=None, finished_level=None)
+        return None
     done = now.level if now else 0
     ready = open_levels(connection)
-    return State(
-        today=None,
-        next_level=done + 1 if ready and done < ready.levels else None,
-        finished_level=done or None,
-    )
+    return done + 1 if ready and done < ready.levels else None
 
 
 def show_today(connection: psycopg.Connection, now: Position) -> Today:
@@ -122,13 +138,13 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
         cash=now.portfolio.cash,
         total=now.total,
         profit=now.total - START_CASH,
-        percent=_hundredths(percent_return(now.total, START_CASH)),
+        percent=hundredths(percent_return(now.total, START_CASH)),
         stocks=[
             Stock(
                 slot=slot,
                 name=names[slot],
                 price=prices[slot],
-                change=_hundredths(percent_return(history[slot][-1], history[slot][-2])),
+                change=hundredths(percent_return(history[slot][-1], history[slot][-2])),
                 history=history[slot],
                 clues=Clues(**dict(zip(Clues.model_fields, clues[slot], strict=True))),
                 shares=now.portfolio.shares(slot),
@@ -138,11 +154,11 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
             )
             for slot in SLOTS
         ],
-        race=_race(connection, now),
+        race=race_today(connection, now),
     )
 
 
-def _race(connection: psycopg.Connection, now: Position) -> list[Racer]:
+def race_today(connection: psycopg.Connection, now: Position) -> list[Racer]:
     """Everybody's money at today's prices, best first. A trade doesn't change a total."""
     where = [now.versions.ai, now.level, now.day, list(AIS)]
     found = dict(connection.execute(AI_TOTALS, where).fetchall())
@@ -156,6 +172,6 @@ def _cents(exact: Fraction | None) -> int | None:
     return None if exact is None else round_half_away(exact)
 
 
-def _hundredths(percent: Fraction | None) -> int:
+def hundredths(percent: Fraction | None) -> int:
     assert percent is not None  # Only a start without money has no percent.
     return round_half_away(percent * 100)

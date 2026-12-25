@@ -33,7 +33,7 @@ def finish(client: TestClient, level: int) -> dict:
 
 
 def test_a_new_player_can_start_level_1(client: TestClient) -> None:
-    expected = {"today": None, "next_level": 1, "finished_level": None}
+    expected = {"today": None, "next_level": 1, "finished_level": None, "scores": None}
     assert client.get("/api/state").json() == expected
 
 
@@ -180,9 +180,11 @@ def test_a_future_day_or_level_is_refused(
 
 def test_levels_open_one_after_the_other(client: TestClient) -> None:
     assert client.post("/api/start", json={"level": 2}).status_code == 409
-    assert finish(client, 1) == {"today": None, "next_level": 2, "finished_level": 1}
+    one, three = ({"levels": levels, "profit": 0} for levels in (1, 3))  # Nothing was bought.
+    end = {"today": None, "next_level": 2, "finished_level": 1, "scores": one}
+    assert finish(client, 1) == end
     finish(client, 2)
-    assert finish(client, 3) == {"today": None, "next_level": None, "finished_level": 3}
+    assert finish(client, 3) == end | {"next_level": None, "finished_level": 3, "scores": three}
     assert client.post("/api/start", json={"level": 4}).status_code == 422
 
 
@@ -191,11 +193,25 @@ def test_nothing_is_open_while_prices_and_ai_results_do_not_fit(
 ) -> None:
     playing = client.post("/api/start", json={"level": 1}).json()
     add_prices(market, "prices-2", change=700)
-    nothing = {"today": None, "next_level": None, "finished_level": None}
+    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None}
     assert client.get("/api/state", headers=BEN).json() == nothing
     assert client.get("/api/state").json() == playing  # A started level goes on.
     add_ai_results(market, "ai-2", change=700)
     assert client.get("/api/state", headers=BEN).json()["next_level"] == 1
+
+
+def test_before_the_new_tables_are_there_no_level_is_open(
+    client: TestClient, market: psycopg.Connection
+) -> None:
+    """The app can be online before the price job has run. That is no error, and nothing is lost."""
+    playing = client.post("/api/start", json={"level": 1}).json()
+    market.execute("DROP TABLE market.history_of")
+    assert client.get("/api/state").json() == playing
+    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None}
+    assert client.get("/api/state", headers=BEN).json() == nothing
+    assert client.post("/api/start", json={"level": 1}, headers=BEN).status_code == 422
+    market.execute("DROP SCHEMA market CASCADE")
+    assert client.get("/api/state", headers=BEN).json() == nothing
 
 
 def test_nobody_can_play_as_another_player(client: TestClient) -> None:

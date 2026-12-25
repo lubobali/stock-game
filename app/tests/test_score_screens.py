@@ -1,0 +1,216 @@
+"""The result of a level and My scores, in a real browser."""
+
+import psycopg
+import pytest
+from axe_playwright_python.sync_playwright import Axe
+from clicks import COMPUTER, IPHONE, PHONE, SMALL_PHONE, Open, click, me, on_day, order, start
+from made_up_market import NAMES
+from playwright.sync_api import Page, expect
+from stock_engine.play import Order
+
+from stock_app.game import Games
+
+WIDER = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+
+
+def play_level(games: Games, level: int, *orders: Order) -> None:
+    """Without the browser. The orders are for day 1."""
+    games.start("me", level)
+    games.play("me", level, 1, list(orders))
+    for day in range(2, 30, 5):
+        games.skip("me", level, day)
+
+
+def go_home(page: Page) -> None:
+    page.get_by_role("button", name="Home screen").click()
+
+
+@pytest.mark.parametrize("size", [PHONE, COMPUTER])
+def test_the_result_opens_by_itself(open_game: Open, games: Games, size: tuple[int, int]) -> None:
+    page = open_game(size)
+    start(page)
+    order(page, NAMES[0], "Buy", 40)
+    click(page, "Next day")
+    for day in range(2, 27, 5):
+        on_day(page, day)
+        click(page, "Skip 5 days")
+    on_day(page, 27)
+    click(page, "Skip 3 days")
+    expect(page.get_by_text("Level 1 is finished")).to_be_visible()
+    expect(page.locator(".place")).to_contain_text("of 5")
+    expect(page.locator(".runner")).to_have_count(5)
+    expect(page.locator(".runner.you")).to_contain_text(f"${me(games).total / 100:,.2f}")
+    expect(page.locator(".best")).to_contain_text("$20,000.00")
+    expect(page.get_by_text("One level is mostly luck.")).to_be_visible()
+    expect(page.get_by_text("January 15, 2020 to February 25, 2020")).to_be_visible()
+    first = page.locator(".traded li").first
+    expect(first).to_contain_text(NAMES[0])
+    expect(first).to_contain_text("1 trade: bought 40, sold 0, kept 40 to the end")
+    expect(page.locator(".traded li")).to_have_count(5)
+    assert page.evaluate("scrollY") == 0
+    click(page, "Play level 2")
+    expect(page.locator("#screen .money")).to_contain_text("Level 2, day 1 of 30")
+
+
+def test_my_scores_opens_from_every_page(open_game: Open, games: Games) -> None:
+    play_level(games, 1, Order("A", "buy", 40))
+    page = open_game()
+    title = page.get_by_role("heading", name="My scores")
+    page.get_by_role("button", name="My scores").click()  # 1. The home screen
+    expect(title).to_be_visible()
+    page.get_by_role("button", name="Level 1").click()
+    expect(page.locator(".place")).to_be_visible()
+    page.get_by_role("button", name="My scores").click()  # 2. The result
+    expect(title).to_be_visible()
+    click(page, "Play level 2")
+    on_day(page, 1)
+    page.get_by_role("button", name="My scores").click()  # 3. During a level
+    expect(title).to_be_visible()
+    expect(page.locator(".now-open")).to_contain_text("Day 1 of 30")
+    page.locator(".now-open").click()
+    on_day(page, 1)
+
+
+def test_my_scores_shows_the_open_level(open_game: Open, games: Games) -> None:
+    games.start("me", 1)
+    games.play("me", 1, 1, [Order("A", "buy", 40)])
+    games.skip("me", 1, 2)
+    page = open_game()
+    page.get_by_role("button", name="My scores").click()
+    profit = me(games).total - 1_000_000
+    assert profit != 0
+    assert money(page.locator("#all").inner_text()) == profit
+    expect(page.get_by_text("Total so far · Level 1, day 7 of 30")).to_be_visible()
+    expect(page.get_by_text("Last day")).to_be_visible()
+    prices = me(games).round.prices_on
+    last = 40 * (prices(7)["A"] - prices(6)["A"])
+    assert last != 0
+    assert money(page.locator("#last-day").inner_text()) == last
+    expect(page.get_by_text("of 5 against the AI bots")).to_be_visible()
+    expect(page.locator(".level")).to_have_count(0)  # The same number is not there twice.
+
+
+def test_my_scores_adds_the_open_level(open_game: Open, games: Games) -> None:
+    play_level(games, 1, Order("A", "buy", 40))
+    first = me(games).total - 1_000_000
+    games.start("me", 2)
+    games.play("me", 2, 1, [Order("B", "buy", 25)])
+    page = open_game()
+    page.get_by_role("button", name="My scores").click()
+    expect(page.get_by_text("Total so far · all levels, with level 2 now")).to_be_visible()
+    expect(page.get_by_text("1 level finished")).to_be_visible()
+    second = me(games).total - 1_000_000
+    assert money(page.locator("#all").inner_text()) == first + second
+    row = page.locator(".now-open")
+    expect(row).to_contain_text("Day 2 of 30")
+    assert money(row.locator(".up, .down").inner_text()) == second
+
+
+def test_home_and_back_loses_nothing(open_game: Open, games: Games) -> None:
+    page = open_game()
+    start(page)
+    order(page, NAMES[0], "Buy", 10)
+    go_home(page)
+    expect(page.get_by_role("button", name="Continue level 1")).to_be_visible()
+    click(page, "Continue level 1")
+    expect(page.locator("#draft")).to_contain_text("1 order waits")
+    page.get_by_role("button", name="My scores").click()
+    expect(page.get_by_text("Total so far · Level 1, day 1 of 30")).to_be_visible()
+    expect(page.get_by_text("Last day")).to_have_count(0)  # Nothing has changed yet.
+    page.get_by_role("button", name="Continue level 1").click()
+    expect(page.locator("#draft")).to_contain_text("1 order waits")
+    click(page, "Next day")
+    on_day(page, 2)
+    assert me(games).portfolio.shares("A") == 10
+
+
+def test_the_scores_show_every_level_and_stock(open_game: Open, games: Games) -> None:
+    play_level(games, 1, Order("A", "buy", 40))
+    play_level(games, 2, Order("B", "buy", 25), Order("C", "buy", 5))
+    page = open_game()
+    page.get_by_role("button", name="My scores").click()
+    expect(page.get_by_text("2 levels finished")).to_be_visible()
+    expect(page.locator(".level")).to_have_count(2)
+    expect(page.locator(".bots li")).to_have_count(4)
+    expect(page.locator(".bots li").first).to_contain_text("of 2")
+    expect(page.locator(".traded li")).to_have_count(3)
+    profits = [money(text) for text in page.locator(".level .up, .level .down").all_inner_texts()]
+    assert sum(profits) == money(page.locator("#all").inner_text())
+    stocks = page.locator(".traded .up, .traded .down").all_inner_texts()
+    assert sum(money(text) for text in stocks) == sum(profits)
+
+
+def money(text: str) -> int:
+    """'▼ −$1,234.50' is -123450 cents."""  # noqa: RUF002
+    cents = int("".join(letter for letter in text if letter.isdigit()))
+    return cents if "+" in text else -cents
+
+
+def test_a_page_that_does_not_load_can_be_tried_again(open_game: Open, games: Games) -> None:
+    play_level(games, 1)
+    page = open_game()
+    page.route("**/api/scores", lambda route: route.abort())
+    page.get_by_role("button", name="My scores").click()
+    expect(page.locator("#message")).to_contain_text("This page did not load")
+    page.unroute("**/api/scores")
+    click(page, "Try again")
+    expect(page.get_by_role("heading", name="My scores")).to_be_visible()
+    expect(page.locator("#message")).to_be_hidden()
+
+
+@pytest.mark.parametrize("font", ["ui-rounded, system-ui", "Verdana, DejaVu Sans"])
+@pytest.mark.parametrize("size", [SMALL_PHONE, IPHONE, COMPUTER])
+def test_long_names_and_big_numbers_fit(
+    open_game: Open,
+    games: Games,
+    market: psycopg.Connection,
+    size: tuple[int, int],
+    font: str,
+) -> None:
+    name = "International <b>Consolidated</b> Holdings & Manufacturing Corporation"
+    market.execute("UPDATE market.levels SET name = %s || ' ' || slot", [name])
+    market.execute("UPDATE market.ai_results SET total = 123456789 WHERE player = 'Grok'")
+    market.execute("UPDATE market.ai_days SET status = 'broken'")
+    play_level(games, 1, Order("A", "buy", 1), Order("B", "buy", 100))
+    games.start("me", 2)  # An open level is a row too.
+    games.play("me", 2, 1, [Order("A", "buy", 90)])
+    page = open_game(size)
+    page.evaluate("font => { document.body.style.fontFamily = font }", font)
+    page.get_by_role("button", name="My scores").click()
+    expect(page.locator(".level")).to_have_count(2)
+    assert page.evaluate(WIDER) <= 0
+    assert inside(page)
+    page.locator(".level").first.click()
+    expect(page.locator(".place")).to_be_visible()
+    assert page.evaluate(WIDER) <= 0
+    assert inside(page)
+    expect(page.get_by_text(name).first).to_be_visible()
+
+
+def inside(page: Page) -> bool:
+    """No text sticks out of its box."""
+    return page.evaluate(
+        """() => [...document.querySelectorAll(".level, .runner, .bots li, .traded, .money")]
+          .every((box) => box.scrollWidth <= box.clientWidth + 1)"""
+    )
+
+
+def test_everybody_can_use_the_new_pages(open_game: Open, games: Games) -> None:
+    play_level(games, 1, Order("A", "buy", 40))
+    page = open_game()
+
+    def check() -> None:
+        found = Axe().run(page)
+        assert found.violations_count == 0, found.generate_report()
+        for button in page.locator("button:visible").all():
+            box = button.bounding_box()
+            assert box is not None
+            assert min(box["width"], box["height"]) >= 44, button.inner_text()
+
+    page.get_by_role("button", name="My scores").click()
+    expect(page.locator(".level")).to_be_visible()
+    check()
+    page.locator(".level").press("Enter")
+    expect(page.locator(".place")).to_be_visible()
+    check()
+    expect(page.get_by_text("Not financial advice.")).to_be_visible()

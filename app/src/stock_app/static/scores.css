@@ -1,0 +1,34 @@
+/* The result of a level, My scores, and the ways to them */
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; margin-top: 10px; }
+.small { font-size: 13px; }
+.wrap { flex-wrap: wrap; }
+.place { font-size: 30px; font-weight: 900; line-height: 1.2; }
+.at-scores .card.center { background: var(--deep); border-color: var(--button); }
+.dates { font-size: 12.5px; margin-top: 3px; }
+.best { background: var(--deep); border-color: #b9cbff; box-shadow: 0 0 14px #3a6ae077; }
+.best strong { font-size: 23px; }
+.best > .quiet { font-size: 13px; }
+.part { height: 7px; border-radius: 4px; background: var(--back); margin: 5px 0; overflow: hidden; }
+.part i { display: block; height: 100%; border-radius: 4px; background: var(--light); }
+.best .part i { background: #fff; }
+.runners { margin-bottom: 9px; }
+.runner { display: grid; grid-template-columns: 30px 42px minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 7px; padding: 7px 12px; }
+.runner.you { background: #1c2f66; border-color: var(--light); }
+.runner.you .quiet { color: #cbd5e1; }
+.runner .chip, .bots .chip { width: 38px; height: 38px; margin: 0; box-shadow: 0 0 0 2px var(--shade); }
+.me { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--button); font-size: 12px; font-weight: 900; }
+.list-title { display: flex; align-items: center; min-height: 34px; font-size: 16px; font-weight: 800; margin-top: 10px; }
+.traded { margin: 0 0 8px; padding: 2px 14px; }
+.traded li { padding: 8px 0; border-top: 1px solid var(--line); }
+.traded li:first-child { border: 0; }
+.traded b:first-child { overflow-wrap: anywhere; min-width: 0; }
+.traded b:last-child { white-space: nowrap; }
+.bots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.bots li { display: grid; justify-items: center; align-content: start; gap: 3px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 8px 0 6px; font-size: 12.5px; min-width: 0; }
+.level { display: grid; grid-template-columns: 1fr 1.7fr 0.6fr 1.2fr auto; align-items: center; gap: 6px; width: 100%; min-height: 48px; margin-bottom: 6px; padding: 4px 12px; text-align: left; font-size: 14px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; }
+.level:hover { border-color: var(--button); }
+.now-open { grid-template-columns: auto 1fr auto auto auto; background: #1c2f66; border-color: var(--light); }
+.wide { display: block; width: 100%; margin-top: 12px; }
+.to-scores { padding: 0; min-width: 44px; min-height: 44px; margin: -7px 0 -7px auto; font-weight: 800; color: #fff; }
+.to-scores span { display: block; border: 1.5px solid var(--button); border-radius: 14px; padding: 2px 10px; }
+.home { position: absolute; inset: 0; width: 100%; border-radius: 18px; }

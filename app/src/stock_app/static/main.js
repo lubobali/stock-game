@@ -3,13 +3,16 @@
 import { cashAfter } from "./money.js";
 import { make } from "./page.js";
 import { playButtons, playScreen } from "./play.js";
-import { startScreen } from "./start.js";
+import { resultScreen } from "./result.js";
+import { scoresScreen } from "./scores.js";
+import { SMALL_PRINT, startScreen } from "./start.js";
 import { openStock } from "./stock.js";
 
 const at = (id) => document.getElementById(id);
 const [screen, buttons, message, dialog] = ["screen", "buttons", "message", "stock"].map(at);
 
 let state = null;
+let view = "game"; // Or "home", "result" and "scores". Only the server knows where the player is.
 let draft = new Map(); // The orders of today. The server gets them with "Next day".
 
 function tell(text, again = null) {
@@ -24,23 +27,73 @@ function change(slot, order) {
   show();
 }
 
+/** Puts these parts on the page. A new page starts at its top. */
+function put(name, look, parts, below) {
+  const moved = view !== name;
+  view = name;
+  document.body.className = look;
+  screen.replaceChildren(...parts.filter(Boolean));
+  buttons.replaceChildren(...below.filter(Boolean));
+  if (moved) window.scrollTo(0, 0);
+}
+
+const start = (level) => send("start", { level });
+const goOn = () => { view = "game"; show(); window.scrollTo(0, 0); };
+
 function show() {
   const { today } = state;
-  document.body.className = today === null ? "at-start" : "at-play";
-  if (today === null) {
-    screen.replaceChildren(...startScreen(state, (level) => send("start", { level })).filter(Boolean));
-    buttons.replaceChildren();
+  if (today === null || view !== "game") {
+    put("home", "at-start", startScreen(state, { start, goOn, scores: openScores }), []);
     return;
   }
   const { level, day } = today;
   const orders = () => [...draft].map(([slot, order]) => ({ slot, ...order }));
-  screen.replaceChildren(...playScreen(today, draft, (stock) =>
-    openStock(dialog, today, draft, stock, (order) => change(stock.slot, order))));
-  buttons.replaceChildren(...playButtons(today, draft, {
+  const open = (stock) => openStock(dialog, today, draft, stock, (order) => change(stock.slot, order));
+  put("game", "at-play", playScreen(today, draft, { open, scores: openScores }), playButtons(today, draft, {
     next: () => cashAfter(today, draft) >= 0 && send("play", { level, day, orders: orders() }),
     skip: () => send("skip", { level, day }),
-  }).filter(Boolean));
+  }));
 }
+
+/** The big button of the result and of My scores: play on. */
+function onward() {
+  const { today, next_level: next } = state;
+  if (today !== null) return make("button", { type: "button", class: "go", onclick: goOn }, `Continue level ${today.level}`);
+  if (next !== null) return make("button", { type: "button", class: "go", onclick: () => start(next) }, `Play level ${next}`);
+  return make("button", { type: "button", class: "go", onclick: goHome }, "Home");
+}
+
+const smallPrint = () => make("p", { class: "small-print" }, ...SMALL_PRINT.map((part) => part.cloneNode?.(true) ?? part));
+
+/** A page that only reads. If it does not load, the player stays here and can try again. */
+async function read(path, draw) {
+  lock(true);
+  try {
+    const answer = await fetch(`api/${path}`);
+    if (!answer.ok) throw new Error(`status ${answer.status}`);
+    draw(await answer.json());
+    tell(null);
+  } catch {
+    tell("This page did not load. Your saved days are safe.", () => read(path, draw));
+  } finally {
+    lock(false);
+  }
+}
+
+const openScores = () => read("scores", (scores) => put("scores", "at-scores",
+  scoresScreen(scores, { open: openResult, goOn }), [make("div", { class: "pair" }, onward()), smallPrint()]));
+
+const openResult = (level) => read(`result?level=${level}`, (result) => put("result", "at-scores", resultScreen(result),
+  [make("div", { class: "pair" }, make("button", { type: "button", class: "ghost", onclick: openScores }, "My scores"), onward()), smallPrint()]));
+
+function goHome() {
+  if (state === null) return;
+  view = "home";
+  tell(null);
+  show();
+  window.scrollTo(0, 0);
+}
+at("home").addEventListener("click", goHome);
 
 const lock = (locked) => {
   document.body.toggleAttribute("data-busy", locked);
@@ -58,9 +111,11 @@ async function send(path, body = null) {
       const before = state?.today;
       state = await answer.json();
       draft = new Map();
+      view = "game";
       show();
       if (before?.day !== state.today?.day) window.scrollTo(0, 0);
       tell(answer.ok ? null : "The game already moved on, maybe in another tab. This is where you are now.");
+      if (before && state.finished_level === before.level) await openResult(before.level);
     } else if (answer.status === 422) {
       const { message: why } = await answer.json();
       tell(why ?? "This is not possible. Nothing was saved.");

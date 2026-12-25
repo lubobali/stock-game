@@ -55,7 +55,8 @@ def answers(pool: ConnectionPool, day: int) -> list[str]:
         ),
     ]
     with TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client:
-        found = [client.get("/api/state").text]
+        paths = ("state", "scores", "result?level=1", "result?level=2")
+        found = [client.get(f"/api/{path}").text for path in paths]
         for at in (day, day + 1, 30):
             for slot in "ABCDE":
                 asked = {"level": 1, "day": at, "slot": slot}
@@ -93,3 +94,32 @@ def test_the_chart_ends_today(games: Games, pool: ConnectionPool) -> None:
                 assert stock["history"][-1] == stock["price"]
             click = {"level": 1, "day": now["day"], "orders": []}
             now = client.post("/api/play", json=click).json()["today"]
+
+
+def test_the_scores_show_nothing_of_the_level_that_is_open(
+    games: Games, pool: ConnectionPool, market: psycopg.Connection
+) -> None:
+    """Level 1 is finished and level 2 is on day 6."""
+
+    def seen() -> list[str]:
+        with TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client:
+            paths = ("scores", "result?level=1", "result?level=2", "result?level=3")
+            return [client.get(f"/api/{path}").text for path in paths]
+
+    with TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client:
+        client.post("/api/start", json={"level": 1})
+        for day in range(1, 30, 5):
+            client.post("/api/skip", json={"level": 1, "day": day})
+        client.post("/api/start", json={"level": 2})
+        client.post("/api/skip", json={"level": 2, "day": 1})
+    before = seen()
+    for change in (
+        "UPDATE market.level_prices SET cents = cents + 500, date = date + 9 WHERE level > 1",
+        "UPDATE market.ai_days SET total = total + 9, status = 'broken' WHERE level > 1",
+        "UPDATE market.ai_results SET total = total + 9 WHERE level > 1",
+        "UPDATE market.perfect_answers SET total = total + 9 WHERE level > 1",
+        "UPDATE market.levels SET name = 'X', stock = 'X' || slot, last_date = last_date + 9"
+        " WHERE level > 1",
+    ):
+        assert market.execute(change).rowcount > 0
+    assert seen() == before

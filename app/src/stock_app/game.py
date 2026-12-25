@@ -51,6 +51,13 @@ class Position:
         """At today's prices."""
         return self.portfolio.total(self.round.prices_on(self.day))
 
+    @property
+    def last_day(self) -> int | None:
+        """How much the last price change won or lost. A trade doesn't change a total."""
+        if not self.days:
+            return None
+        return self.total - self.portfolio.total(self.round.prices_on(self.day - 1))
+
 
 class Games:
     def __init__(self, pool: ConnectionPool) -> None:
@@ -66,6 +73,12 @@ class Games:
         """The last started level. None for a new player."""
         with self._pool.connection() as connection:
             return self._position(connection, player)
+
+    def finished(self, player: str) -> list[Position]:
+        """All finished levels, played again from the saved orders."""
+        with self._pool.connection() as connection:
+            saved = saves.finished_levels(connection, player)
+            return [self._play_again(connection, level) for level in saved]
 
     def start(self, player: str, level: int) -> Position:
         """Start the next level. If it is started already, nothing changes."""
@@ -107,8 +120,9 @@ class Games:
 
     def _position(self, connection: psycopg.Connection, player: str) -> Position | None:
         saved = saves.last_level(connection, player)
-        if saved is None:
-            return None
+        return self._play_again(connection, saved) if saved else None
+
+    def _play_again(self, connection: psycopg.Connection, saved: saves.SavedLevel) -> Position:
         game = self._round(connection, saved.versions, saved.level)
         return _play(Position(saved.level, saved.versions, game, ()), saved.moves)
 

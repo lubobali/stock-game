@@ -114,10 +114,14 @@ def _add_history(connection: psycopg.Connection, prices: str, levels: int, chang
     connection.execute("INSERT INTO market.history_of VALUES (%s, %s)", [prices, version])
 
 
+def _add_result(connection: psycopg.Connection, *row: str | int) -> None:
+    connection.execute("INSERT INTO market.ai_results VALUES (%s, %s, %s, %s, %s)", row)
+
+
 def add_ai_results(
     connection: psycopg.Connection, version: str, levels: int = 3, change: int = 0
 ) -> None:
-    """Every AI buys one stock on day 1 and keeps it."""
+    """Every AI buys one stock on day 1 and keeps it. Two simple players are there to compare."""
     connection.execute("INSERT INTO market.ai_versions (version) VALUES (%s)", [version])
     for level in range(1, levels + 1):
         game = made_up_round(level, change)
@@ -131,10 +135,9 @@ def add_ai_results(
                         for day, d in enumerate(days, start=1)
                     ],
                 )
-            connection.execute(
-                "INSERT INTO market.ai_results VALUES (%s, %s, %s, %s, %s)",
-                [version, level, player, game.round_id, days[-1].total],
-            )
+            _add_result(connection, version, level, player, game.round_id, days[-1].total)
+        _add_result(connection, version, level, "Do nothing", game.round_id, START_CASH)
+        _add_result(connection, version, level, "Random", game.round_id, 987_654 + level)
     connection.execute(
         "UPDATE market.ai_live SET version = %s, changes = changes + 1,"
         " prices = (SELECT version FROM market.live)",

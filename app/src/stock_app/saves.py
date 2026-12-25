@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS game.level_results (
 """
 
 # One question, so a click in another tab can't change half of the answer.
-LAST_LEVEL = """
+LEVELS = """
 SELECT start.level, start.prices, start.ai, result.total, (
     SELECT coalesce(jsonb_agg(day.orders ORDER BY day.day), '[]') FROM game.days AS day
     WHERE (day.player, day.game, day.level) = (start.player, start.game, start.level)
@@ -59,8 +59,10 @@ SELECT start.level, start.prices, start.ai, result.total, (
 FROM game.level_starts AS start
 LEFT JOIN game.level_results AS result USING (player, game, level)
 WHERE start.player = %s AND start.game = %s
-ORDER BY start.level DESC LIMIT 1
 """
+LAST_LEVEL = LEVELS + "ORDER BY start.level DESC LIMIT 1"
+FINISHED = LEVELS + "AND result.total IS NOT NULL ORDER BY start.level"
+FINISHED_TOTALS = "SELECT total FROM game.level_results WHERE player = %s AND game = %s"
 
 
 class SavedLevel(NamedTuple):
@@ -83,8 +85,18 @@ def lock(connection: psycopg.Connection, player: str) -> None:
 
 def last_level(connection: psycopg.Connection, player: str) -> SavedLevel | None:
     row = connection.execute(LAST_LEVEL, [player, GAME]).fetchone()
-    if row is None:
-        return None
+    return _level(row) if row else None
+
+
+def finished_levels(connection: psycopg.Connection, player: str) -> list[SavedLevel]:
+    return [_level(row) for row in connection.execute(FINISHED, [player, GAME])]
+
+
+def finished_totals(connection: psycopg.Connection, player: str) -> list[int]:
+    return [total for (total,) in connection.execute(FINISHED_TOTALS, [player, GAME])]
+
+
+def _level(row: tuple) -> SavedLevel:
     level, prices, ai, total, days = row
     moves = [[Order(*order) for order in orders] for orders in days]
     return SavedLevel(level, Versions(prices, ai), total, moves)

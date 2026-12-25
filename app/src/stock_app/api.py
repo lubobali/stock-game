@@ -11,6 +11,8 @@ from stock_engine.play import Order
 
 from stock_app.game import Games, MovedError, Position, RefusedError
 from stock_app.history import History, show_history
+from stock_app.results import Result, Scores, show_result, show_scores
+from stock_app.saves import finished_totals
 from stock_app.views import State, show_state
 
 Slot = Literal["A", "B", "C", "D", "E"]
@@ -51,25 +53,25 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str]) -> APIRou
     Player = Annotated[str, Depends(who_plays)]
     ours = [Depends(only_our_page)]
 
-    def show(now: Position | None) -> State:
+    def show(player: str, now: Position | None) -> State:
         with pool.connection() as connection:
-            return show_state(connection, now)
+            return show_state(connection, now, finished_totals(connection, player))
 
     def after(
         player: str, response: Response, click: Callable[[], Position]
     ) -> State | JSONResponse:
         """The state after a click. An old click changes nothing and gets the real state."""
         try:
-            return show(click())
+            return show(player, click())
         except MovedError:
             response.status_code = 409
-            return show(games.position(player))
+            return show(player, games.position(player))
         except RefusedError as problem:
             return JSONResponse({"message": str(problem)}, 422)
 
     @router.get("/state")
     def state(player: Player) -> State:
-        return show(games.position(player))
+        return show(player, games.position(player))
 
     @router.get("/history")
     def history(player: Player, level: int, day: int, slot: Slot) -> History:
@@ -79,6 +81,21 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str]) -> APIRou
             raise HTTPException(409, "The game is on another day.")
         with pool.connection() as connection:
             return show_history(connection, now, slot)
+
+    @router.get("/result")
+    def result(player: Player, level: int) -> Result:
+        """Only of a level that this player has finished."""
+        for done in games.finished(player):
+            if done.level == level:
+                with pool.connection() as connection:
+                    return show_result(connection, done)
+        raise HTTPException(404, "This level is not finished.")
+
+    @router.get("/scores")
+    def scores(player: Player) -> Scores:
+        now, finished = games.position(player), games.finished(player)
+        with pool.connection() as connection:
+            return show_scores(connection, finished, now)
 
     @router.post("/start", response_model=State, dependencies=ours)
     def start(asked: Start, player: Player, response: Response) -> State | JSONResponse:
