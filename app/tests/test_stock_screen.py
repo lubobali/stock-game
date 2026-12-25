@@ -121,7 +121,7 @@ def test_a_finger_on_the_chart_reads_the_days(browser: Browser, address: str) ->
     for x in range(140, 0, -10):
         touch("touchMove", x)
     expect(page.locator(".moved")).to_contain_text("until Jan 8, 2020")
-    # A real finger stops to read. After a fast swipe, Chrome ignores a tap in the first 0.1 seconds.
+    # A real finger stops to read. Right after a fast swipe, Chrome ignores a tap.
     for _ in range(4):
         page.wait_for_timeout(60)
         touch("touchMove", 10)
