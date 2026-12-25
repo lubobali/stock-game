@@ -23,13 +23,7 @@ def right_key() -> Key:
 
 @cache
 def right_history() -> tuple[tuple, ...]:
-    """Every price of every stock, also from the days before the first level."""
-    prices = Market(None).key()
-    return tuple(
-        (stock, str(day), prices.cents[stock][n], prices.volume[stock][n])
-        for stock in sorted(prices.cents)
-        for n, day in enumerate(prices.days)
-    )
+    return tuple(Market(None).history())
 
 
 class Place:

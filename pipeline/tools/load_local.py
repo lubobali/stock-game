@@ -16,6 +16,8 @@ from local_postgres import local_postgres
 from stock_pipeline.ai_gate import AI, publish_results, read_market, set_up_results
 from stock_pipeline.ai_play import play_again, read_games
 from stock_pipeline.ai_results import result_tables
+from stock_pipeline.fingerprint import HISTORY, version_of
+from stock_pipeline.history import save_history
 from stock_pipeline.publish import MARKET, set_up
 from stock_pipeline.release import read_folder
 from stock_pipeline.shelf import live_on, save
@@ -34,6 +36,8 @@ def main(data: str, key: str, release: str) -> None:
         set_up(game)
         set_up_results(game)
         prices = save(game, MARKET, read_key(Path(key)), live_on(game, MARKET), lambda _: None)
+        history = read_key(Path(key), HISTORY)
+        save_history(game, history["silver"], version_of(history, HISTORY), prices.version)
         moves, games = read_games(files)
         market = read_market(game, prices.version, {row.level for row in games})
         tables = result_tables(play_again(moves, games, *market))

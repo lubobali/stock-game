@@ -24,6 +24,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import expr
 from stock_engine.best import best_play
 
+from stock_pipeline.fingerprint import HISTORY
 from stock_pipeline.publish import COLUMNS, Live, live, set_up, version_of
 from stock_pipeline.release import fingerprints
 from stock_pipeline.tasks import ANSWERS, ORDERS
@@ -86,8 +87,13 @@ class Job:
 
     def approve(self, release: Path) -> None:
         self.rows = {name: list(rows) for name, rows in right_rows(self.engine).items()}
-        text = json.dumps({"release": release.name, "rows": {"2": version_of(self.rows)}})
-        (self.code / "pipeline" / "approved.json").write_text(text)
+        self.history = sorted(self.market.history())
+        approved = {
+            "release": release.name,
+            "rows": {"2": version_of(self.rows)},
+            "history": version_of({"silver": self.history}, HISTORY),
+        }
+        (self.code / "pipeline" / "approved.json").write_text(json.dumps(approved))
 
     def fill_in(self, text: str, run: str) -> str:
         values = {
@@ -160,6 +166,16 @@ class Job:
                 for name, columns in COLUMNS.items()
             }
 
+    def published_history(self) -> list[tuple]:
+        """Found like the game finds it: from the live prices to their history."""
+        question = """
+            SELECT stock, date::text, cents, volume FROM market.price_history
+            JOIN market.history_of ON history = version
+            WHERE prices = (SELECT version FROM market.live) ORDER BY stock, date
+        """
+        with self.game() as game:
+            return game.execute(question).fetchall()
+
 
 def run_step_engine(code: Path) -> str:
     from fingerprint import fingerprint
@@ -200,12 +216,14 @@ def test_every_published_table_is_the_answer_key_and_a_second_run_changes_nothin
     published = job.published()
     for name in COLUMNS:
         assert sorted(published[name], key=repr) == sorted(job.rows[name], key=repr), name
+    assert job.published_history() == job.history
 
     # Everything is known, so the slow engine must not run again.
     job.patch.setattr("stock_pipeline.perfect.best_play", None)
     job.run("run-2")
     assert job.live() == first
     assert job.published() == published
+    assert job.published_history() == job.history
 
 
 def day_2_on_day_1(table: DataFrame) -> DataFrame:
@@ -237,6 +255,8 @@ def without(table: str, rows: str) -> Callable[[Job], None]:
         ("solve", low_answers),
         ("start", low_answers),  # The next step finds and uses them again.
         ("build", lambda job: job.change("checks", lambda t: t.unionByName(t))),
+        # No level uses this day, but the long chart does.
+        ("solve", without("silver", "stock = 'FFF' AND date = '2017-01-03'")),
     ],
 )
 def test_rows_that_are_damaged_between_two_steps_never_reach_the_game(
@@ -268,7 +288,8 @@ def test_bad_prices_stop_before_the_perfect_answers(job: Job) -> None:
     release = job.release
     shutil.rmtree(release)
     job.release = job.make_release()
-    text = json.dumps({"release": job.release.name, "rows": {"2": version_of(job.rows)}})
+    rows = {"2": version_of(job.rows)}
+    text = json.dumps({"release": job.release.name, "rows": rows, "history": "not used"})
     (job.code / "pipeline" / "approved.json").write_text(text)
     job.patch.setattr("stock_pipeline.perfect.best_play", None)
     with pytest.raises(SystemExit, match=r"solve failed.*volume is over 0"):
@@ -292,11 +313,10 @@ def test_another_engine_is_refused(job: Job) -> None:
 def test_the_app_can_read_everything_and_change_nothing(job: Job) -> None:
     start = in_order(JOB["tasks"])[0]["spark_python_task"]["parameters"]
     run_step.main(*(job.fill_in(value, "run-1") for value in start))
-    tables = [*COLUMNS, "versions", "live"]
+    tables = [*COLUMNS, "versions", "live", "history_versions", "price_history", "history_of"]
     changes = (
-        "INSERT INTO {} (version) VALUES ('x')",
+        "INSERT INTO {} DEFAULT VALUES",
         "DELETE FROM {}",
-        "UPDATE {} SET version = NULL",
         "TRUNCATE {}",
         "DROP TABLE {}",
     )

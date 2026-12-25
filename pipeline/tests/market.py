@@ -100,6 +100,15 @@ class Market:
         key = answer_key(self.picks, prices, names, engine, games, best)
         return {name: key[name].rows for name in TABLES}
 
+    def history(self) -> list[tuple]:
+        """Every price of every stock, also from the days before the first level."""
+        prices = self.key()
+        return [
+            (stock, str(day), prices.cents[stock][n], prices.volume[stock][n])
+            for stock in STOCKS
+            for n, day in enumerate(prices.days)
+        ]
+
     def key(self) -> Prices:
         """The same prices, cleaned by the other program."""
         return clean({stock: self.files[stock] for stock in STOCKS})

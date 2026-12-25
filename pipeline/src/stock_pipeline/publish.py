@@ -5,6 +5,7 @@ from collections.abc import Sequence
 import psycopg
 from psycopg import sql
 
+from stock_pipeline import history
 from stock_pipeline.checks import CHECKS
 from stock_pipeline.fingerprint import COLUMNS, TABLES, Tables, version_of
 from stock_pipeline.shelf import GateError, Live, Shelf, live_on, save
@@ -66,6 +67,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS perfect_orders_once
 def set_up(connection: psycopg.Connection) -> None:
     with connection.transaction():
         connection.execute(CREATE)
+        connection.execute(history.CREATE)
 
 
 def let_read(connection: psycopg.Connection, reader: str) -> None:

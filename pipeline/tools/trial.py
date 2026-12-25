@@ -20,7 +20,7 @@ import yaml
 from market import PICKS, Market
 from stock_prices.rounds import Pick
 
-from stock_pipeline.publish import version_of
+from stock_pipeline.fingerprint import HISTORY, version_of
 from stock_pipeline.release import fingerprints
 
 ROOT = Path(__file__).parents[2]
@@ -101,11 +101,12 @@ def main(folder: str, releases: str, app: str, bad: str = "") -> None:
     engine = (ROOT / "ENGINE_FINGERPRINT").read_text().strip()
     third = Pick(3, ("EEE", "DDD", "FFF", "AAA", "BBB"), 260)
     market = Market(None, picks=[*PICKS, third])
-    rows = version_of(market.answer_key(engine))
+    rows, history = version_of(market.answer_key(engine)), market.history()
     if bad:
         plant_mistakes(market)
     release = make_release(market, Path(releases), engine)
     approved = {"release": release, "rows": {"3": rows}}
+    approved["history"] = version_of({"silver": history}, HISTORY)
     (new / "pipeline" / "approved.json").write_text(json.dumps(approved, indent=2) + "\n")
     bundle = trial_bundle((ROOT / "databricks.yml").read_text(), release, 3, app)
     (new / "databricks.yml").write_text(yaml.safe_dump(bundle, sort_keys=False))

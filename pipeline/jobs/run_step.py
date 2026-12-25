@@ -60,9 +60,11 @@ def run_step(
         # Ends the change that connecting may have started. The gate opens its own.
         game.autocommit = True
         name = Path(release).name
-        approved = approved_rows(root / "pipeline" / "approved.json", name, int(level_count))
+        approved, history = approved_rows(
+            root / "pipeline" / "approved.json", name, int(level_count)
+        )
         if step == "send":
-            print(tasks.send(spark, schema, run, approved, game))
+            print(tasks.send(spark, schema, run, approved, history, game))
             return
         check_copy(root)
         engine = check_folder(Path(release), name)

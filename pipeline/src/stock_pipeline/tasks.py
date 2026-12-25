@@ -9,6 +9,8 @@ from typing import NamedTuple
 import psycopg
 from pyspark.sql import SparkSession
 
+from stock_pipeline.fingerprint import HISTORY
+from stock_pipeline.history import check_history, save_history
 from stock_pipeline.perfect import Answer, OrderRow, PriceRow, perfect_answers
 from stock_pipeline.publish import (
     COLUMNS,
@@ -78,17 +80,27 @@ def solve(spark: SparkSession, schema: str, run: str) -> None:
 
 
 def send(
-    spark: SparkSession, schema: str, run: str, approved: str, game: psycopg.Connection
+    spark: SparkSession,
+    schema: str,
+    run: str,
+    approved: str,
+    approved_history: str,
+    game: psycopg.Connection,
 ) -> Live:
     """Put everything through the gate. Returns what is live now.
 
-    `approved` comes from the code, never from a table: a table could be changed.
+    What is approved comes from the code, never from a table: a table could be changed. If saving
+    the history fails, no new level can be opened, and the next run does it again.
     """
     begin = _started(spark, schema, run)
     tables = {name: _rows(spark, schema, name) for name in COLUMNS}
-    return publish(game, tables, _results(spark, schema), approved, begin.live)
+    history = _rows(spark, schema, "silver")
+    check_history(history, approved_history)
+    now = publish(game, tables, _results(spark, schema), approved, begin.live)
+    save_history(game, history, approved_history, approved)
+    return now
 
 
 def _rows(spark: SparkSession, schema: str, name: str) -> list[tuple]:
-    columns = [f"`{column}`" for column in COLUMNS[name]]
+    columns = [f"`{column}`" for column in (COLUMNS | HISTORY)[name]]
     return [tuple(row) for row in spark.table(f"{schema}.{name}").select(*columns).collect()]
