@@ -3,12 +3,39 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch: # By hand: always everything
 
 permissions:
   contents: read
 
 jobs:
+  changed:
+    name: What has changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      all: ${{ steps.look.outputs.all }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # No other folder uses app/src or app/tests. If only these changed, the other tests can't
+      # have another result, so they are skipped. If there is any doubt, everything runs.
+      - name: Only the page and its tests, or more?
+        id: look
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          all=true
+          if [ -n "$BEFORE" ] && files=$(git diff --name-only --no-renames "$BEFORE" HEAD) && [ -n "$files" ] &&
+            ! grep -qvE '^app/(src|tests)/' <<< "$files"; then all=false; fi
+          echo "Everything: $all"
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+
   engine:
+    needs: changed
+    if: needs.changed.outputs.all == 'true'
     name: Engine on Python ${{ matrix.python }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -40,6 +67,8 @@ jobs:
         run: uv run --locked pytest
 
   prices:
+    needs: changed
+    if: needs.changed.outputs.all == 'true'
     name: Prices on Python ${{ matrix.python }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -69,6 +98,8 @@ jobs:
         run: uv run --locked pytest
 
   players:
+    needs: changed
+    if: needs.changed.outputs.all == 'true'
     name: Players on Python ${{ matrix.python }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -148,6 +179,8 @@ jobs:
         run: uv run --locked pytest ${{ matrix.part.tests }}
 
   pipeline:
+    needs: changed
+    if: needs.changed.outputs.all == 'true'
     name: Pipeline, ${{ matrix.part.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
