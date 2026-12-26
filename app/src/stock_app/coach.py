@@ -9,7 +9,7 @@ from typing import NamedTuple
 import psycopg
 from psycopg_pool import ConnectionPool
 
-from stock_app.ai import Ai
+from stock_app.ai import Ai, Message
 from stock_app.ai_texts import Page
 from stock_app.checked import Fact, problem
 from stock_app.example import Moment, find, name_of
@@ -100,9 +100,13 @@ def write(ai: Ai, story: Story) -> tuple[str | None, str | None, float]:
     reply = ai.ask([{"role": "system", "content": RULES}, {"role": "user", "content": told(story)}])
     if reply.message is None:
         return None, reply.why, reply.seconds
-    content = reply.message.get("content")
-    text = " ".join(content.split()) if isinstance(content, str) else ""
+    text = text_of(reply.message)
     return text, check(text, story), reply.seconds
+
+
+def text_of(message: Message) -> str:
+    content = message.get("content")
+    return " ".join(content.split()) if isinstance(content, str) else ""
 
 
 def told(story: Story) -> str:
@@ -112,23 +116,30 @@ def told(story: Story) -> str:
         return f'Answer only with this sentence, word for word: "{lesson.text}"'
     lines = [lesson.text]
     if moment:
-        old, stock, asked, names = moment
+        _, stock, asked, names = moment
         if lesson.reason == "lost_most":
             week = all_of(asked, names)
             lines.append(f"Before that, in the week up to day {lesson.asks.day}, {stock} {week}.")
-        lines += [
-            f"The old example is {old.name} in {old.date:%B %Y}. It {all_of(old.facts, names)}.",
-            f"In the 10 days after, {old.name} {moved(old.after)}.",
-        ]
+        lines += example_lines(moment)[0]
     words = ", ".join(_must_say(story)).replace("$", "cost you $")
     lines.append(f"These words must be in your answer: {words}.")
     return "\n".join(lines)
 
 
+def example_lines(moment: Moment) -> tuple[list[str], list[str]]:
+    """The example for the AI, and the words that must be in its answer."""
+    old, *_, names = moment
+    lines = [
+        f"The old example is {old.name} in {_month(moment)}. It {all_of(old.facts, names)}.",
+        f"In the 10 days after, {old.name} {moved(old.after)}.",
+    ]
+    return lines, [old.name, _month(moment)]
+
+
 def _must_say(story: Story) -> list[str]:
     """The mistake, and that the example is from the past."""
     lesson, moment = story
-    old = [moment.found.name, _month(moment)] if moment else []
+    old = example_lines(moment)[1] if moment else []
     return [*lesson.must_say, *old]
 
 
