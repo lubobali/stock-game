@@ -22,8 +22,6 @@ from stock_app.question import Clue, answer_of
 from stock_app.rules import DANGER_LINE
 from stock_app.web import create_app
 
-pytestmark = pytest.mark.cash_is_fine
-
 ANA = {"X-Forwarded-User": "ana"}
 END = "SELECT level, total, passed, why FROM game.level_results ORDER BY finished_at"
 ASKED = "SELECT level, day, given = answer FROM game.questions ORDER BY asked_at"
@@ -32,7 +30,7 @@ ASKED = "SELECT level, day, given = answer FROM game.questions ORDER BY asked_at
 @pytest.fixture
 def plain(pool: ConnectionPool, games: Games) -> Games:
     """The real game. Nobody answers by himself here."""
-    return Games(pool, 0, in_order)
+    return Games(pool, in_order)
 
 
 @pytest.fixture
@@ -119,10 +117,10 @@ def test_a_wrong_answer_ends_the_level_and_costs_one_heart(
     assert (after.day, after.finished, after.stopped, after.question) == (11, True, False, None)
     assert rows(settings, END) == [(1, 1_000_000, False, "question")]
     state = client.get("/api/state").json()
-    assert (state["hearts"], state["today"], state["finished_level"]) == (2, None, 1)
+    assert (state["hearts"], state["today"], state["finished_step"]) == (2, None, 1)
     assert client.get("/api/state").json() == state  # Also after a reload
-    result = client.get("/api/result?level=1").json()
-    assert (result["why"], result["kept"], result["day"]) == ("question", False, 11)
+    result = client.get("/api/result?step=1").json()
+    assert (result["why"], result["passed"], result["day"]) == ("question", False, 11)
     assert result["stopped"] is True
     assert result["question"]["answer"] == right(now)
     assert result["question"]["given"] == wrong(now)
@@ -132,18 +130,18 @@ def test_a_wrong_answer_ends_the_level_and_costs_one_heart(
 def test_a_wrong_answer_on_day_1_ends_it_before_any_trade(plain: Games, client: TestClient) -> None:
     now = plain.start("ana", 1)
     assert plain.answer("ana", 1, 1, wrong(now)).finished
-    result = client.get("/api/result?level=1").json()
+    result = client.get("/api/result?step=1").json()
     assert (result["day"], result["total"], result["place"]) == (1, 1_000_000, 1)
     assert client.get("/api/scores").json()["levels"][0]["profit"] == 0
 
 
 def test_the_answer_stays_on_the_server_until_the_player_has_answered(client: TestClient) -> None:
     """The question has the same fields, whatever the right answer is."""
-    first = client.post("/api/start", json={"level": 1})
+    first = client.post("/api/start", json={"step": 1})
     question = first.json()["today"]["question"]
     assert question.keys() == {"kind", "clues", "numbers"}
-    assert client.get("/api/result?level=1").status_code == 404
-    click = {"level": 1, "day": 1, "orders": []}
+    assert client.get("/api/result?step=1").status_code == 404
+    click = {"step": 1, "day": 1, "orders": []}
     refused = client.post("/api/play", json=click)
     assert refused.status_code == 409
     assert refused.json() == first.json()
@@ -154,35 +152,36 @@ def test_the_answer_stays_on_the_server_until_the_player_has_answered(client: Te
 def test_the_numbers_are_the_ones_of_the_question(
     client: TestClient, market: psycopg.Connection
 ) -> None:
-    question = client.post("/api/start", json={"level": 1}).json()["today"]["question"]
+    question = client.post("/api/start", json={"step": 1}).json()["today"]["question"]
     facts = read_facts(market, "prices-1", 1, 1)
     clues = [Clue(clue["number"], clue["look"]) for clue in question["clues"]]
     assert question["numbers"] == {
         slot: [getattr(facts[slot], clue.number) for clue in clues] for slot in "ABCDE"
     }
     answer = answer_of(tuple(clues), facts)
-    after = client.post("/api/answer", json={"level": 1, "day": 1, "slot": answer})
+    after = client.post("/api/answer", json={"step": 1, "day": 1, "slot": answer})
     assert after.status_code == 200
     assert after.json()["today"]["question"] is None
     assert after.json()["hearts"] == 3
 
 
 def test_the_page_gets_enough_to_find_the_answer(plain: Games, client: TestClient) -> None:
-    """A player who sees only the question and its numbers passes a level."""
+    """A player who sees only the question and its numbers never loses a heart by it."""
     for level in (1, 2, 3):
-        state = client.post("/api/start", json={"level": level}).json()
+        state = client.post("/api/start", json={"step": level}).json()
         while today := state["today"]:
-            click = {"level": level, "day": today["day"]}
+            click = {"step": level, "day": today["day"]}
             if question := today["question"]:
                 state = client.post("/api/answer", json=click | {"slot": solve(question)}).json()
                 assert state["today"], question
             state = client.post("/api/skip", json=click).json()
-        assert state["hearts"] == 3
+        result = client.get(f"/api/result?step={level}").json()
+        assert (result["day"], result["question"]) == (30, None)
 
 
 def test_the_same_question_after_a_reload(plain: Games, pool: ConnectionPool) -> None:
     now = plain.start("ana", 1)
-    assert Games(pool, 0).position("ana") == now
+    assert Games(pool).position("ana") == now
     assert plain.start("ana", 1) == now
 
 
@@ -237,8 +236,8 @@ def test_only_the_open_question_can_be_answered(plain: Games, level: int, day: i
 
 @pytest.mark.parametrize("body", [{"slot": "F"}, {"slot": 1}, {}, {"slot": "A", "right": True}])
 def test_a_strange_answer_is_refused(client: TestClient, body: dict) -> None:
-    before = client.post("/api/start", json={"level": 1}).json()
-    answer = client.post("/api/answer", json={"level": 1, "day": 1} | body)
+    before = client.post("/api/start", json={"step": 1}).json()
+    answer = client.post("/api/answer", json={"step": 1, "day": 1} | body)
     assert answer.status_code == 422
     assert client.get("/api/state").json() == before
 
@@ -290,7 +289,7 @@ def test_the_verdict_is_saved_once_and_never_counted_again(
     assert rows(settings, END) == [(1, 1_000_000, True, None)]
     bots(market, *[2_000_000] * 4)
     assert client.get("/api/state").json()["hearts"] == 3
-    assert client.get("/api/result?level=1").json()["kept"] is True
+    assert client.get("/api/result?step=1").json()["passed"] is True
 
 
 def test_the_questions_of_a_game_change(

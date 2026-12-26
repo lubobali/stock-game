@@ -12,8 +12,6 @@ from stock_engine.play import Order, play_round
 from stock_app.game import Games, MovedError
 from stock_app.position import RefusedError
 
-pytestmark = pytest.mark.cash_is_fine
-
 BUY = [Order("A", "buy", 10)]
 
 
@@ -177,11 +175,12 @@ def test_a_level_without_ai_results_is_closed(games: Games, market: psycopg.Conn
         games.start("ana", 2)
 
 
-def test_there_is_no_level_after_the_last_one(games: Games) -> None:
-    for level in (1, 2, 3):
-        finish(games, "ana", level)
-    with pytest.raises(MovedError):
-        games.start("ana", 4)
+def test_only_the_next_level_can_start(games: Games) -> None:
+    finish(games, "ana", 1)
+    for step in (0, 3, 4):
+        with pytest.raises(MovedError):
+            games.start("ana", step)
+    assert games.start("ana", 2).step == 2
 
 
 def test_two_players_never_touch_each_other(games: Games) -> None:

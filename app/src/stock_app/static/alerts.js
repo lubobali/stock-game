@@ -2,7 +2,7 @@
 // The same words are always on the page too, so nobody needs the movement.
 
 import { joker } from "./ending.js";
-import { heart, goalText } from "./hearts.js";
+import { goalText, heart } from "./hearts.js";
 import { money, roundMoney } from "./money.js";
 import { make } from "./page.js";
 
@@ -38,27 +38,23 @@ const warn = (look, title, text) => show(5_000, `warning ${look}`, [make("i", { 
 /** After a click. `before` is null if the page was just opened. Only the most important warning comes. */
 export function warnings(before, { today, hearts, rules }) {
   if (today === null) return;
-  const same = before?.today?.game === today.game && before.today.level === today.level;
+  const same = before?.today?.game === today.game && before.today.step === today.step;
   const left = (day) => today.last_day - day;
   if (today.close && !(same && before.today.close)) {
-    warn("red", `⚠ Danger! Only ${money(today.left)} left`, `Below ${roundMoney(rules.line)} this level is over and you lose a heart.`);
-  } else if (same && left(today.day) <= DAYS_LEFT && left(before.today.day) > DAYS_LEFT && !today.goal) {
-    warn("yellow", `Only ${left(today.day)} days left`, `You are not at the goal yet: ${goalText(rules)}.`);
+    warn("red", `⚠ Danger! Only ${money(today.left)} left`, `Below ${roundMoney(rules.line)} this level is over and you lose a life.`);
+  } else if (same && left(today.day) <= DAYS_LEFT && left(before.today.day) > DAYS_LEFT && today.beaten < today.bots) {
+    warn("yellow", `Only ${left(today.day)} days left`, `Your goal: ${goalText(today.bots)}. Now you are ahead of ${today.beaten}.`);
   } else if (!same && today.day === 1 && hearts === 1) {
-    warn("red", "This is your last heart!", "Lose it, and the game is over. Think twice.");
+    warn("red", "This is your last life!", "Lose it, and the game is over. Think twice.");
   }
 }
-
-export const noStocks = ({ day }, { first_buy: first }) => warn("yellow", "No stocks, no game!",
-  day === 1 ? `Buy stocks for at least ${roundMoney(first)} first. You can't win with cash.`
-    : "You need at least one share to go on. You can't win with cash.");
 
 const gameOver = () => show(6_000, "breaking game-over", [make("div", { class: "laugh" }, joker(190)),
   make("p", { class: "over" }, "Game", make("br"), "Over"),
   make("p", { class: "quote" }, "“Ha ha! The market got you this time.”")]);
 
-/** With the last heart the game is over too. */
+/** With the last life the game is over too. */
 export function breakHeart(why, over) {
   show(3_800, "breaking", [heart("whole"), heart("half left"), heart("half right"),
-    make("p", { class: "say" }, "You lost a heart", make("small", {}, why))], over === "lost" ? gameOver : null);
+    make("p", { class: "say" }, "You lost a life", make("small", {}, why))], over === "lost" ? gameOver : null);
 }

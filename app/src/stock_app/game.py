@@ -9,12 +9,19 @@ import psycopg
 from psycopg_pool import ConnectionPool
 from stock_engine.game_round import GameRound
 from stock_engine.play import Order
-from stock_engine.portfolio import Portfolio
 
 from stock_app import joker, saves
 from stock_app.market import SLOTS, Versions, open_levels, read_round
 from stock_app.position import Position, RefusedError, play_on, skip_days
-from stock_app.rules import DANGER_LINE, FIRST_BUY, RULES, how_it_ended, may_go_on, why_lost
+from stock_app.rules import (
+    CLOSE,
+    DANGER_LINE,
+    RULES,
+    bots_to_beat,
+    how_it_ended,
+    levels_passed,
+    why_lost,
+)
 from stock_app.tables import CREATE_TABLES
 
 ENGINE = version("stock-engine")
@@ -25,15 +32,9 @@ class MovedError(Exception):
 
 
 class Games:
-    def __init__(
-        self,
-        pool: ConnectionPool,
-        first_buy: int = FIRST_BUY,
-        pick: Callable[[int], int] = randrange,
-    ) -> None:
+    def __init__(self, pool: ConnectionPool, pick: Callable[[int], int] = randrange) -> None:
         """`pick` chooses by chance: from 0 up to the number it gets."""
         self._pool = pool
-        self.first_buy = first_buy
         self._pick = pick
         # A version never changes, so its prices are read only once.
         self._rounds: dict[tuple[str, int], GameRound] = {}
@@ -65,37 +66,53 @@ class Games:
             ready = open_levels(connection)
             if ready is None:
                 raise RefusedError("This level is not open yet.")
-            if (game, step) != self._next(connection, player, now, ready.levels):
+            next_game, next_step, stage = self._next(connection, player, now)
+            if (game, step) != (next_game, next_step):
                 raise MovedError
-            level, practice = saves.new_level(connection, player, game, ready.levels, self._pick)
+            chosen = saves.new_level(connection, player, game, ready.levels, self._pick)
+            if chosen is None:
+                raise RefusedError("There are no more stocks for this game.")
+            level, practice = chosen
             rows = _mixed(self._pick)
             new = saves.SavedLevel(
-                *(game, step, level, ready.versions, RULES, rows), None, [], (), practice
+                game=game,
+                step=step,
+                level=level,
+                versions=ready.versions,
+                rules=RULES,
+                rows=rows,
+                stage=stage,
+                total=None,
+                moves=[],
+                asked=(),
+                practice=practice,
             )
             saves.save_start(connection, player, new, ENGINE)
             now = self._play_again(connection, new)
             return joker.ask_today(connection, player, now, self._pick)
 
     def _next(
-        self, connection: psycopg.Connection, player: str, now: Position | None, levels: int
-    ) -> tuple[int, int]:
-        """The game and the step that can be started after a finished level."""
+        self, connection: psycopg.Connection, player: str, now: Position | None
+    ) -> tuple[int, int, int]:
+        """The game, the try and its level that can be started after a finished one."""
         if now is None:
-            return 1, 1
+            return 1, 1, 1
         if now.old:
-            return now.game + 1, 1
+            return now.game + 1, 1, 1
         ended = saves.ended_levels(connection, player, now.game, now.step)
-        return (now.game + 1, 1) if how_it_ended(ended, levels) else (now.game, now.step + 1)
+        if how_it_ended(ended):
+            return now.game + 1, 1, 1
+        return now.game, now.step + 1, 1 + levels_passed(ended)
 
     def play(
         self, player: str, step: int, day: int, orders: Sequence[Order], game: int = 1
     ) -> Position:
         """Play all orders of today together and go to the next day."""
-        return self._save(player, (game, step, day), [list(orders)])
+        return self._save(player, (game, step, day), list(orders))
 
     def skip(self, player: str, step: int, day: int, game: int = 1) -> Position:
-        """Wait 5 days, or until the Joker has a question, or until the end of the level."""
-        return self._save(player, (game, step, day), [[]] * skip_days(day))
+        """Wait 5 days. It stops where the Joker asks, close to the danger line, and at the end."""
+        return self._save(player, (game, step, day), None)
 
     def answer(self, player: str, step: int, day: int, slot: str, game: int = 1) -> Position:
         """The answer to the question of today. A wrong one ends the level."""
@@ -118,14 +135,16 @@ class Games:
             raise MovedError
         return now
 
-    def _save(self, player: str, today: tuple[int, int, int], moves: list[list[Order]]) -> Position:
-        """Everything is saved, or nothing."""
+    def _save(
+        self, player: str, today: tuple[int, int, int], orders: list[Order] | None
+    ) -> Position:
+        """Everything is saved, or nothing. Without `orders` it is a skip."""
         with self._pool.connection() as connection, connection.transaction():
             now = self._today(connection, player, today)
             if now.question:
                 raise MovedError
-            after = play_on(now, moves, line=DANGER_LINE)
-            self._check_owns(now, after.days[len(now.days)].portfolio)
+            moves = [[] for _ in range(skip_days(now))] if orders is None else [orders]
+            after = play_on(now, moves, line=DANGER_LINE, close=DANGER_LINE + CLOSE)
             played = moves[: len(after.days) - len(now.days)]
             where = (player, now.game, now.level)
             saves.save_days(connection, where, now.day, played)
@@ -137,17 +156,8 @@ class Games:
     def _save_end(self, connection: psycopg.Connection, player: str, end: Position) -> None:
         """The verdict is made once, here. Later nobody counts it again."""
         beaten = saves.beaten_bots(connection, end.versions.ai, end.level, end.day, end.total)
-        why = "question" if end.wrong else why_lost(end.total, beaten)
+        why = "question" if end.wrong else why_lost(end.total, beaten, bots_to_beat(end.stage))
         saves.save_result(connection, (player, end.game, end.level), end.total, why)
-
-    def _check_owns(self, now: Position, after: Portfolio) -> None:
-        """Only the first of the days needs a look: on the skipped ones nothing is sold."""
-        spent = now.portfolio.cash - after.cash
-        shares = sum(held.shares for held in after.holdings)
-        if not may_go_on(now.day, spent, shares, self.first_buy):
-            first = f"stocks for at least ${self.first_buy // 100:,}"
-            need = first if now.day == 1 else "at least one share"
-            raise RefusedError(f"No stocks, no game! You need {need} to go on.")
 
     def _locked_position(self, connection: psycopg.Connection, player: str) -> Position | None:
         saved = saves.lock_and_read(connection, player)
@@ -160,7 +170,14 @@ class Games:
     def _play_again(self, connection: psycopg.Connection, saved: saves.SavedLevel) -> Position:
         game = self._round(connection, saved.versions, saved.level)
         start = Position(
-            *(saved.level, saved.versions, game, (), saved.game, saved.step, saved.rows),
+            level=saved.level,
+            versions=saved.versions,
+            round=game,
+            days=(),
+            game=saved.game,
+            step=saved.step,
+            stage=saved.stage,
+            rows=saved.rows,
             practice=saved.practice,
             rules=saved.rules,
             asked=saved.asked,

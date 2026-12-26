@@ -15,7 +15,6 @@ from psycopg_pool import ConnectionPool
 from stock_app.database import open_pool
 from stock_app.game import Games
 from stock_app.progress import Progress
-from stock_app.rules import FIRST_BUY
 from stock_app.web import create_app
 
 
@@ -59,23 +58,17 @@ def market(settings: dict[str, str]) -> Iterator[psycopg.Connection]:
 
 
 @pytest.fixture
-def first_buy(request: pytest.FixtureRequest) -> int:
-    """The real rule. A test about something else may wait with cash: `cash_is_fine`."""
-    return 0 if request.node.get_closest_marker("cash_is_fine") else FIRST_BUY
-
-
-@pytest.fixture
-def games(pool: ConnectionPool, market: psycopg.Connection, first_buy: int) -> Games:
+def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
     """The real game, before anybody has played."""
-    games = KnowsAll(pool, first_buy, in_order)
+    games = KnowsAll(pool, in_order)
     games.create_tables()
     return games
 
 
 @pytest.fixture
-def site(games: Games, pool: ConnectionPool, first_buy: int) -> Games:
+def site(games: Games, pool: ConnectionPool) -> Games:
     """The game of the server. It answers the Joker by itself, a test of him has its own one."""
-    return KnowsAll(pool, first_buy, in_order)
+    return KnowsAll(pool, in_order)
 
 
 @pytest.fixture

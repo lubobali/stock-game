@@ -95,3 +95,8 @@
 .answers { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .answers button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; text-align: left; }
 .asked-numbers { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* The goal of this level, right under the money */
+.goalline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; margin: 6px 0 0; padding: 7px 12px; border-radius: 12px; background: #14255c; font-size: 14px; }
+.goalline.ok span { color: var(--up); font-weight: 900; }
+@media (max-height: 760px) { .goalline { margin-top: 4px; padding: 2px 12px; } }

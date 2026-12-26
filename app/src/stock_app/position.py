@@ -9,7 +9,7 @@ from stock_engine.portfolio import Portfolio
 
 from stock_app.market import DAYS, SLOTS, Versions
 from stock_app.question import KINDS, Asked, Question
-from stock_app.rules import RULES
+from stock_app.rules import CLOSE, DANGER_LINE, RULES
 
 SKIP = 5
 
@@ -24,7 +24,8 @@ class Position:
 
     `rows` is the order of the stocks on the page.
 
-    `level` says which prices, `step` is the level number on the screen of this `game`.
+    `level` says which prices. `step` is the number of the try in this `game`, and `stage` the level
+    on the page: after a lost heart the same stage comes again.
     `rules` is the version that it was started with, and `asked` has the questions of the Joker.
     `stopped`: the level ended before its last day, because the money fell below the danger line.
     """
@@ -35,6 +36,7 @@ class Position:
     days: tuple[DayResult, ...]
     game: int
     step: int
+    stage: int
     rows: tuple[str, ...] = SLOTS
     practice: bool = False
     rules: int = RULES
@@ -87,15 +89,20 @@ class Position:
         return self.total - self.portfolio.total(self.round.prices_on(self.day - 1))
 
 
-def skip_days(day: int) -> int:
-    """At most 5, and never over a day when the Joker asks, or over the end."""
-    return min(SKIP, *(stop - day for stop in (*KINDS, DAYS) if stop > day), DAYS - day)
+def skip_days(now: Position) -> int:
+    """At most 5, never over a day when the Joker asks, and only one if the danger line is close."""
+    if now.total < DANGER_LINE + CLOSE:
+        return 1
+    return min(SKIP, *(stop - now.day for stop in (*KINDS, DAYS) if stop > now.day))
 
 
-def play_on(now: Position, moves: Sequence[Sequence[Order]], line: int = 0) -> Position:
+def play_on(
+    now: Position, moves: Sequence[Sequence[Order]], line: int = 0, close: int = 0
+) -> Position:
     """Day 30 has no trading, so it is counted together with day 29.
 
-    It stops on the first day with less money than `line`. On day 30 the level is over anyway.
+    It ends on the first day with less money than `line`, and waits on a day with less than `close`.
+    On day 30 the level is over anyway.
     """
     for orders in [*moves, []] if len(now.days) + len(moves) == DAYS - 1 else moves:
         result = play_day(now.round, now.portfolio, day=len(now.days) + 1, orders=orders)
@@ -104,6 +111,8 @@ def play_on(now: Position, moves: Sequence[Sequence[Order]], line: int = 0) -> P
         now = replace(now, days=(*now.days, result))
         if now.total < line and now.day < DAYS:
             return replace(now, stopped=True)
+        if now.total < close and now.day < DAYS:
+            return now
     return now
 
 

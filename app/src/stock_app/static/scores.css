@@ -2,7 +2,7 @@
 .card { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; margin-top: 10px; }
 .small { font-size: 13px; }
 .wrap { flex-wrap: wrap; }
-.place { font-size: 30px; font-weight: 900; line-height: 1.2; }
+.place, .verdict { font-size: 30px; font-weight: 900; line-height: 1.2; }
 .at-scores .card.center { background: var(--deep); border-color: var(--button); }
 .dates { font-size: 12.5px; margin-top: 3px; }
 .best { background: var(--deep); border-color: #b9cbff; box-shadow: 0 0 14px #3a6ae077; }

@@ -1,7 +1,7 @@
 // The result of one finished level: your place, the best possible result, and your five stocks.
 
 import { dateText } from "./long_chart.js";
-import { goalText, hearts } from "./hearts.js";
+import { hearts } from "./hearts.js";
 import { change, direction, money, roundMoney } from "./money.js";
 import { chip, make, part, tip } from "./page.js";
 import { PLACES } from "./play.js";
@@ -58,13 +58,13 @@ function waits(race) {
 export const whyLost = (result, rules) => ({
   question: "Your answer to the Joker was wrong.",
   danger: `Your money fell below ${roundMoney(rules.line)}.`,
-  bots: "You did not reach the goal.",
+  bots: `You were ahead of ${result.beaten}. You needed ${result.bots}.`,
 }[result.why]);
 
 const fact = (label, ...value) => make("p", { class: "between fact" }, make("span", { class: "quiet" }, label), make("b", {}, value));
 
 /** The question again, with the right answer and with mine. */
-const missed = (question, names) => make("section", { class: "card", "aria-label": "Why you lost a heart" },
+const missed = (question, names) => make("section", { class: "card", "aria-label": "Why you lost a life" },
   make("p", {}, make("b", {}, questionText(question))),
   [["Right answer", question.answer], ["Your answer", question.given]].map(([label, slot]) => make("div", { class: "fact" },
     make("p", { class: "between" }, make("span", { class: "quiet" }, label), make("b", {}, names[slot])),
@@ -72,22 +72,23 @@ const missed = (question, names) => make("section", { class: "card", "aria-label
 
 /** Was the goal reached? If not, what happened and which stock cost the most. */
 function aboutHearts(result, rules) {
-  if (result.kept === null) return []; // Played by older rules
+  if (result.passed === null) return []; // Played by older rules
   const left = make("div", { class: "big-hearts" }, hearts(result.hearts, rules.hearts));
-  if (result.kept) return [make("section", { class: "card center" }, left, make("p", {}, make("b", {}, "Goal reached. You keep your heart.")))];
+  if (result.passed) return [make("section", { class: "card center" }, left, make("h2", { class: "verdict" }, `Level ${result.level} passed!`),
+    make("p", {}, `You finished ${PLACES[result.place - 1]}, ahead of ${result.beaten} ${result.beaten === 1 ? "bot" : "bots"}.`))];
   const total = make("span", { class: direction(result.profit) }, money(result.total));
   if (result.question) return [
-    make("section", { class: "card center lost" }, left, make("h2", { class: "place" }, "You lost a heart"),
+    make("section", { class: "card center lost" }, left, make("h2", { class: "verdict" }, "You lost a life"),
       make("p", {}, make("b", {}, whyLost(result, rules)))),
     missed(result.question, result.names),
   ];
   return [
-    make("section", { class: "card center lost" }, left, make("h2", { class: "place" }, "You lost a heart"),
+    make("section", { class: "card center lost" }, left, make("h2", { class: "verdict" }, "You lost a life"),
       make("p", {}, make("b", {}, whyLost(result, rules)))),
-    make("section", { class: "card", "aria-label": "Why you lost a heart" },
+    make("section", { class: "card", "aria-label": "Why you lost a life" },
       fact(`Day ${result.day}, your money`, total),
-      result.why === "danger" ? fact("Danger line", money(rules.line)) : make("p", { class: "fact" }, make("span", { class: "quiet" }, "The goal: "), make("b", {}, goalText(rules))),
-      fact("AI bots beaten", `${result.beaten} of ${result.race.length - 1}`),
+      result.why === "danger" ? fact("Danger line", money(rules.line)) : fact("Bots you needed to beat", String(result.bots)),
+      fact("Bots you were ahead of", String(result.beaten)),
       result.worst === null ? null : fact(`Cost you the most: ${result.worst.name}`, make("span", { class: "down" }, change(result.worst.profit)))),
   ];
 }

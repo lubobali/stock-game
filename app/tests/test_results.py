@@ -12,8 +12,6 @@ from psycopg_pool import ConnectionPool
 from stock_app.game import Games
 from stock_app.market import read_round
 
-pytestmark = pytest.mark.cash_is_fine
-
 ANA = {"X-Forwarded-User": "ana"}
 BEN = {"X-Forwarded-User": "ben"}
 
@@ -56,10 +54,10 @@ def play(
     moves: dict[int, list[tuple[str, str, int]]],
     last: int = 29,
 ) -> None:
-    client.post("/api/start", json={"level": level})
+    client.post("/api/start", json={"step": level})
     for day in range(1, last + 1):
         orders = [{"slot": a, "side": b, "shares": c} for a, b, c in moves.get(day, [])]
-        body = {"level": level, "day": day, "orders": orders}
+        body = {"step": level, "day": day, "orders": orders}
         assert client.post("/api/play", json=body).status_code == 200
 
 
@@ -80,9 +78,10 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
             [problem, day],
         )
     play(client, 1, {1: [("A", "buy", 10), ("B", "buy", 5)], 2: [("A", "sell", 4)]})
-    result = client.get("/api/result?level=1").json()
+    result = client.get("/api/result?step=1").json()
     random = result.pop("random")
     assert result == {
+        "step": 1,
         "level": 1,
         "practice": False,
         "first_date": str(date_of(1)),
@@ -115,7 +114,8 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
         ],
         "day": 30,
         "stopped": False,
-        "kept": True,
+        "passed": True,
+        "bots": 1,
         "why": None,
         "question": None,
         "names": dict(zip("ABCDE", NAMES, strict=True)),
@@ -137,8 +137,8 @@ def test_all_scores_calculated_by_hand(client: TestClient, market: psycopg.Conne
     bots(market, 2, 980_000, 1_050_000, 980_000, 995_000)
     play(client, 1, {1: [("A", "buy", 10)], 2: [("A", "sell", 4)]})
     play(client, 2, {1: [("B", "buy", 10)], 2: [("A", "buy", 1)], 3: [("A", "sell", 1)]})
-    client.post("/api/start", json={"level": 3})
-    client.post("/api/skip", json={"level": 3, "day": 1})
+    client.post("/api/start", json={"step": 3})
+    client.post("/api/skip", json={"step": 3, "day": 1})
     place = my_place(client)
     scores = client.get("/api/scores").json()
     # Level 2: B loses 10 x $10, and A is bought for $110 and sold for $120.
@@ -146,8 +146,10 @@ def test_all_scores_calculated_by_hand(client: TestClient, market: psycopg.Conne
         "profit": 16_000 - 9_000,
         "average": 35,  # (1.60% - 0.90%) / 2
         "levels": [
-            {"level": 1, "practice": False, "profit": 16_000, "place": 2, "beaten": 2},
-            {"level": 2, "practice": False, "profit": -9_000, "place": 3, "beaten": 2},
+            {"step": 1, "level": 1, "practice": False, "passed": True}
+            | {"profit": 16_000, "place": 2, "beaten": 2},
+            {"step": 2, "level": 2, "practice": False, "passed": True}
+            | {"profit": -9_000, "place": 3, "beaten": 2},
         ],
         "bots": [
             {"name": "ChatGPT", "won": 1, "tied": 0},
@@ -161,10 +163,10 @@ def test_all_scores_calculated_by_hand(client: TestClient, market: psycopg.Conne
             {"name": NAMES[1], "levels": 1, "trades": 1, "bought": 10, "sold": 0, "left": 10}
             | {"profit": -10_000},
         ],
-        "playing": {"level": 3, "day": 6, "profit": 0, "last_day": 0, "place": place},
+        "playing": {"step": 3, "level": 3, "day": 6, "profit": 0, "last_day": 0, "place": place},
         "game": 1,
         "best": 1,
-        "games": [{"game": 1, "levels": 2, "kept": 2, "profit": 7_000, "over": None}],
+        "games": [{"game": 1, "tries": 2, "passed": 2, "profit": 7_000, "over": None}],
     }
 
 
@@ -177,7 +179,7 @@ def test_the_stocks_together_are_exactly_the_profit(client: TestClient) -> None:
         29: [("E", "sell", 9)],
     }
     play(client, 1, moves)
-    result = client.get("/api/result?level=1").json()
+    result = client.get("/api/result?step=1").json()
     assert sum(stock["profit"] for stock in result["stocks"]) == result["profit"] != 0
     for number, slot in enumerate(SLOTS):
         ordered = [order for orders in moves.values() for order in orders if order[0] == slot]
@@ -189,16 +191,17 @@ def test_the_stocks_together_are_exactly_the_profit(client: TestClient) -> None:
 
 
 def test_the_open_level_shows_the_profit_so_far(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
+    client.post("/api/start", json={"step": 1})
     order = {"slot": "A", "side": "buy", "shares": 40}
-    client.post("/api/play", json={"level": 1, "day": 1, "orders": [order]})
+    client.post("/api/play", json={"step": 1, "day": 1, "orders": [order]})
     assert client.get("/api/scores").json()["playing"]["last_day"] != 0
-    client.post("/api/skip", json={"level": 1, "day": 2})
+    client.post("/api/skip", json={"step": 1, "day": 2})
     before = client.get("/api/state").json()["today"]["profit"]
-    now = client.post("/api/play", json={"level": 1, "day": 7, "orders": []}).json()["today"]
+    now = client.post("/api/play", json={"step": 1, "day": 7, "orders": []}).json()["today"]
     scores = client.get("/api/scores").json()
     assert now["profit"] != 0
     assert scores["playing"] == {
+        "step": 1,
         "level": 1,
         "day": now["day"],
         "profit": now["profit"],
@@ -212,11 +215,11 @@ def test_the_open_level_shows_the_profit_so_far(client: TestClient) -> None:
 def test_the_last_day_calculated_by_hand(client: TestClient, market: psycopg.Connection) -> None:
     """10 of A win $10 each on day 2. Then 4 are sold, and 6 win $10 each on day 3."""
     easy_prices(market)
-    client.post("/api/start", json={"level": 1})
+    client.post("/api/start", json={"step": 1})
     found = [client.get("/api/scores").json()["playing"]]
     for day, side, shares in ((1, "buy", 10), (2, "sell", 4)):
         order = {"slot": "A", "side": side, "shares": shares}
-        client.post("/api/play", json={"level": 1, "day": day, "orders": [order]})
+        client.post("/api/play", json={"step": 1, "day": day, "orders": [order]})
         found.append(client.get("/api/scores").json()["playing"])
     assert [one["last_day"] for one in found] == [None, 10_000, 6_000]
     assert [one["profit"] for one in found] == [0, 10_000, 16_000]
@@ -228,11 +231,11 @@ def test_the_score_is_finished_levels_and_the_open_one(
     """Level 1 is +$160. On level 2, 10 of B fall from $100 to $90: -$100. Together +$60."""
     easy_prices(market)
     play(client, 1, {1: [("A", "buy", 10)], 2: [("A", "sell", 4)]})
-    client.post("/api/start", json={"level": 2})
+    client.post("/api/start", json={"step": 2})
     order = {"slot": "B", "side": "buy", "shares": 10}
-    client.post("/api/play", json={"level": 2, "day": 1, "orders": [order]})
+    client.post("/api/play", json={"step": 2, "day": 1, "orders": [order]})
     assert client.get("/api/scores").json()["profit"] == 16_000
-    client.post("/api/skip", json={"level": 2, "day": 2})
+    client.post("/api/skip", json={"step": 2, "day": 2})
     scores = client.get("/api/scores").json()
     assert scores["playing"]["profit"] == -10_000
     assert scores["profit"] == 6_000
@@ -274,7 +277,7 @@ def test_only_the_perfect_result_is_100_percent(
     play(client, 1, {1: [("A", "buy", 90)]})
     for best, possible in ((1_180_000, 10_000), (1_180_001, 9_999), (1_270_000, 6_667)):
         market.execute("UPDATE market.perfect_answers SET total = %s", [best])
-        race = client.get("/api/result?level=1").json()["race"]
+        race = client.get("/api/result?step=1").json()["race"]
         assert [one["possible"] for one in race if one["name"] == "You"] == [possible]
 
 
@@ -286,24 +289,24 @@ def test_a_new_player_has_empty_scores(client: TestClient) -> None:
 
 
 def test_a_level_has_no_result_before_its_end(client: TestClient) -> None:
-    assert client.get("/api/result?level=1").status_code == 404
-    client.post("/api/start", json={"level": 1})
+    assert client.get("/api/result?step=1").status_code == 404
+    client.post("/api/start", json={"step": 1})
     for day in range(1, 26, 5):
-        client.post("/api/skip", json={"level": 1, "day": day})
-        assert client.get("/api/result?level=1").status_code == 404
+        client.post("/api/skip", json={"step": 1, "day": day})
+        assert client.get("/api/result?step=1").status_code == 404
         assert client.get("/api/scores").json()["levels"] == []
     for wrong in ("0", "2", "101", "x"):
-        assert client.get(f"/api/result?level={wrong}").status_code in (404, 422)
+        assert client.get(f"/api/result?step={wrong}").status_code in (404, 422)
 
 
 def test_the_result_of_another_player_is_private(client: TestClient) -> None:
     play(client, 1, {1: [("A", "buy", 10)]})
-    assert client.get("/api/result?level=1").status_code == 200
-    assert client.get("/api/result?level=1", headers=BEN).status_code == 404
+    assert client.get("/api/result?step=1").status_code == 200
+    assert client.get("/api/result?step=1", headers=BEN).status_code == 404
     assert client.get("/api/scores", headers=BEN).json()["levels"] == []
     assert client.get("/api/scores?player=ana", headers=BEN).json()["levels"] == []
     nobody = {"X-Forwarded-User": ""}
-    for path in ("scores", "result?level=1"):
+    for path in ("scores", "result?step=1"):
         assert client.get(f"/api/{path}", headers=nobody).status_code == 401
 
 
@@ -311,10 +314,10 @@ def test_old_scores_keep_their_prices_and_bots(
     client: TestClient, market: psycopg.Connection
 ) -> None:
     play(client, 1, {1: [("A", "buy", 10)]})
-    before = client.get("/api/result?level=1").json(), client.get("/api/scores").json()
+    before = client.get("/api/result?step=1").json(), client.get("/api/scores").json()
     add_prices(market, "prices-2", change=700)
     add_ai_results(market, "ai-2", change=700)
-    after = client.get("/api/result?level=1").json(), client.get("/api/scores").json()
+    after = client.get("/api/result?step=1").json(), client.get("/api/scores").json()
     assert after == before
 
 
@@ -325,13 +328,13 @@ def test_a_result_without_its_perfect_answer_is_an_error(
     play(client, 1, {})
     market.execute("UPDATE market.perfect_answers SET round_id = 'other' WHERE level = 1")
     with pytest.raises(LookupError):
-        client.get("/api/result?level=1")
+        client.get("/api/result?step=1")
 
 
 def test_the_state_says_if_there_are_scores(client: TestClient) -> None:
     assert client.get("/api/state").json()["scores"] is None
     play(client, 1, {1: [("A", "buy", 10)]})
-    total = client.get("/api/result?level=1").json()["profit"]
-    assert client.get("/api/state").json()["scores"] == {"levels": 1, "profit": total}
-    client.post("/api/start", json={"level": 2})
-    assert client.get("/api/state").json()["scores"] == {"levels": 1, "profit": total}
+    total = client.get("/api/result?step=1").json()["profit"]
+    assert client.get("/api/state").json()["scores"] == {"tries": 1, "passed": 1, "profit": total}
+    client.post("/api/start", json={"step": 2})
+    assert client.get("/api/state").json()["scores"] == {"tries": 1, "passed": 1, "profit": total}

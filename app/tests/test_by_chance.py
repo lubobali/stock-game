@@ -10,12 +10,12 @@ from fastapi.testclient import TestClient
 from made_up_market import NAMES, add_ai_results, add_prices
 from psycopg_pool import ConnectionPool
 from stock_engine.play import Order
+from test_hearts import bots
 
 from stock_app.game import Games
 from stock_app.progress import Progress
 from stock_app.web import create_app
 
-pytestmark = pytest.mark.cash_is_fine
 LEVELS = 6
 
 
@@ -27,7 +27,7 @@ def six_levels(market: psycopg.Connection) -> psycopg.Connection:
 
 
 def by_chance(pool: ConnectionPool, seed: int) -> Games:
-    games = KnowsAll(pool, 0, Random(seed).randrange)
+    games = KnowsAll(pool, Random(seed).randrange)
     games.create_tables()
     return games
 
@@ -49,11 +49,18 @@ def test_every_set_can_be_the_first_one(
 
 
 def test_no_set_comes_twice_in_a_game(pool: ConnectionPool, six_levels: psycopg.Connection) -> None:
+    """Set 1 costs a heart, the others are passed. So a game with set 1 needs all six."""
+    for level in range(1, LEVELS + 1):
+        bots(six_levels, *[2_000_000 if level == 1 else 1] * 4, level=level)
     games = by_chance(pool, 2)
-    for n in range(8):
-        assert sorted(play(games, f"player {n}", step) for step in range(1, LEVELS + 1)) == [
-            *range(1, LEVELS + 1)
-        ]
+    lengths = set()
+    for n in range(24):
+        found: list[int] = []
+        while found.count(1) + 5 > len(found):
+            found.append(play(games, f"player {n}", len(found) + 1))
+        assert len(set(found)) == len(found)
+        lengths.add(len(found))
+    assert lengths == {5, 6}
 
 
 def test_sets_that_the_player_never_saw_come_first(
@@ -97,7 +104,7 @@ def ask(pool: ConnectionPool, games: Games) -> Ask:
     """The server starts again for every question, so nothing can stay only in its memory."""
 
     def get(path: str) -> dict:
-        app = create_app(Progress(pool), pool, KnowsAll(pool, 0, Random(99).randrange))
+        app = create_app(Progress(pool), pool, KnowsAll(pool, Random(99).randrange))
         with TestClient(app, headers={"X-Forwarded-User": "ana"}) as client:
             return client.get(f"/api/{path}").json()
 
@@ -124,11 +131,11 @@ def test_the_result_has_the_same_rows(pool: ConnectionPool, games: Games, ask: A
     games.start("ana", 1)
     games.play("ana", 1, 1, [Order("B", "buy", 7), Order("D", "buy", 3)])
     to_the_end(games, "ana", 1)
-    plain = ask("result?level=1")["stocks"]
+    plain = ask("result?step=1")["stocks"]
     assert [stock["bought"] for stock in plain] == [0, 7, 0, 3, 0]
     with pool.connection() as connection:
         connection.execute("UPDATE game.level_starts SET rows = 'DBEAC'")
-    assert ask("result?level=1")["stocks"] == [plain["ABCDE".index(slot)] for slot in "DBEAC"]
+    assert ask("result?step=1")["stocks"] == [plain["ABCDE".index(slot)] for slot in "DBEAC"]
 
 
 @pytest.mark.parametrize("wrong", ["ABCD", "ABCDD", "ABCDEF", "abcde", ""])

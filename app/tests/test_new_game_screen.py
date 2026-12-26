@@ -1,17 +1,17 @@
-"""Game Over, "You survived" and a new game, in a real browser."""
+"""Game Over, "You won" and a new game, in a real browser."""
 
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from clicks import COMPUTER, IPHONE, SMALL_PHONE, Open, click, me, on_day
 from playwright.sync_api import Browser, Page, expect
+from test_hearts import bots
 from test_new_game import five_levels, play
 
 from stock_app.game import Games
 
 __all__ = ["five_levels"]  # A fixture. Pytest finds it by its name.
 
-pytestmark = pytest.mark.cash_is_fine
 
 FITS = """() => document.documentElement.scrollWidth <= innerWidth
     && [...document.querySelectorAll(".card, .level, .over, .quote")]
@@ -37,20 +37,20 @@ def last_day(games: Games, five_levels: psycopg.Connection, open_game: Open) -> 
 def test_the_last_heart_brings_game_over_and_a_new_game(last_day: Page, games: Games) -> None:
     page = last_day
     click(page, "Skip 4 days")
-    expect(page.locator(".breaking")).to_contain_text("You lost a heart")
+    expect(page.locator(".breaking")).to_contain_text("You lost a life")
     page.locator(".breaking").click()
     expect(page.locator(".game-over")).to_contain_text("Over")
     expect(page.locator(".game-over")).to_contain_text("The market got you this time")
     page.locator(".game-over").click()
     expect(page.locator("#alerts")).to_be_empty()
     end = page.get_by_role("region", name="The end of this game")
-    expect(end).to_contain_text("You lost your last heart in level 3.")
-    expect(page.get_by_role("region", name="Why you lost a heart")).to_be_visible()
-    expect(page.get_by_role("button", name="Play level")).to_have_count(0)
+    expect(end).to_contain_text("You lost your last life in level 1.")
+    expect(page.get_by_role("region", name="Why you lost a life")).to_be_visible()
+    expect(page.get_by_role("button", name="level 1")).to_have_count(0)
     click(page, "New game")
     on_day(page, 1)
     expect(page.locator(".money")).to_contain_text("Level 1")
-    expect(page.locator("#screen .hearts").first).to_have_accessible_name("3 of 3 hearts")
+    expect(page.locator("#screen .hearts").first).to_have_accessible_name("3 of 3 lives")
     assert (me(games).game, me(games).step, me(games).level) == (2, 1, 4)
     click(page, "Next day")
     on_day(page, 2)
@@ -79,13 +79,17 @@ def test_the_home_screen_offers_a_new_game(
     on_day(page, 1)
 
 
-def test_a_player_who_survives_can_play_again(games: Games, open_game: Open) -> None:
-    almost(games, 3)
+def test_a_player_who_wins_can_play_again(
+    games: Games, five_levels: psycopg.Connection, open_game: Open
+) -> None:
+    for level in range(1, 6):
+        bots(five_levels, 1, 1, 1, 1, level=level)
+    almost(games, 5)
     page = open_game(IPHONE)
     click(page, "Skip 4 days")
     end = page.get_by_role("region", name="The end of this game")
-    expect(end).to_contain_text("You survived!")
-    expect(end).to_contain_text("All 3 levels, and you still have 3 of 3 hearts.")
+    expect(end).to_contain_text("You won!")
+    expect(end).to_contain_text("All 5 levels passed, and you still have 3 of 3 lives.")
     expect(page.locator("#alerts")).to_be_empty()
     click(page, "New game")
     on_day(page, 1)
@@ -100,7 +104,7 @@ def test_an_older_result_does_not_say_game_over(
     page = open_game(IPHONE)
     click(page, "My scores")
     page.locator(".level").first.click()
-    expect(page.get_by_text("Level 1 is finished")).to_be_visible()
+    expect(page.get_by_text("Level 1 is finished", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="The end of this game")).to_have_count(0)
 
 
@@ -116,8 +120,8 @@ def test_my_scores_has_all_games(
     page.locator(".games .level", has_text="Game 1").click()
     expect(page.get_by_role("heading", name="My scores: game 1")).to_be_visible()
     expect(page.locator(".games")).to_contain_text("Game Over")
-    page.locator(".levels:not(.games) .level", has_text="Level 2").click()
-    expect(page.get_by_text("Level 2 is finished")).to_be_visible()
+    page.locator(".levels:not(.games) .level", has_text="life lost").nth(1).click()
+    expect(page.get_by_text("Level 1 is finished")).to_be_visible()
     click(page, "My scores")
     expect(page.get_by_role("heading", name="My scores: game 1")).to_be_visible()
     click(page, "Continue level 1")

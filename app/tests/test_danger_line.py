@@ -131,17 +131,18 @@ def test_everybody_is_compared_on_the_day_of_the_stop(
     app = create_app(Progress(pool), pool, falling)
     with TestClient(app, headers={"X-Forwarded-User": "ana"}) as client:
         state, scores = client.get("/api/state").json(), client.get("/api/scores").json()
-        result = client.get("/api/result?level=1").json()
-    assert (state["today"], state["next_level"], state["finished_level"]) == (None, 2, 1)
-    assert state["scores"] == {"levels": 1, "profit": -50_001}
+        result = client.get("/api/result?step=1").json()
+    assert (state["today"], state["next_step"], state["finished_step"]) == (None, 2, 1)
+    assert state["scores"] == {"tries": 1, "passed": 0, "profit": -50_001}
     assert scores["levels"] == [
-        {"level": 1, "practice": False, "profit": -50_001, "place": 4, "beaten": 1}
+        {"step": 1, "level": 1, "practice": False, "passed": False}
+        | {"profit": -50_001, "place": 4, "beaten": 1}
     ]
     assert {one["name"]: one["total"] for one in result["race"]}["Grok"] == 940_000
     assert result["stocks"][0]["profit"] == -50_001
     assert result["stocks"][0]["left"] == 1
     assert (result["day"], result["last_date"]) == (4, date_of(4).isoformat())
-    assert (result["stopped"], result["kept"], result["hearts"]) == (True, False, 2)
+    assert (result["stopped"], result["passed"], result["hearts"]) == (True, False, 2)
     assert result["worst"] == {"name": NAMES[0], "profit": -50_001}
 
 

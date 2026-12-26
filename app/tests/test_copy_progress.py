@@ -11,10 +11,9 @@ from clicks import to_the_end
 from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
 from psycopg_pool import ConnectionPool
 from stock_engine.play import Order
+from test_hearts import bots
 
 from stock_app.game import Games
-
-pytestmark = pytest.mark.cash_is_fine
 
 STRANGE = "strange \"name\", with\nnew line and 'quotes' \\ é"
 
@@ -79,9 +78,14 @@ def test_a_copy_brings_everything_back_and_the_game_goes_on(
 
 
 def test_a_copy_with_two_games_comes_back(
-    games: Games, pool: ConnectionPool, settings: dict[str, str], tmp_path: Path
+    games: Games,
+    market: psycopg.Connection,
+    pool: ConnectionPool,
+    settings: dict[str, str],
+    tmp_path: Path,
 ) -> None:
-    for level in (1, 2, 3):  # Doing nothing survives here, so game 1 is won.
+    for level in (1, 2, 3):  # Doing nothing beats nobody, so game 1 is lost.
+        bots(market, *[2_000_000] * 4, level=level)
         games.start("ana", level)
         for day in range(1, 30, 5):
             games.skip("ana", level, day)

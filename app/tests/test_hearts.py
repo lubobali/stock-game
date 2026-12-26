@@ -11,10 +11,8 @@ from stock_engine.play import Order
 from test_danger_line import price
 
 from stock_app.game import Games
-from stock_app.rules import DANGER_LINE, Ended, why_lost
+from stock_app.rules import DANGER_LINE, Ended
 from stock_app.saves import ended_levels
-
-pytestmark = pytest.mark.cash_is_fine
 
 Ask = Callable[[], dict]
 
@@ -48,39 +46,19 @@ def wait(games: Games, level: int, player: str = "ana") -> None:
         games.skip(player, level, day)
 
 
-@pytest.mark.parametrize(
-    ("total", "beaten", "why"),
-    [
-        (1_010_000, 0, None),  # $100 of profit is enough.
-        (1_009_999, 1, "bots"),
-        (1_000_000, 1, "bots"),
-        (1_000_000, 2, None),
-        (990_000, 2, None),
-        (990_000, 1, "bots"),
-        (DANGER_LINE, 2, None),
-        (DANGER_LINE - 1, 4, "danger"),
-        (DANGER_LINE - 1, 0, "danger"),  # Both happened, and it is one event.
-    ],
-)
-def test_when_a_heart_is_lost(total: int, beaten: int, why: str | None) -> None:
-    assert why_lost(total, beaten) == why
-
-
 def test_a_new_player_has_3_hearts(state: Ask) -> None:
     assert state()["hearts"] == 3
     assert state()["rules"] == {
         "hearts": 3,
         "line": 950_000,
-        "bots": 2,
-        "profit": 10_000,
-        "first_buy": 0,
+        "bots": [1, 2, 3, 4, 4],
     }
 
 
 def test_a_missed_goal_costs_one_heart(
     games: Games, market: psycopg.Connection, state: Ask
 ) -> None:
-    bots(market, 1_000_000, 1_000_000, 1_000_000, 999_999)  # A tie is not a win.
+    bots(market, *[1_000_000] * 4)  # A tie is not a win.
     games.start("ana", 1)
     assert state()["hearts"] == 3
     wait(games, 1)
@@ -90,10 +68,10 @@ def test_a_missed_goal_costs_one_heart(
     assert state()["hearts"] == 2
 
 
-def test_two_beaten_bots_keep_the_heart(
+def test_one_beaten_bot_keeps_the_heart(
     games: Games, market: psycopg.Connection, state: Ask
 ) -> None:
-    bots(market, 1_000_000, 1_000_000, 999_999, 999_999)
+    bots(market, 1_000_000, 1_000_000, 1_000_000, 999_999)
     wait(games, 1)
     assert state()["hearts"] == 3
 
@@ -126,7 +104,7 @@ def test_every_player_has_own_hearts(games: Games, market: psycopg.Connection, s
     for player in ("aaa", "ana", "ben"):
         wait(games, 1, player)
     assert state()["hearts"] == 2
-    assert state()["scores"]["levels"] == 1
+    assert state()["scores"]["tries"] == 1
 
 
 @pytest.mark.parametrize(
@@ -147,10 +125,3 @@ def test_how_far_the_line_is(
     games.play("ana", 1, 1, [Order("A", "buy", 1)])
     today = state()["today"]
     assert (today["left"], today["close"]) == (left, close)
-
-
-def test_is_the_goal_reached_today(games: Games, market: psycopg.Connection, state: Ask) -> None:
-    games.start("ana", 1)
-    assert state()["today"]["goal"] is False  # Everybody has the same money.
-    bots(market, 1_000_001, 999_999, 1_000_000, 999_999, day=1)
-    assert state()["today"]["goal"] is True

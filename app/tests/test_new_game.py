@@ -12,9 +12,8 @@ from psycopg_pool import ConnectionPool
 from test_hearts import bots, wait
 
 from stock_app.game import Games, MovedError
-from stock_app.position import Position
+from stock_app.position import Position, RefusedError
 
-pytestmark = pytest.mark.cash_is_fine
 Get = Callable[[str], dict]
 
 
@@ -95,9 +94,11 @@ def test_another_player_changes_nothing(games: Games, five_levels: psycopg.Conne
     assert games.start("ana", 1).level == 1
 
 
-def test_all_levels_with_a_heart_left_is_won(games: Games, get: Get) -> None:
-    """Doing nothing beats two or more bots in all three made-up levels."""
-    for step in (1, 2, 3):
+def test_all_levels_with_a_heart_left_is_won(
+    games: Games, five_levels: psycopg.Connection, get: Get
+) -> None:
+    for step in range(1, 6):
+        bots(five_levels, 1, 1, 1, 1, level=step)
         assert get("state")["over"] is None
         play(games, step)
     state = get("state")
@@ -107,10 +108,24 @@ def test_all_levels_with_a_heart_left_is_won(games: Games, get: Get) -> None:
 def test_the_last_heart_in_the_last_level_is_lost(
     games: Games, market: psycopg.Connection, get: Get
 ) -> None:
-    for level in (1, 2, 3):
-        bots(market, *[1_100_000] * 4, level=level)
-    lose(games)
-    assert get("state")["over"] == "lost"
+    """Four levels passed, and three times too few bots in level 5."""
+    add_prices(market, "prices-7", levels=7, change=10)
+    add_ai_results(market, "ai-7", levels=7, change=10)
+    for level in range(1, 8):
+        bots(market, *[1 if level < 5 else 1_100_000] * 4, level=level)
+        assert get("state")["over"] is None
+        play(games, level)
+    state = get("state")
+    assert (state["over"], state["scores"]["passed"], state["scores"]["tries"]) == ("lost", 4, 7)
+
+
+def test_a_game_without_more_sets_says_so(games: Games, get: Get) -> None:
+    """The made-up market has 3 sets. The real one has 100, and a game needs 7 at most."""
+    for step in (1, 2, 3):
+        play(games, step)
+    assert get("state")["over"] is None
+    with pytest.raises(RefusedError, match="no more stocks"):
+        games.start("ana", 4)
 
 
 def test_no_new_game_in_the_middle(games: Games, five_levels: psycopg.Connection) -> None:
@@ -150,11 +165,11 @@ def test_the_scores_show_one_game_at_a_time(
     play(games, 1, 2)
     games.start("ana", 2, 2)
     new, old = get("scores"), get("scores?game=1")
-    assert (new["game"], [one["level"] for one in new["levels"]]) == (2, [1])
-    assert (old["game"], [one["level"] for one in old["levels"]]) == (1, [1, 2, 3])
+    assert (new["game"], [one["step"] for one in new["levels"]]) == (2, [1])
+    assert (old["game"], [one["step"] for one in old["levels"]]) == (1, [1, 2, 3])
     assert (new["playing"]["level"], old["playing"]) == (2, None)
     assert new["games"] == old["games"]
-    assert [(one["game"], one["levels"], one["kept"], one["over"]) for one in new["games"]] == [
+    assert [(one["game"], one["tries"], one["passed"], one["over"]) for one in new["games"]] == [
         (2, 1, 1, None),
         (1, 3, 0, "lost"),
     ]
@@ -167,9 +182,9 @@ def test_the_result_is_of_the_right_game(
     lose(games)
     bots(five_levels, 1, 1, 1, 1, level=4)
     play(games, 1, 2)
-    old, new = get("result?level=1"), get("result?level=1&game=2")
-    assert (old["kept"], old["hearts"], old["beaten"]) == (False, 2, 0)
-    assert (new["kept"], new["hearts"], new["beaten"]) == (True, 3, 4)
+    old, new = get("result?step=1"), get("result?step=1&game=2")
+    assert (old["passed"], old["hearts"], old["beaten"]) == (False, 2, 0)
+    assert (new["passed"], new["hearts"], new["beaten"]) == (True, 3, 4)
 
 
 def test_games_from_before_this_change_open(
@@ -179,8 +194,8 @@ def test_games_from_before_this_change_open(
     wait(games, 1)
     games.start("ana", 2)
     games.skip("ana", 2, 1)
-    before = (get("state"), get("result?level=1"), get("scores"), now(games))
+    before = (get("state"), get("result?step=1"), get("scores"), now(games))
     market.execute("ALTER TABLE game.level_starts DROP COLUMN step")
     games.create_tables()
-    assert (get("state"), get("result?level=1"), get("scores"), now(games)) == before
+    assert (get("state"), get("result?step=1"), get("scores"), now(games)) == before
     assert games.skip("ana", 2, 6).day == 11

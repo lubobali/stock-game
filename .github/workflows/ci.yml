@@ -138,9 +138,9 @@ jobs:
         python: ["3.11", "3.12"]
         # Three parts at the same time. The last one runs every test that is not in the others.
         part:
-          - { name: play screens, tests: tests/test_hearts_screen.py tests/test_screen.py tests/test_must_own_screen.py }
+          - { name: play screens, tests: tests/test_hearts_screen.py tests/test_screen.py }
           - { name: other screens, tests: tests/test_stock_screen.py tests/test_score_screens.py tests/test_new_game_screen.py tests/test_joker_screen.py }
-          - { name: all other tests, tests: --ignore=tests/test_hearts_screen.py --ignore=tests/test_screen.py --ignore=tests/test_must_own_screen.py --ignore=tests/test_stock_screen.py --ignore=tests/test_score_screens.py --ignore=tests/test_new_game_screen.py --ignore=tests/test_joker_screen.py }
+          - { name: all other tests, tests: --ignore=tests/test_hearts_screen.py --ignore=tests/test_screen.py --ignore=tests/test_stock_screen.py --ignore=tests/test_score_screens.py --ignore=tests/test_new_game_screen.py --ignore=tests/test_joker_screen.py }
     env:
       UV_PYTHON: ${{ matrix.python }}
     defaults:

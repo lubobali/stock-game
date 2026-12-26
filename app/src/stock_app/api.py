@@ -15,7 +15,7 @@ from stock_app.position import Position, RefusedError
 from stock_app.results import Result, show_result
 from stock_app.saves import all_ended, ended_levels
 from stock_app.scores import Scores, show_scores
-from stock_app.views import State, show_state
+from stock_app.state import State, show_state
 
 Slot = Literal["A", "B", "C", "D", "E"]
 
@@ -25,10 +25,10 @@ class Asked(BaseModel):
 
 
 class Start(Asked):
-    """`level` is the number on the screen. A page from before there were games sends no `game`."""
+    """`step` is the number of the try in this game. Every click names it, and most name the day."""
 
     game: int = 1
-    level: int
+    step: int
 
 
 class Skip(Start):
@@ -64,7 +64,7 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Ga
         with pool.connection() as connection:
             last = 0 if now is None else now.step if now.finished else now.step - 1
             ended = ended_levels(connection, player, now.game, last) if now and last else []
-            return show_state(connection, now, ended, games.first_buy)
+            return show_state(connection, now, ended)
 
     def after(
         player: str, response: Response, click: Callable[[], Position]
@@ -83,21 +83,21 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Ga
         return show(player, games.position(player))
 
     @router.get("/history")
-    def history(player: Player, level: int, day: int, slot: Slot, game: int = 1) -> History:
+    def history(player: Player, step: int, day: int, slot: Slot, game: int = 1) -> History:
         """All prices of one stock up to today, if the player is really on this day."""
         now = games.position(player)
-        if not (now and now.playing and (now.game, now.step, now.day) == (game, level, day)):
+        if not (now and now.playing and (now.game, now.step, now.day) == (game, step, day)):
             raise HTTPException(409, "The game is on another day.")
         with pool.connection() as connection:
             return show_history(connection, now, slot)
 
     @router.get("/result")
-    def result(player: Player, level: int, game: int = 1) -> Result:
+    def result(player: Player, step: int, game: int = 1) -> Result:
         """Only of a level that this player has finished."""
         for done in games.levels(player, game):
-            if done.step == level and done.finished:
+            if done.step == step and done.finished:
                 with pool.connection() as connection:
-                    ended = ended_levels(connection, player, game, level)
+                    ended = ended_levels(connection, player, game, step)
                     return show_result(connection, done, ended)
         raise HTTPException(404, "This level is not finished.")
 
@@ -113,7 +113,7 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Ga
 
     @router.post("/start", response_model=State, dependencies=ours)
     def start(asked: Start, player: Player, response: Response) -> State | JSONResponse:
-        return after(player, response, lambda: games.start(player, asked.level, asked.game))
+        return after(player, response, lambda: games.start(player, asked.step, asked.game))
 
     @router.post("/play", response_model=State, dependencies=ours)
     def play(asked: Play, player: Player, response: Response) -> State | JSONResponse:
@@ -121,7 +121,7 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Ga
         return after(
             player,
             response,
-            lambda: games.play(player, asked.level, asked.day, orders, asked.game),
+            lambda: games.play(player, asked.step, asked.day, orders, asked.game),
         )
 
     @router.post("/answer", response_model=State, dependencies=ours)
@@ -130,13 +130,13 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Ga
         return after(
             player,
             response,
-            lambda: games.answer(player, asked.level, asked.day, asked.slot, asked.game),
+            lambda: games.answer(player, asked.step, asked.day, asked.slot, asked.game),
         )
 
     @router.post("/skip", response_model=State, dependencies=ours)
     def skip(asked: Skip, player: Player, response: Response) -> State | JSONResponse:
         return after(
-            player, response, lambda: games.skip(player, asked.level, asked.day, asked.game)
+            player, response, lambda: games.skip(player, asked.step, asked.day, asked.game)
         )
 
     return router

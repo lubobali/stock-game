@@ -12,7 +12,6 @@ from stock_app.game import Games, MovedError
 from stock_app.progress import Progress
 from stock_app.web import create_app
 
-pytestmark = pytest.mark.cash_is_fine
 ANA = {"X-Forwarded-User": "ana"}
 
 
@@ -39,7 +38,7 @@ def test_an_old_open_level_does_not_block_a_new_game(client: TestClient, games: 
     state = client.get("/api/state").json()
     assert (state["today"], state["over"]) == (None, "old")
     assert (state["next_game"], state["next_level"], state["hearts"]) == (2, 1, 3)
-    assert state["finished_level"] is None  # Level 3 was never finished.
+    assert state["finished_step"] is None  # Level 3 was never finished.
     for click in (lambda: games.skip("ana", 3, 6), lambda: games.play("ana", 3, 6, [])):
         with pytest.raises(MovedError):
             click()
@@ -73,14 +72,15 @@ def test_an_old_finished_game_does_not_block_a_new_one(
 
 
 def test_old_results_can_be_read_and_have_no_verdict(client: TestClient) -> None:
-    result = client.get("/api/result?level=1").json()
-    assert (result["kept"], result["why"], result["question"]) == (None, None, None)
+    result = client.get("/api/result?step=1").json()
+    assert (result["passed"], result["why"], result["bots"]) == (None, None, None)
+    assert result["question"] is None
     assert (result["total"], result["day"]) == (1_000_000, 30)
     scores = client.get("/api/scores").json()
     assert [one["level"] for one in scores["levels"]] == [1, 2]
     assert scores["playing"] is None
-    assert [(one["game"], one["kept"], one["over"]) for one in scores["games"]] == [(1, 0, "old")]
-    assert client.get("/api/history?level=3&day=6&slot=A").status_code == 409
+    assert [(one["game"], one["passed"], one["over"]) for one in scores["games"]] == [(1, 0, "old")]
+    assert client.get("/api/history?step=3&day=6&slot=A").status_code == 409
 
 
 def test_a_level_that_fell_below_the_line_long_ago(
@@ -88,8 +88,8 @@ def test_a_level_that_fell_below_the_line_long_ago(
 ) -> None:
     old.execute("DELETE FROM game.days WHERE level = 2 AND day > 4")
     old.execute("UPDATE game.level_results SET total = 940000 WHERE level = 2")
-    result = client.get("/api/result?level=2").json()
-    assert (result["stopped"], result["day"], result["kept"]) == (True, 5, None)
+    result = client.get("/api/result?step=2").json()
+    assert (result["stopped"], result["day"], result["passed"]) == (True, 5, None)
 
 
 def test_the_helper_did_not_answer_old_levels(client: TestClient, games: Games) -> None:

@@ -17,4 +17,4 @@ export const stockList = (stocks) =>
       make("p", { class: "between" }, make("b", {}, stock.name),
         make("b", { class: direction(stock.profit) }, change(stock.profit))),
       make("p", { class: "quiet small" }, story(stock),
-        stock.levels > 1 ? ` (${stock.levels} levels)` : null))));
+        stock.levels > 1 ? ` (${stock.levels} tries)` : null))));

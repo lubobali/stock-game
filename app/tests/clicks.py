@@ -98,5 +98,5 @@ def to_the_end(games: Games, player: str, step: int, game: int = 1) -> Position:
 
 
 def app_in_order(pool: ConnectionPool) -> FastAPI:
-    """The server without chance and without questions. Waiting with cash is allowed."""
-    return create_app(Progress(pool), pool, KnowsAll(pool, 0, in_order))
+    """The server without chance and without questions."""
+    return create_app(Progress(pool), pool, KnowsAll(pool, in_order))

@@ -24,7 +24,7 @@ ORDER BY price.date
 
 
 class History(Strict):
-    level: int
+    step: int
     day: int
     slot: str
     dates: list[date]
@@ -42,7 +42,7 @@ def show_history(connection: psycopg.Connection, now: Position, slot: str) -> Hi
     if not rows or prices[-1] != now.round.prices_on(now.day)[slot]:
         raise LookupError(f"level {now.level} has another history")
     return History(
-        level=now.step,
+        step=now.step,
         day=now.day,
         slot=slot,
         dates=dates,

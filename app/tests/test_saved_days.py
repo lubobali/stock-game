@@ -8,8 +8,6 @@ from stock_engine.play import Order
 
 from stock_app.game import Games
 
-pytestmark = pytest.mark.cash_is_fine
-
 
 def test_it_counts_the_saved_days(games: Games, market: psycopg.Connection) -> None:
     assert saved_days(market) == 0

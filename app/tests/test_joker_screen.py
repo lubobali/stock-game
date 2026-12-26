@@ -11,8 +11,6 @@ from stock_engine.play import Order
 
 from stock_app.game import Games
 
-pytestmark = pytest.mark.cash_is_fine
-
 FITS = """() => document.documentElement.scrollWidth <= innerWidth
     && [...document.querySelectorAll(".card, .answers button")]
         .every((box) => box.scrollWidth <= box.clientWidth + 1)"""
@@ -20,7 +18,7 @@ FITS = """() => document.documentElement.scrollWidth <= innerWidth
 
 @pytest.fixture
 def site(games: Games, pool: ConnectionPool) -> Games:
-    return Games(pool, 0, in_order)
+    return Games(pool, in_order)
 
 
 def right(games: Games) -> str:
@@ -70,11 +68,11 @@ def test_a_wrong_answer_breaks_a_heart_and_shows_the_right_one(
     answer(page, bad)
     expect(page.locator(".breaking")).to_contain_text("Your answer to the Joker was wrong.")
     page.locator(".breaking").click()
-    why = page.get_by_role("region", name="Why you lost a heart")
+    why = page.get_by_role("region", name="Why you lost a life")
     expect(why.locator(".fact").first).to_contain_text(good)
     expect(why.locator(".fact").last).to_contain_text(bad)
-    expect(page.locator("#screen .hearts").first).to_have_accessible_name("2 of 3 hearts")
-    click(page, "Play level 2")
+    expect(page.locator("#screen .hearts").first).to_have_accessible_name("2 of 3 lives")
+    click(page, "Try level 1 again")
     on_day(page, 1)
     expect(box(page)).to_be_visible()
 
@@ -104,7 +102,7 @@ def test_an_answer_in_another_window_wins(open_game: Open, games: Games) -> None
     expect(box(one)).to_have_count(0)
     answer(two, next(name for name in NAMES if name != good))
     expect(two.get_by_text("The game already moved on")).to_be_visible()
-    expect(two.locator("#screen .hearts").first).to_have_accessible_name("3 of 3 hearts")
+    expect(two.locator("#screen .hearts").first).to_have_accessible_name("3 of 3 lives")
 
 
 def test_a_game_of_older_rules_makes_room_for_a_new_one(

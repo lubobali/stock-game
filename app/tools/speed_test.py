@@ -62,11 +62,11 @@ def click(client: httpx2.Client, player: str, day: int) -> tuple[int, float]:
     """Buy two stocks on one day, and sell them on the next one. First answer the Joker."""
     state = client.get("/api/state", headers={"X-Forwarded-User": player}).json()
     if question := state["today"]["question"]:
-        answer = {"level": 1, "day": day, "slot": solve(question)}
+        answer = {"step": 1, "day": day, "slot": solve(question)}
         ask(client, player, "answer", answer)
     side = "buy" if day % 2 else "sell"
     orders = [{"slot": slot, "side": side, "shares": 5} for slot in ("A", "C")]
-    return ask(client, player, "play", {"level": 1, "day": day, "orders": orders})
+    return ask(client, player, "play", {"step": 1, "day": day, "orders": orders})
 
 
 def problems(clicks: list[tuple[int, float]], rows: list[tuple[str, int, int]]) -> list[str]:
@@ -90,7 +90,7 @@ def server(progress: Progress, pool: ConnectionPool) -> Iterator[str]:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     web = uvicorn.Server(
-        uvicorn.Config(create_app(progress, pool, Games(pool, 0)), port=port, log_level="warning")
+        uvicorn.Config(create_app(progress, pool, Games(pool)), port=port, log_level="warning")
     )
     thread = threading.Thread(target=web.run)
     thread.start()
@@ -105,7 +105,7 @@ def server(progress: Progress, pool: ConnectionPool) -> Iterator[str]:
 
 def play(address: str, player: str) -> list[tuple[int, float]]:
     with httpx2.Client(base_url=address, timeout=60) as client:
-        ask(client, player, "start", {"level": 1})
+        ask(client, player, "start", {"step": 1})
         return [click(client, player, day) for day in range(1, DAYS)]
 
 
@@ -113,7 +113,7 @@ def look(address: str) -> list[str]:
     """The two pages that play a finished level again."""
     found = []
     with httpx2.Client(base_url=address, timeout=60) as client:
-        for path in ("result?level=1", "scores"):
+        for path in ("result?step=1", "scores"):
             status, seconds = ask(client, PLAYERS[0], path)
             print(f"{path}: status {status}, {seconds:.3f} s")
             if status != 200 or seconds >= 2:
@@ -151,7 +151,7 @@ def make_game(progress: Progress, pool: ConnectionPool, database: dict[str, str]
 
 def first_click(address: str, databricks: WorkspaceClient) -> list[str]:
     with httpx2.Client(base_url=address, timeout=60) as client:
-        ask(client, "early", "start", {"level": 1})
+        ask(client, "early", "start", {"step": 1})
     start = time.monotonic()
     while str(databricks.postgres.get_endpoint(name=ENDPOINT).status.current_state.value) != "IDLE":
         if time.monotonic() - start > 1500:

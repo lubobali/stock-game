@@ -2,8 +2,8 @@
 
 import { smallChart } from "./chart.js";
 import { dateText } from "./long_chart.js";
-import { dangerBar, heartsRow } from "./hearts.js";
-import { cashAfter, change, direction, missingStocks, money, percent, roundMoney } from "./money.js";
+import { dangerBar, goalLine, heartsRow } from "./hearts.js";
+import { cashAfter, change, direction, money, percent, roundMoney } from "./money.js";
 import { make, tip } from "./page.js";
 import { questionBox } from "./question.js";
 import { SMALL_PRINT } from "./start.js";
@@ -54,22 +54,20 @@ const row = (stock, order, open) =>
 
 export const playScreen = (state, draft, { open, scores, answer }, { today } = state) => [
   moneyBox(state, draft),
+  goalLine(today),
   today.question === null ? null : questionBox(today, answer),
   race(today, scores),
   make("p", { class: "same-stocks between" },
     make("b", {}, `Level ${today.level}: same 5 stocks all ${today.last_day} days`),
-    today.practice ? make("span", { class: "quiet" }, "Practice: seen before")
-      : today.more ? make("span", { class: "quiet" }, `Level ${today.level + 1}: a new mix`) : null),
+    today.practice ? make("span", { class: "quiet" }, "Practice: seen before") : null),
   make("ul", { class: "stocks", "aria-label": "The five stocks" },
     today.stocks.map((stock) => row(stock, draft.get(stock.slot), open))),
 ];
 
-function draftText({ today, rules }, draft) {
+function draftText({ today }, draft) {
   const missing = -cashAfter(today, draft);
   if (missing > 0) return `These orders cost ${money(missing)} more than you have. Change one of them.`;
   const count = draft.size;
-  const few = missingStocks(today, draft, rules);
-  if (count > 0 && few && today.day === 1) return `Stocks for ${money(few.bought)} of ${roundMoney(rules.first_buy)}. Buy more to start.`;
   return count === 0 ? null : `${count} ${count === 1 ? "order waits" : "orders wait"} for "Next day". Not saved yet.`;
 }
 

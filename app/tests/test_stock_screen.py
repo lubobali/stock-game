@@ -133,7 +133,6 @@ def test_a_finger_on_the_chart_reads_the_days(browser: Browser, address: str) ->
     phone.close()
 
 
-@pytest.mark.cash_is_fine
 def test_the_game_goes_on_without_the_chart(open_game: Open, games: Games) -> None:
     page = open_game()
     start(page)
@@ -169,7 +168,6 @@ def test_the_keyboard_is_enough(open_game: Open) -> None:
     expect(page.locator("dialog")).to_be_hidden()
 
 
-@pytest.mark.cash_is_fine
 @pytest.mark.parametrize("font", ["ui-rounded, system-ui", "Verdana, DejaVu Sans"])
 @pytest.mark.parametrize("size", [SMALL_PHONE, IPHONE, COMPUTER])
 def test_the_order_says_how_many_shares_you_own(
@@ -221,10 +219,11 @@ def test_trade_is_always_in_sight(open_game: Open, size: tuple[int, int], font: 
         assert box["y"] + box["height"] <= size[1], name
         if name == "Trade":
             button.click()
+    before = page.evaluate("scrollY")
     page.mouse.move(size[0] / 2, 300)
     page.mouse.wheel(0, 400)
     page.wait_for_timeout(200)
-    assert page.evaluate("scrollY") == 0, "The page behind the open stock must stand still"
+    assert page.evaluate("scrollY") == before, "The page behind the open stock must stand still"
 
 
 def test_the_chart_names_its_maker(open_game: Open) -> None:

@@ -12,8 +12,6 @@ from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
 
-pytestmark = pytest.mark.cash_is_fine
-
 ANA = {"X-Forwarded-User": "ana"}
 BEN = {"X-Forwarded-User": "ben"}
 BUY = {"slot": "A", "side": "buy", "shares": 10}
@@ -21,9 +19,11 @@ FULL = {
     "game": 1,
     "next_game": 1,
     "over": None,
+    "again": False,
     "hearts": 3,
-    "rules": {"hearts": 3, "line": 950_000, "bots": 2, "profit": 10_000, "first_buy": 0},
+    "rules": {"hearts": 3, "line": 950_000, "bots": [1, 2, 3, 4, 4]},
 }
+FIRST = FULL | {"next_step": 1, "finished_step": None}
 
 
 @pytest.fixture
@@ -34,19 +34,25 @@ def client(games: Games, pool: ConnectionPool) -> Iterator[TestClient]:
 
 
 def finish(client: TestClient, level: int) -> dict:
-    client.post("/api/start", json={"level": level})
+    client.post("/api/start", json={"step": level})
     for day in range(1, 30, 5):
-        answer = client.post("/api/skip", json={"level": level, "day": day})
+        answer = client.post("/api/skip", json={"step": level, "day": day})
     return answer.json()
 
 
 def test_a_new_player_can_start_level_1(client: TestClient) -> None:
-    expected = {"today": None, "next_level": 1, "finished_level": None, "scores": None} | FULL
+    expected = {
+        "today": None,
+        "next_level": 1,
+        "next_step": 1,
+        "finished_step": None,
+        "scores": None,
+    } | FULL
     assert client.get("/api/state").json() == expected
 
 
 def test_day_1(client: TestClient) -> None:
-    answer = client.post("/api/start", json={"level": 1})
+    answer = client.post("/api/start", json={"step": 1})
     assert answer.status_code == 200
     today = answer.json()["today"]
     assert (today["level"], today["day"], today["last_day"]) == (1, 1, 30)
@@ -62,10 +68,10 @@ def test_day_1(client: TestClient) -> None:
 
 
 def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
-    client.post("/api/play", json={"level": 1, "day": 1, "orders": [BUY]})
+    client.post("/api/start", json={"step": 1})
+    client.post("/api/play", json={"step": 1, "day": 1, "orders": [BUY]})
     more = {"slot": "A", "side": "buy", "shares": 5}
-    today = client.post("/api/play", json={"level": 1, "day": 2, "orders": [more]}).json()["today"]
+    today = client.post("/api/play", json={"step": 1, "day": 2, "orders": [more]}).json()["today"]
     one, two, three = (cents(1, 0, day) for day in (1, 2, 3))
     paid = 10 * one + 5 * two
     stock = today["stocks"][0]
@@ -88,24 +94,24 @@ def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
 
 
 def ask_history(client: TestClient, level: int, day: int, slot: str = "A") -> Response:
-    return client.get("/api/history", params={"level": level, "day": day, "slot": slot})
+    return client.get("/api/history", params={"step": level, "day": day, "slot": slot})
 
 
 def test_the_date_moves_with_every_day(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
-    after = client.post("/api/skip", json={"level": 1, "day": 1}).json()["today"]
+    client.post("/api/start", json={"step": 1})
+    after = client.post("/api/skip", json={"step": 1, "day": 1}).json()["today"]
     assert (after["day"], after["date"]) == (6, "2020-01-22")  # A weekend is between.
 
 
 def test_the_history_has_every_price_up_to_today(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
-    client.post("/api/play", json={"level": 1, "day": 1, "orders": []})
+    client.post("/api/start", json={"step": 1})
+    client.post("/api/play", json={"step": 1, "day": 1, "orders": []})
     found = ask_history(client, 1, 2, "C").json()
     days = range(1 - HISTORY[1], 3)
     assert found["dates"] == [str(date_of(day)) for day in days]
     assert found["prices"] == [cents(1, 2, day) for day in days]
     assert len(found["volumes"]) == len(days)
-    assert (found["level"], found["day"], found["slot"]) == (1, 2, "C")
+    assert (found["step"], found["day"], found["slot"]) == (1, 2, "C")
     # Less than 5 years of prices, so there is no button for 5 years.
     assert [button["name"] for button in found["buttons"]] == ["1W", "1M", "3M", "1Y", "MAX"]
     week, *_, longest = found["buttons"]
@@ -117,7 +123,7 @@ def test_the_history_has_every_price_up_to_today(client: TestClient) -> None:
 
 def test_a_long_history_has_a_button_for_5_years(client: TestClient) -> None:
     finish(client, 1)
-    client.post("/api/start", json={"level": 2})
+    client.post("/api/start", json={"step": 2})
     found = ask_history(client, 2, 1).json()
     start = {button["name"]: found["dates"][button["start"]] for button in found["buttons"]}
     assert start["5Y"] == "2015-01-15"
@@ -128,7 +134,7 @@ def test_the_history_of_another_day_or_level_is_refused(
     client: TestClient, level: int, day: int
 ) -> None:
     assert ask_history(client, 1, 1).status_code == 409  # Nothing has started.
-    client.post("/api/start", json={"level": 1})
+    client.post("/api/start", json={"step": 1})
     answer = ask_history(client, level, day)
     assert answer.status_code == 409
     assert answer.json().keys() == {"detail"}
@@ -145,8 +151,8 @@ def test_without_the_history_no_level_is_open(
 
 
 def test_the_race_has_the_money_of_today_best_first(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
-    race = client.post("/api/skip", json={"level": 1, "day": 1}).json()["today"]["race"]
+    client.post("/api/start", json={"step": 1})
+    race = client.post("/api/skip", json={"step": 1, "day": 1}).json()["today"]["race"]
     expected = {"You": 1_000_000}
     for slot, name in enumerate(("ChatGPT", "Claude", "Grok", "DeepSeek")):
         expected[name] = 1_000_000 + 50 * (cents(1, slot, 6) - cents(1, slot, 1))
@@ -158,8 +164,8 @@ def test_the_race_has_the_money_of_today_best_first(client: TestClient) -> None:
 
 
 def test_an_old_click_gets_the_real_state(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
-    click = {"level": 1, "day": 1, "orders": [BUY]}
+    client.post("/api/start", json={"step": 1})
+    click = {"step": 1, "day": 1, "orders": [BUY]}
     first = client.post("/api/play", json=click)
     again = client.post("/api/play", json=click)
     assert (first.status_code, again.status_code) == (200, 409)
@@ -167,42 +173,48 @@ def test_an_old_click_gets_the_real_state(client: TestClient) -> None:
 
 
 def test_wrong_orders_get_a_simple_message(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
-    click = {"level": 1, "day": 1, "orders": [{**BUY, "shares": 100_000}]}
+    client.post("/api/start", json={"step": 1})
+    click = {"step": 1, "day": 1, "orders": [{**BUY, "shares": 100_000}]}
     answer = client.post("/api/play", json=click)
     assert answer.status_code == 422
     assert answer.json() == {"message": "You don't have enough money for these orders."}
 
 
 @pytest.mark.parametrize("path", ["play", "skip"])
-@pytest.mark.parametrize("change", [{"day": 2}, {"day": 30}, {"level": 2}])
+@pytest.mark.parametrize("change", [{"day": 2}, {"day": 30}, {"step": 2}])
 def test_a_future_day_or_level_is_refused(
     client: TestClient, path: str, change: dict[str, int]
 ) -> None:
-    before = client.post("/api/start", json={"level": 1}).json()
+    before = client.post("/api/start", json={"step": 1}).json()
     orders = {"orders": []} if path == "play" else {}
-    answer = client.post(f"/api/{path}", json={"level": 1, "day": 1, **orders, **change})
+    answer = client.post(f"/api/{path}", json={"step": 1, "day": 1, **orders, **change})
     assert answer.status_code == 409
     assert answer.json() == before
 
 
 def test_levels_open_one_after_the_other(client: TestClient) -> None:
-    assert client.post("/api/start", json={"level": 2}).status_code == 409
-    one, three = ({"levels": levels, "profit": 0} for levels in (1, 3))  # Nothing was bought.
-    end = {"today": None, "next_level": 2, "finished_level": 1, "scores": one} | FULL
-    assert finish(client, 1) == end
-    finish(client, 2)
-    won = {"next_level": 1, "next_game": 2, "over": "won", "finished_level": 3, "scores": three}
-    assert finish(client, 3) == end | won
-    assert client.post("/api/start", json={"level": 4}).status_code == 409
+    """Nothing is bought here. That beats at least 2 bots in both levels."""
+    assert client.post("/api/start", json={"step": 2}).status_code == 409
+    for step in (1, 2):
+        scores = {"tries": step, "passed": step, "profit": 0}
+        numbers = {"next_step": step + 1, "next_level": step + 1, "finished_step": step}
+        end = {"today": None, "scores": scores} | numbers | FULL
+        assert finish(client, step) == end
+        assert client.post("/api/start", json={"step": step + 2}).status_code == 409
 
 
 def test_nothing_is_open_while_prices_and_ai_results_do_not_fit(
     client: TestClient, market: psycopg.Connection
 ) -> None:
-    playing = client.post("/api/start", json={"level": 1}).json()
+    playing = client.post("/api/start", json={"step": 1}).json()
     add_prices(market, "prices-2", change=700)
-    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None} | FULL
+    nothing = {
+        "today": None,
+        "next_level": None,
+        "next_step": 1,
+        "finished_step": None,
+        "scores": None,
+    } | FULL
     assert client.get("/api/state", headers=BEN).json() == nothing
     assert client.get("/api/state").json() == playing  # A started level goes on.
     add_ai_results(market, "ai-2", change=700)
@@ -213,20 +225,26 @@ def test_before_the_new_tables_are_there_no_level_is_open(
     client: TestClient, market: psycopg.Connection
 ) -> None:
     """The app can be online before the price job has run. That is no error, and nothing is lost."""
-    playing = client.post("/api/start", json={"level": 1}).json()
+    playing = client.post("/api/start", json={"step": 1}).json()
     market.execute("DROP TABLE market.history_of")
     assert client.get("/api/state").json() == playing
-    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None} | FULL
+    nothing = {
+        "today": None,
+        "next_level": None,
+        "next_step": 1,
+        "finished_step": None,
+        "scores": None,
+    } | FULL
     assert client.get("/api/state", headers=BEN).json() == nothing
-    assert client.post("/api/start", json={"level": 1}, headers=BEN).status_code == 422
+    assert client.post("/api/start", json={"step": 1}, headers=BEN).status_code == 422
     market.execute("DROP SCHEMA market CASCADE")
     assert client.get("/api/state", headers=BEN).json() == nothing
 
 
 def test_nobody_can_play_as_another_player(client: TestClient) -> None:
-    client.post("/api/start", json={"level": 1})
+    client.post("/api/start", json={"step": 1})
     assert client.get("/api/state?player=ana", headers=BEN).json()["today"] is None
-    click = {"level": 1, "player": "ana"}
+    click = {"step": 1, "player": "ana"}
     assert client.post("/api/start", json=click, headers=BEN).status_code == 422
 
 
@@ -235,7 +253,7 @@ def test_without_a_login_nothing_works(client: TestClient) -> None:
     assert client.get("/api/state", headers=nobody).status_code == 401
     assert client.get("/api/history", headers=nobody).status_code == 401
     for path in ("start", "play", "skip"):
-        answer = client.post(f"/api/{path}", json={"level": 1, "day": 1}, headers=nobody)
+        answer = client.post(f"/api/{path}", json={"step": 1, "day": 1}, headers=nobody)
         assert answer.status_code == 401
 
 
@@ -243,13 +261,13 @@ def test_without_a_login_nothing_works(client: TestClient) -> None:
     ("site", "status"), [("same-origin", 200), ("cross-site", 403), ("none", 403)]
 )
 def test_another_website_can_not_click(client: TestClient, site: str, status: int) -> None:
-    answer = client.post("/api/start", json={"level": 1}, headers={"Sec-Fetch-Site": site})
+    answer = client.post("/api/start", json={"step": 1}, headers={"Sec-Fetch-Site": site})
     assert answer.status_code == status
 
 
 def test_only_json_is_accepted(client: TestClient) -> None:
     for kind in ("text/plain", "application/x-www-form-urlencoded"):
-        answer = client.post("/api/start", content='{"level": 1}', headers={"Content-Type": kind})
+        answer = client.post("/api/start", content='{"step": 1}', headers={"Content-Type": kind})
         assert answer.status_code == 422
     assert client.get("/api/state").json()["today"] is None
 
@@ -270,7 +288,7 @@ def test_only_json_is_accepted(client: TestClient) -> None:
     ],
 )
 def test_a_strange_order_saves_nothing(client: TestClient, order: dict) -> None:
-    before = client.post("/api/start", json={"level": 1}).json()
-    click = {"level": 1, "day": 1, "orders": [order]}
+    before = client.post("/api/start", json={"step": 1}).json()
+    click = {"step": 1, "day": 1, "orders": [order]}
     assert client.post("/api/play", json=click).status_code == 422
     assert client.get("/api/state").json() == before

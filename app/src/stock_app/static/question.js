@@ -46,6 +46,6 @@ export const numberLine = (clues, values) => make("span", { class: "asked-number
 export const questionBox = ({ stocks, question }, answer) => make("section", { class: "card askjoker", "aria-label": "The Joker's question" },
   make("p", { class: "between" }, make("b", { class: "sign-text" }, "The Joker asks"), joker(48)),
   make("h2", {}, questionText(question)),
-  make("p", { class: "quiet small" }, "One stock is right. Wrong costs a heart. It says nothing about who will win."),
+  make("p", { class: "quiet small" }, "One stock is right. Wrong costs a life. It says nothing about who will win."),
   make("ul", { class: "answers" }, stocks.map(({ slot, name }) => make("li", {},
     make("button", { type: "button", class: "ghost wide", onclick: () => answer(slot) }, make("b", {}, name), numberLine(question.clues, question.numbers[slot]))))));

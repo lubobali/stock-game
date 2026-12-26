@@ -9,7 +9,7 @@ from stock_engine.results import places
 from stock_app.joker import Missed, show_missed
 from stock_app.market import AIS, DAYS, START_CASH
 from stock_app.position import Position
-from stock_app.rules import Ended, Why, hearts_after
+from stock_app.rules import Ended, Why, bots_to_beat, hearts_after
 from stock_app.stocks import STOCKS, Traded, traded_on
 from stock_app.strict import Strict
 from stock_app.views import DATE, YOU, hundredths
@@ -55,21 +55,32 @@ class Worst(Strict):
     profit: int
 
 
-class Result(Strict):
-    """`day` is 30, or the day when it was stopped. `hearts` were left after this level.
+class LevelScore(Strict):
+    """One finished try. `step` is its number, and `level` the level on the page.
 
-    `kept` is None if the level was played by older rules. `why` says how the heart was lost, and
-    `question` is the one with the wrong answer.
+    `practice`: seen before in an older game. `passed` is None if it was played by older rules.
     """
 
+    step: int
     level: int
     practice: bool
-    first_date: date
-    last_date: date
-    total: int
+    passed: bool | None
     profit: int
     place: int
     beaten: int
+
+
+class Result(LevelScore):
+    """`day` is 30, or the day when it was stopped. `hearts` were left after this level.
+
+    `bots`: how many had to be beaten. `why` says how the heart was lost, and `question` is the one
+    with the wrong answer.
+    """
+
+    first_date: date
+    last_date: date
+    total: int
+    bots: int | None
     best: int
     do_nothing: int
     random: int
@@ -77,22 +88,11 @@ class Result(Strict):
     stocks: list[Traded]
     day: int
     stopped: bool
-    kept: bool | None
     why: Why | None
     question: Missed | None
     names: dict[str, str]
     hearts: int
     worst: Worst | None
-
-
-class LevelScore(Strict):
-    """`level` is the number on the screen. `practice`: seen before in an older game."""
-
-    level: int
-    practice: bool
-    profit: int
-    place: int
-    beaten: int
 
 
 def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended]) -> Result:
@@ -110,11 +110,13 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
     names = {slot: name for slot, _, name, *_ in stocks}
     traded = [Traded(name=names[slot], **traded_on(now, slot)) for slot in now.rows]
     worst = min(traded, key=lambda one: one.profit)
-    score = score_of(now, totals)
+    end = ended[-1]
+    score = score_of(now, totals, end)
     return Result(
         first_date=stocks[0][3],
         last_date=last_date,
         total=now.total,
+        bots=None if now.old else bots_to_beat(now.stage),
         best=best,
         do_nothing=totals[NOTHING],
         random=totals[RANDOM],
@@ -132,8 +134,7 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
         stocks=traded,
         day=now.day,
         stopped=now.day < DAYS,
-        kept=ended[-1].passed,
-        why=ended[-1].why,
+        why=end.why,
         question=show_missed(connection, now),
         names=names,
         hearts=hearts_after(ended),
@@ -142,10 +143,12 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
     )
 
 
-def score_of(done: Position, totals: dict[str, int]) -> LevelScore:
+def score_of(done: Position, totals: dict[str, int], end: Ended) -> LevelScore:
     race = {YOU: done.total} | {name: totals[name] for name in AIS}
     return LevelScore(
-        level=done.step,
+        step=done.step,
+        level=done.stage,
+        passed=end.passed,
         practice=done.practice,
         profit=done.total - START_CASH,
         place=places(race)[YOU],

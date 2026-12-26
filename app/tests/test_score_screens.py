@@ -22,8 +22,6 @@ from stock_engine.play import Order
 
 from stock_app.game import Games
 
-pytestmark = pytest.mark.cash_is_fine
-
 WIDER = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
 
 
@@ -47,7 +45,7 @@ def test_the_result_opens_by_itself(open_game: Open, games: Games, size: tuple[i
     for day, days in ((2, 5), (7, 4), (11, 5), (16, 5), (21, 5), (26, 4)):
         on_day(page, day)
         click(page, f"Skip {days} days")
-    expect(page.get_by_text("Level 1 is finished")).to_be_visible()
+    expect(page.get_by_text("Level 1 passed!")).to_be_visible()
     expect(page.locator(".place")).to_contain_text("of 5")
     expect(page.locator(".runner")).to_have_count(5)
     expect(page.locator(".runner.you")).to_contain_text(f"${me(games).total / 100:,.2f}")
@@ -69,7 +67,7 @@ def test_my_scores_opens_from_every_page(open_game: Open, games: Games) -> None:
     title = page.get_by_role("heading", name="My scores")
     page.get_by_role("button", name="My scores").click()  # 1. The home screen
     expect(title).to_be_visible()
-    page.get_by_role("button", name="Level 1").click()
+    page.locator(".level").first.click()
     expect(page.locator(".place")).to_be_visible()
     page.get_by_role("button", name="My scores").click()  # 2. The result
     expect(title).to_be_visible()
@@ -108,8 +106,8 @@ def test_my_scores_adds_the_open_level(open_game: Open, games: Games) -> None:
     games.play("me", 2, 1, [Order("B", "buy", 25)])
     page = open_game()
     page.get_by_role("button", name="My scores").click()
-    expect(page.get_by_text("Total so far · all levels, with level 2 now")).to_be_visible()
-    expect(page.get_by_text("1 level finished")).to_be_visible()
+    expect(page.get_by_text("Total so far · all tries, with level 2 now")).to_be_visible()
+    expect(page.get_by_text("1 try finished")).to_be_visible()
     second = me(games).total - 1_000_000
     assert money(page.locator("#all").inner_text()) == first + second
     row = page.locator(".now-open")
@@ -140,7 +138,7 @@ def test_the_scores_show_every_level_and_stock(open_game: Open, games: Games) ->
     play_level(games, 2, Order("B", "buy", 25), Order("C", "buy", 5))
     page = open_game()
     page.get_by_role("button", name="My scores").click()
-    expect(page.get_by_text("2 levels finished")).to_be_visible()
+    expect(page.get_by_text("2 tries finished")).to_be_visible()
     expect(page.locator(".level")).to_have_count(2)
     expect(page.locator(".bots li")).to_have_count(4)
     expect(page.locator(".bots li").first).to_contain_text("of 2")
@@ -181,7 +179,7 @@ def test_trades_only_in_the_open_level(open_game: Open, games: Games) -> None:
     games.play("me", 2, 1, [Order("A", "buy", 1)])
     page = open_game()
     page.get_by_role("button", name="My scores").click()
-    expect(page.get_by_text("No trades in finished levels yet.")).to_be_visible()
+    expect(page.get_by_text("No trades in finished tries yet.")).to_be_visible()
 
 
 @pytest.mark.parametrize(
@@ -204,7 +202,7 @@ def test_the_result_says_why_a_bot_waited(
     play_level(games, 1)
     page = open_game()
     page.get_by_role("button", name="My scores").click()
-    page.get_by_role("button", name="Level 1").click()
+    page.locator(".level").first.click()
     line = page.locator(".waits li")
     expect(line).to_have_count(1)
     expect(line).to_contain_text("DeepSeek waited on 2 days")
@@ -231,7 +229,7 @@ def test_almost_perfect_is_not_100_percent(
         market.execute("UPDATE market.perfect_answers SET total = %s", [best])
         page = open_game()
         page.get_by_role("button", name="My scores").click()
-        page.get_by_role("button", name="Level 1").click()
+        page.locator(".level").first.click()
         expect(page.locator(".runner.you")).to_contain_text(text)
 
 

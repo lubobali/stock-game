@@ -1,15 +1,12 @@
 """Nobody can find the future in an answer. The whole future is changed after every day."""
 
 import psycopg
-import pytest
 from clicks import app_in_order
 from fastapi.testclient import TestClient
 from made_up_market import date_of
 from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
-
-pytestmark = pytest.mark.cash_is_fine
 
 PLAYER = {"X-Forwarded-User": "ana"}
 
@@ -46,18 +43,18 @@ INSERT INTO market.price_history TABLE old_history;
 def answers(pool: ConnectionPool, day: int) -> list[str]:
     """All that the server says on this day. A new server, so it remembers no prices."""
     clicks = [
-        ("/api/start", {"level": 1}),
-        ("/api/start", {"level": 2}),
-        ("/api/play", {"level": 1, "day": day + 1, "orders": []}),
-        ("/api/play", {"level": 1, "day": 30, "orders": []}),
-        ("/api/skip", {"level": 2, "day": 1}),
+        ("/api/start", {"step": 1}),
+        ("/api/start", {"step": 2}),
+        ("/api/play", {"step": 1, "day": day + 1, "orders": []}),
+        ("/api/play", {"step": 1, "day": 30, "orders": []}),
+        ("/api/skip", {"step": 2, "day": 1}),
         (
             "/api/play",
             {"level": 1, "day": day, "orders": [{"slot": "A", "side": "sell", "shares": 999}]},
         ),
     ]
     with TestClient(app_in_order(pool), headers=PLAYER) as client:
-        paths = ("state", "scores", "result?level=1", "result?level=2")
+        paths = ("state", "scores", "result?step=1", "result?step=2")
         found = [client.get(f"/api/{path}").text for path in paths]
         for at in (day, day + 1, 30):
             for slot in "ABCDE":
@@ -71,7 +68,7 @@ def test_a_changed_future_changes_no_answer_of_today(
 ) -> None:
     order = {"slot": "B", "side": "buy", "shares": 20}
     with TestClient(app_in_order(pool), headers=PLAYER) as client:
-        client.post("/api/start", json={"level": 1})
+        client.post("/api/start", json={"step": 1})
     market.execute(SAVE_THE_PRICES)
     for day in range(1, 30):
         before = answers(pool, day)
@@ -83,18 +80,18 @@ def test_a_changed_future_changes_no_answer_of_today(
             assert not any(secret in text for text in before)
         market.execute(BRING_THEM_BACK)
         with TestClient(app_in_order(pool), headers=PLAYER) as client:
-            click = {"level": 1, "day": day, "orders": [order] if day == 1 else []}
+            click = {"step": 1, "day": day, "orders": [order] if day == 1 else []}
             assert client.post("/api/play", json=click).status_code == 200
 
 
 def test_the_chart_ends_today(games: Games, pool: ConnectionPool) -> None:
     with TestClient(app_in_order(pool), headers=PLAYER) as client:
-        now = client.post("/api/start", json={"level": 1}).json()["today"]
+        now = client.post("/api/start", json={"step": 1}).json()["today"]
         while now is not None:
             for stock in now["stocks"]:
                 assert len(stock["history"]) == 30 + now["day"]
                 assert stock["history"][-1] == stock["price"]
-            click = {"level": 1, "day": now["day"], "orders": []}
+            click = {"step": 1, "day": now["day"], "orders": []}
             now = client.post("/api/play", json=click).json()["today"]
 
 
@@ -105,15 +102,15 @@ def test_the_scores_show_nothing_of_the_level_that_is_open(
 
     def seen() -> list[str]:
         with TestClient(app_in_order(pool), headers=PLAYER) as client:
-            paths = ("scores", "result?level=1", "result?level=2", "result?level=3")
+            paths = ("scores", "result?step=1", "result?step=2", "result?step=3")
             return [client.get(f"/api/{path}").text for path in paths]
 
     with TestClient(app_in_order(pool), headers=PLAYER) as client:
-        client.post("/api/start", json={"level": 1})
+        client.post("/api/start", json={"step": 1})
         for day in range(1, 30, 5):
-            client.post("/api/skip", json={"level": 1, "day": day})
-        client.post("/api/start", json={"level": 2})
-        client.post("/api/skip", json={"level": 2, "day": 1})
+            client.post("/api/skip", json={"step": 1, "day": day})
+        client.post("/api/start", json={"step": 2})
+        client.post("/api/skip", json={"step": 2, "day": 1})
     before = seen()
     for change in (
         "UPDATE market.level_prices SET cents = cents + 500, date = date + 9 WHERE level > 1",

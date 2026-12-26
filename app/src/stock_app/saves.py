@@ -14,7 +14,12 @@ from stock_app.rules import Ended, Why
 # One question, so a click in another tab can't change half of the answer.
 LEVELS = """
 SELECT start.game, start.step, start.level, start.prices, start.ai, start.rules, start.rows,
-    result.total, (
+    CASE WHEN start.rules = 1 THEN start.step ELSE 1 + (
+        SELECT count(*) FROM game.level_starts AS old
+        JOIN game.level_results AS passed USING (player, game, level)
+        WHERE (old.player, old.game) = (start.player, start.game)
+            AND old.step < start.step AND passed.passed
+    ) END, result.total, (
     SELECT coalesce(jsonb_agg(day.orders ORDER BY day.day), '[]') FROM game.days AS day
     WHERE (day.player, day.game, day.level) = (start.player, start.game, start.level)
 ), (
@@ -71,7 +76,8 @@ FROM unnest(%s::jsonb[]) WITH ORDINALITY AS move (orders, number)
 class SavedLevel(NamedTuple):
     """`practice`: the player has seen these prices in an older game.
 
-    `rows` is the order of the stocks on the page.
+    `rows` is the order of the stocks on the page. `stage` is the level on the page, and `step` the
+    number of the try: after a lost heart comes the same stage again.
     """
 
     game: int
@@ -80,6 +86,7 @@ class SavedLevel(NamedTuple):
     versions: Versions
     rules: int
     rows: tuple[str, ...]
+    stage: int
     total: int | None
     moves: list[list[Order]]
     asked: tuple[Asked, ...]
@@ -143,18 +150,19 @@ def new_level(
     game: int,
     levels: int,
     pick: Callable[[int], int],
-) -> tuple[int, bool]:
+) -> tuple[int, bool] | None:
     """Which prices come next in this game, and has the player seen them before?
 
     By chance, first from the ones that this player never saw. Never the same twice in one game.
+    None: this game has already used every set.
     """
     free = connection.execute(FREE_LEVELS, [levels, player, game]).fetchall()
     found = [one for one in free if not one[1]] or free
-    return found[pick(len(found))]
+    return found[pick(len(found))] if found else None
 
 
 def _level(row: tuple) -> SavedLevel:
-    game, step, level, prices, ai, rules, rows, total, days, questions, practice = row
+    game, step, level, prices, ai, rules, rows, stage, total, days, questions, practice = row
     moves = [[Order(*order) for order in orders] for orders in days]
     asked = tuple(
         Asked(day, Question(kind, tuple(Clue(*clue) for clue in clues), answer), given)
@@ -162,7 +170,7 @@ def _level(row: tuple) -> SavedLevel:
     )
     versions = Versions(prices, ai)
     return SavedLevel(
-        *(game, step, level, versions, rules, tuple(rows)), total, moves, asked, practice
+        *(game, step, level, versions, rules, tuple(rows), stage), total, moves, asked, practice
     )
 
 

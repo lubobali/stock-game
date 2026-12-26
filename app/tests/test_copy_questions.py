@@ -13,8 +13,6 @@ from test_copy_progress import change, connect, empty
 
 from stock_app.game import Games
 
-pytestmark = pytest.mark.cash_is_fine
-
 Tables = dict[str, list[dict]]
 ALL = "SELECT to_jsonb(t)::text FROM game.{} AS t ORDER BY 1"
 
@@ -34,7 +32,7 @@ def saved(games: Games, market: psycopg.Connection, pool: ConnectionPool) -> psy
     to_the_end(games, "ana", 1)
     games.start("ana", 2)
     games.skip("ana", 2, 1)
-    plain = Games(pool, 0, in_order)
+    plain = Games(pool, in_order)
     now = plain.skip("ana", 2, 6)
     assert now.question
     plain.answer("ana", 2, 11, wrong(now.question.answer))
@@ -237,5 +235,5 @@ def test_the_database_refuses_what_can_not_be(saved: psycopg.Connection, wrong: 
 def test_the_tables_can_be_made_again(saved: psycopg.Connection, pool: ConnectionPool) -> None:
     """The app does it at every start."""
     before = rows(saved)
-    Games(pool, 0, in_order).create_tables()
+    Games(pool, in_order).create_tables()
     assert rows(saved) == before
