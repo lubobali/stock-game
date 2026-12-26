@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, StrictInt
 
+from stock_app.ai import Ai, NoAi
 from stock_app.api import game_requests
 from stock_app.game import Games
 from stock_app.progress import LAST_DAY, Progress
@@ -29,7 +30,11 @@ class Click(BaseModel):
 
 
 def create_app(
-    progress: Progress, pool: ConnectionPool, games: Games, local_player: str | None = None
+    progress: Progress,
+    pool: ConnectionPool,
+    games: Games,
+    local_player: str | None = None,
+    ai: Ai | None = None,
 ) -> FastAPI:
     """`local_player` is only for our own computer, where nobody logs in."""
     app = FastAPI(title="Beat the Bots", docs_url=None, redoc_url=None, openapi_url=None)
@@ -68,6 +73,6 @@ def create_app(
             response.status_code = 409  # Not the current day. The answer brings the real one.
         return Game(day=progress.day(player))
 
-    app.include_router(game_requests(pool, who_plays, games))
+    app.include_router(game_requests(pool, who_plays, games, ai or NoAi()))
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

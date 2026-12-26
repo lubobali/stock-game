@@ -2,8 +2,11 @@
 
 python tools/run_local.py                 Made-up prices
 python tools/run_local.py DATA_FOLDER     Real prices, from pipeline/tools/load_local.py
+
+AI_PROFILE=... before it uses the AI with this login of the Databricks command line.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -35,4 +38,5 @@ if __name__ == "__main__":
     with local_postgres(data) as settings:
         if data == MADE_UP:
             fill(settings)
-        start(settings, local_player="me")
+        login = {name: os.environ[name] for name in ("AI_PROFILE",) if name in os.environ}
+        start(settings | login, local_player="me")

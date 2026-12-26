@@ -47,7 +47,7 @@ export const answerButton = ({ stocks }, chosen, send) => make("button", {
   type: "button", class: "go gold", disabled: chosen === null, onclick: () => { helping = false; send(chosen); },
 }, chosen === null ? "Tap a stock to answer" : `Answer: ${stocks.find(({ slot }) => slot === chosen).name}`);
 
-export const rightScreen = ({ question, name, example }) => [
+export const rightScreen = ({ question, name, example, ai }) => [
   jokerSays(`Right! It is ${name}.`, "right", make("p", {}, reason(question, name))),
-  exampleCard(example),
+  exampleCard(example, ai),
 ];

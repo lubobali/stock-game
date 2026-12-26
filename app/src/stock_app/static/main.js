@@ -83,15 +83,28 @@ function show() {
   }));
 }
 
-/** The old example of the Joker. Nobody waits for it, and without it the game just goes on. */
-async function findExample(mine, { game, step, day }) {
+const post = (path, body) => fetch(`api/${path}`, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+/** The answer of a small extra, or null. The game never needs it. */
+async function extra(asking) {
   try {
-    const answer = await fetch(`api/example?${new URLSearchParams({ game, step, day })}`);
-    mine.example = answer.ok ? await answer.json() : null;
+    const answer = await asking;
+    return answer.ok ? await answer.json() : null;
   } catch {
-    mine.example = null;
+    return null;
   }
-  if (solved === mine && view === "game") show();
+}
+
+/** The old example of the Joker, and then the words of the AI about it. Nobody waits for them. */
+async function findExample(mine, { game, step, day }) {
+  const draw = () => solved === mine && view === "game" && show();
+  mine.example = await extra(fetch(`api/example?${new URLSearchParams({ game, step, day })}`));
+  draw();
+  if (mine.example === null) return;
+  mine.ai = (await extra(post("explain", { game, step, day })))?.text ?? null;
+  draw();
 }
 
 /** The big button of the result and of My scores: play on. */
@@ -147,9 +160,7 @@ const lock = (locked) => {
 async function send(path, body = null) {
   lock(true);
   try {
-    const answer = await fetch(`api/${path}`, body === null ? {} : {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    });
+    const answer = await (body === null ? fetch(`api/${path}`) : post(path, body));
     if (answer.ok || answer.status === 409) {
       const old = state;
       const before = old?.today;

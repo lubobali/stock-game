@@ -104,7 +104,16 @@ def numbers_of(question: Question) -> list[str]:
     return ["today" if clue.number == "mine" else clue.number for clue in question.clues]
 
 
-def show_example(connection: psycopg.Connection, now: Position, day: int) -> Example | None:
+class Moment(NamedTuple):
+    """An example, and the stock of the player that it is similar to. `names` are the numbers."""
+
+    found: Found
+    stock: str
+    now: Facts
+    names: list[str]
+
+
+def moment_on(connection: psycopg.Connection, now: Position, day: int) -> Moment | None:
     """For the question of this day. It must be answered right, or it would show the answer."""
     question = solved_on(now, day)
     names = numbers_of(question)
@@ -112,7 +121,14 @@ def show_example(connection: psycopg.Connection, now: Position, day: int) -> Exa
     if found is None:
         return None
     asked = read_facts(connection, now.versions.prices, now.level, day)[question.answer]
-    stock = name_of(connection, now, question.answer)
+    return Moment(found, name_of(connection, now, question.answer), asked, names)
+
+
+def show_example(connection: psycopg.Connection, now: Position, day: int) -> Example | None:
+    moment = moment_on(connection, now, day)
+    if moment is None:
+        return None
+    found, stock, asked, names = moment
     where = [now.versions.prices, found.stock, found.ended, BEFORE + 1 + AFTER]
     dates, prices = zip(*reversed(connection.execute(CHART, where).fetchall()), strict=True)
     return Example(

@@ -11,6 +11,7 @@ from stock_engine.game_round import GameRound
 from stock_engine.play import Order
 
 from stock_app import joker, saves
+from stock_app.ai_texts import TABLE as AI_TEXTS
 from stock_app.market import SLOTS, Versions, open_levels, read_round
 from stock_app.position import Position, RefusedError, play_on, skip_days
 from stock_app.rules import (
@@ -41,7 +42,7 @@ class Games:
 
     def create_tables(self) -> None:
         with self._pool.connection() as connection:
-            connection.execute(CREATE_TABLES)
+            connection.execute(CREATE_TABLES + AI_TEXTS)
 
     def position(self, player: str) -> Position | None:
         """The last started level. None for a new player."""

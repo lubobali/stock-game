@@ -9,7 +9,9 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 from stock_engine.play import Order
 
+from stock_app.ai import Ai
 from stock_app.example import Example, show_example
+from stock_app.explain import Explained, explain_example
 from stock_app.game import Games, MovedError
 from stock_app.history import History, show_history
 from stock_app.position import Position, RefusedError
@@ -56,7 +58,9 @@ def only_our_page(sec_fetch_site: Annotated[str | None, Header()] = None) -> Non
         raise HTTPException(403, "Please use the page of the game.")
 
 
-def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Games) -> APIRouter:
+def game_requests(
+    pool: ConnectionPool, who_plays: Callable[..., str], games: Games, ai: Ai
+) -> APIRouter:
     router = APIRouter(prefix="/api")
     Player = Annotated[str, Depends(who_plays)]
     ours = [Depends(only_our_page)]
@@ -101,6 +105,17 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Ga
         try:
             with pool.connection() as connection:
                 return show_example(connection, now, day)
+        except LookupError:
+            raise HTTPException(404, "There is no example for this day.") from None
+
+    @router.post("/explain", dependencies=ours)
+    def explain(asked: Skip, player: Player) -> Explained:
+        """The AI explains the example of this day in two sentences, or nobody does."""
+        now = games.position(player)
+        if not (now and (now.game, now.step) == (asked.game, asked.step)):
+            raise HTTPException(409, "The game is on another day.")
+        try:
+            return explain_example(pool, ai, player, now, asked.day)
         except LookupError:
             raise HTTPException(404, "There is no example for this day.") from None
 

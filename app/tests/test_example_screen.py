@@ -87,6 +87,52 @@ def test_nobody_waits_for_it(open_game: Open) -> None:
     expect(page.get_by_role("region", name="From the past")).to_have_count(0)
 
 
+def explains(page: Page, text: str | None) -> None:
+    page.route("**/api/explain", lambda route: route.fulfill(json={"text": text}))
+
+
+def test_the_words_of_the_ai(open_game: Open) -> None:
+    page = open_game()
+    explains(page, "Old and new look similar. <b>Hello</b>")
+    solve(page)
+    past = page.get_by_role("region", name="From the past")
+    expect(past).to_contain_text("Old and new look similar. <b>Hello</b>")  # Never as HTML
+    expect(past).to_contain_text("Written by AI. Our code checked every number.")
+    expect(past).not_to_contain_text("is 2.2% below")
+    expect(past).to_contain_text("This time it can go differently.")
+
+
+@pytest.mark.parametrize("way", ["refused", "error", "lost"])
+def test_without_the_ai_our_own_words_come(open_game: Open, way: str) -> None:
+    page = open_game()
+    if way == "refused":
+        explains(page, None)
+    elif way == "error":
+        page.route("**/api/explain", lambda route: route.fulfill(status=500, json={"text": "Oh"}))
+    else:
+        page.route("**/api/explain", lambda route: route.abort())
+    solve(page)
+    past = page.get_by_role("region", name="From the past")
+    expect(past).to_contain_text("Summit Software is 2.2% below its highest price of a year.")
+    expect(past).not_to_contain_text("Written by AI")
+    expect(page.locator("#message")).to_be_hidden()
+
+
+def test_nobody_waits_for_the_ai(open_game: Open) -> None:
+    waiting: list[Route] = []
+    page = open_game()
+    page.route("**/api/explain", waiting.append)
+    solve(page)
+    expect(page.get_by_text("The Joker writes...")).to_be_visible()
+    expect(page.locator("svg.old")).to_be_visible()
+    click(page, "Now trade")
+    on_day(page, 1)
+    click(page, "Next day")
+    on_day(page, 2)
+    waiting[0].fulfill(json={"text": "Too late"})
+    expect(page.get_by_text("Too late")).to_have_count(0)
+
+
 def test_no_advice(open_game: Open) -> None:
     page = open_game()
     solve(page)
