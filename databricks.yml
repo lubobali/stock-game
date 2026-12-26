@@ -11,6 +11,7 @@ sync:
   exclude:
     - app/tests/**
     - app/tools/**
+    - app/evals/**
     - app/check.sh
     - pipeline/tests/**
     - pipeline/tools/**
@@ -177,6 +178,24 @@ resources:
           spark_python_task:
             python_file: ./pipeline/jobs/run_step.py
             parameters: ["${workspace.file_path}", ai, "workspace.${resources.schemas.price_tables.name}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", "/Volumes/workspace/${resources.schemas.price_tables.name}/${resources.volumes.ai_moves.name}", "${resources.apps.stock_game.service_principal_client_id}"]
+          environment_key: small
+      environments: *small
+
+    library_job:
+      name: stock-game-library
+      description: Makes the old examples that the Joker shows, from the live prices.
+      # No schedule: it runs by hand, after new prices are live.
+      max_concurrent_runs: 1
+      timeout_seconds: 1200
+      performance_target: STANDARD
+      email_notifications: *email_me
+      tasks:
+        - task_key: library
+          timeout_seconds: 900
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./app/jobs/build_library.py
+            parameters: ["${workspace.file_path}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", "${resources.apps.stock_game.service_principal_client_id}"]
           environment_key: small
       environments: *small
 

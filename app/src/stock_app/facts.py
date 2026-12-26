@@ -4,6 +4,7 @@ They are rounded once, here. The page shows exactly these numbers, so a player w
 always finds the answer. No later price is even read.
 """
 
+from collections.abc import Sequence
 from datetime import date
 from fractions import Fraction
 from typing import NamedTuple
@@ -53,12 +54,13 @@ def read_facts(
     rows = connection.execute(NUMBERS, [DAYS_BACK, version, level, day]).fetchall()
     if tuple(row[0] for row in rows) != SLOTS:
         raise LookupError(f"level {level} is not complete")
-    return {slot: _facts(*numbers) for slot, *numbers in rows}
+    return {slot: facts_of(*numbers) for slot, *numbers in rows}
 
 
-def _facts(
-    dates: list[date], prices: list[int], high: int, activity: int | None, risk: int
+def facts_of(
+    dates: Sequence[date], prices: Sequence[int], high: int, activity: int | None, risk: int
 ) -> Facts:
+    """`dates` and `prices` go back a little more than a year. The last three are saved clues."""
     now = prices[-1]
     then = {button.name: prices[button.start] for button in buttons_on(dates, prices)}
     return Facts(
