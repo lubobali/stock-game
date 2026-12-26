@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from play_case import read_cases
+from play_case import FILE, read_cases
 from run_cases import Answer, points, read_answers, right_example, right_mistake, run
 
 from stock_app.ai import Message, Reply
@@ -79,3 +79,17 @@ def test_the_points() -> None:
         "middle seconds": 3,
         "slowest seconds": 9,
     }
+
+
+def test_the_published_numbers() -> None:
+    """The table of the README is what the program counts, and no answer is missing."""
+    answers, readme = read_answers(), (FILE.parent / "README.md").read_text()
+    simple, agent = points("simple", answers), points("agent", answers)
+    assert len(answers) == 40
+    assert len({(one.case, one.way) for one in answers}) == 40
+    end = " (right mistake and right example, shown on the page)"
+    assert f"| Points{end} | {simple['points']} of 20 | {agent['points']} of 20 |" in readme
+    for name, key in [("AI text used",) * 2, ("Slow or busy", "slow or busy")]:
+        assert f"| {name} | {simple[key]} | {agent[key]} |" in readme
+    for name, key in [("Middle time", "middle seconds"), ("Slowest time", "slowest seconds")]:
+        assert f"| {name} | {simple[key]} s | {agent[key]} s |" in readme

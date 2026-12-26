@@ -1,7 +1,7 @@
 """The 20 cases with the real AI, once the simple way and once with tools.
 
-python tools/run_cases.py PROFILE PAUSE_SECONDS     Asks only what is not in evals/answers.jsonl
-python tools/run_cases.py                           Only counts what is there
+PYTHONPATH=jobs python tools/run_cases.py PROFILE PAUSE_SECONDS    Asks only what is not there yet
+PYTHONPATH=jobs python tools/run_cases.py                          Only counts evals/answers.jsonl
 
 Everything in it is made up, so the answers may be public. A bad answer stays: nothing is asked
 again. How it is counted was fixed before the first run.

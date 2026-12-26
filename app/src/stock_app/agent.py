@@ -1,4 +1,7 @@
-"""The coach as an agent: the AI chooses itself which tool it needs, and when it knows enough."""
+"""The coach as an agent: the AI chooses itself which tool it needs, and when it knows enough.
+
+The game does not use it: in the 20 cases it had fewer points than the simple way (evals/README.md).
+"""
 
 from collections.abc import Callable
 from time import monotonic
