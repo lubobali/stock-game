@@ -5,14 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
+from clicks import app_in_order
 from fastapi.testclient import TestClient
 from made_up_market import add_ai_results, add_prices
 from psycopg_pool import ConnectionPool
 from test_hearts import bots, wait
 
 from stock_app.game import Games, MovedError, Position
-from stock_app.progress import Progress
-from stock_app.web import create_app
 
 pytestmark = pytest.mark.cash_is_fine
 Get = Callable[[str], dict]
@@ -20,7 +19,7 @@ Get = Callable[[str], dict]
 
 @pytest.fixture
 def get(games: Games, pool: ConnectionPool) -> Get:
-    app = create_app(Progress(pool), pool, first_buy=0)
+    app = app_in_order(pool)
     client = TestClient(app, headers={"X-Forwarded-User": "ana"})
     return lambda path: client.get(f"/api/{path}").json()
 
@@ -85,9 +84,9 @@ def test_seen_levels_come_back_only_when_nothing_is_new(
     for step in (1, 2, 3):
         play(games, step, 2)
         levels.append((now(games).level, now(games).practice))
-    assert levels == [(4, False), (5, False), (1, True)]  # Level 1 is the one from longest ago.
+    assert levels == [(4, False), (5, False), (1, True)]
     third = games.start("ana", 1, 3)
-    assert (third.level, third.practice) == (2, True)
+    assert (third.level, third.practice) == (1, True)  # All were seen, so it is one of all.
 
 
 def test_another_player_changes_nothing(games: Games, five_levels: psycopg.Connection) -> None:

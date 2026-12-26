@@ -6,7 +6,7 @@ from time import sleep
 import psycopg
 import pytest
 import uvicorn
-from clicks import PHONE, Open
+from clicks import PHONE, Open, in_order
 from local_postgres import local_postgres
 from made_up_market import add_ai_results, add_prices, create_market
 from playwright.sync_api import Browser, Page, expect, sync_playwright
@@ -67,7 +67,7 @@ def first_buy(request: pytest.FixtureRequest) -> int:
 @pytest.fixture
 def games(pool: ConnectionPool, market: psycopg.Connection, first_buy: int) -> Games:
     """The real game, before anybody has played."""
-    games = Games(pool, first_buy)
+    games = Games(pool, first_buy, in_order)
     games.create_tables()
     return games
 
@@ -78,7 +78,7 @@ def address(games: Games, pool: ConnectionPool, first_buy: int) -> Iterator[str]
     with socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    app = create_app(Progress(pool), pool, local_player="me", first_buy=first_buy)
+    app = create_app(Progress(pool), pool, local_player="me", first_buy=first_buy, pick=in_order)
     web = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
     thread = Thread(target=web.run)
     thread.start()

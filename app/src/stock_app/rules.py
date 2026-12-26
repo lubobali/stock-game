@@ -5,6 +5,8 @@ from typing import Literal, NamedTuple
 
 from stock_app.market import START_CASH
 
+# The version of the rules. It is saved with every level, so new rules never judge an old one.
+RULES = 1
 HEARTS = 3
 # With less money than this on any day, the level ends at once and costs a heart.
 DANGER_LINE = 950_000

@@ -4,16 +4,15 @@ from collections.abc import Callable
 
 import psycopg
 import pytest
+from clicks import app_in_order
 from fastapi.testclient import TestClient
 from psycopg_pool import ConnectionPool
 from stock_engine.play import Order
 from test_danger_line import price
 
 from stock_app.game import Games
-from stock_app.progress import Progress
 from stock_app.rules import DANGER_LINE, Ended, keeps_heart
 from stock_app.saves import ended_levels
-from stock_app.web import create_app
 
 pytestmark = pytest.mark.cash_is_fine
 
@@ -23,7 +22,8 @@ Ask = Callable[[], dict]
 @pytest.fixture
 def state(games: Games, pool: ConnectionPool) -> Ask:
     client = TestClient(
-        create_app(Progress(pool), pool, first_buy=0), headers={"X-Forwarded-User": "ana"}
+        app_in_order(pool),
+        headers={"X-Forwarded-User": "ana"},
     )
     return lambda: client.get("/api/state").json()
 

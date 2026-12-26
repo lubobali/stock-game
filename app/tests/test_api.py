@@ -4,14 +4,13 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
+from clicks import app_in_order
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from made_up_market import HISTORY, NAMES, add_ai_results, add_prices, cents, date_of
 from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
-from stock_app.progress import Progress
-from stock_app.web import create_app
 
 pytestmark = pytest.mark.cash_is_fine
 
@@ -30,7 +29,7 @@ FULL = {
 @pytest.fixture
 def client(games: Games, pool: ConnectionPool) -> Iterator[TestClient]:
     """Ana is the player, if a test doesn't say another one."""
-    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=ANA) as client:
+    with TestClient(app_in_order(pool), headers=ANA) as client:
         yield client
 
 

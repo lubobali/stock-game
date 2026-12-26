@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from random import randrange
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
@@ -33,8 +34,12 @@ def create_app(
     pool: ConnectionPool,
     local_player: str | None = None,
     first_buy: int = FIRST_BUY,
+    pick: Callable[[int], int] = randrange,
 ) -> FastAPI:
-    """`local_player` is only for our own computer, where nobody logs in."""
+    """`local_player` is only for our own computer, where nobody logs in.
+
+    `pick` is the chance, see `Games`.
+    """
     app = FastAPI(title="Beat the Bots", docs_url=None, redoc_url=None, openapi_url=None)
 
     def who_plays(x_forwarded_user: Annotated[str | None, Header()] = None) -> str:
@@ -71,6 +76,6 @@ def create_app(
             response.status_code = 409  # Not the current day. The answer brings the real one.
         return Game(day=progress.day(player))
 
-    app.include_router(game_requests(pool, who_plays, first_buy))
+    app.include_router(game_requests(pool, who_plays, first_buy, pick))
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

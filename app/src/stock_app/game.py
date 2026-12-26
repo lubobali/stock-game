@@ -1,8 +1,9 @@
 """Plays and saves the levels of a player. The engine plays the saved orders again every time."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import version
+from random import randrange
 
 import psycopg
 from psycopg_pool import ConnectionPool
@@ -11,8 +12,9 @@ from stock_engine.play import DayResult, Order, Status, play_day
 from stock_engine.portfolio import Portfolio
 
 from stock_app import saves
-from stock_app.market import DAYS, Versions, open_levels, read_round
+from stock_app.market import DAYS, SLOTS, Versions, open_levels, read_round
 from stock_app.rules import DANGER_LINE, FIRST_BUY, how_it_ended, may_go_on
+from stock_app.tables import CREATE_TABLES
 
 SKIP = 5
 ENGINE = version("stock-engine")
@@ -30,6 +32,8 @@ class RefusedError(Exception):
 class Position:
     """Where the player is in a level. `round` also has the future prices: never send it.
 
+    `rows` is the order of the stocks on the page.
+
     `level` says which prices, `step` is the level number on the screen of this `game`.
     `stopped`: the level ended before its last day, because the money fell below the danger line.
     """
@@ -40,6 +44,7 @@ class Position:
     days: tuple[DayResult, ...]
     game: int
     step: int
+    rows: tuple[str, ...] = SLOTS
     practice: bool = False
     stopped: bool = False
 
@@ -69,15 +74,22 @@ class Position:
 
 
 class Games:
-    def __init__(self, pool: ConnectionPool, first_buy: int = FIRST_BUY) -> None:
+    def __init__(
+        self,
+        pool: ConnectionPool,
+        first_buy: int = FIRST_BUY,
+        pick: Callable[[int], int] = randrange,
+    ) -> None:
+        """`pick` chooses by chance: from 0 up to the number it gets."""
         self._pool = pool
         self._first_buy = first_buy
+        self._pick = pick
         # A version never changes, so its prices are read only once.
         self._rounds: dict[tuple[str, int], GameRound] = {}
 
     def create_tables(self) -> None:
         with self._pool.connection() as connection:
-            connection.execute(saves.CREATE_TABLES)
+            connection.execute(CREATE_TABLES)
 
     def position(self, player: str) -> Position | None:
         """The last started level. None for a new player."""
@@ -104,8 +116,9 @@ class Games:
                 raise RefusedError("This level is not open yet.")
             if (game, step) != self._next(connection, player, now, ready.levels):
                 raise MovedError
-            level, practice = saves.new_level(connection, player, game, ready.levels)
-            new = saves.SavedLevel(game, step, level, ready.versions, None, [], practice)
+            level, practice = saves.new_level(connection, player, game, ready.levels, self._pick)
+            rows = _mixed(self._pick)
+            new = saves.SavedLevel(game, step, level, ready.versions, rows, None, [], practice)
             saves.save_start(connection, player, new, ENGINE)
             return self._play_again(connection, new)
 
@@ -163,7 +176,8 @@ class Games:
     def _play_again(self, connection: psycopg.Connection, saved: saves.SavedLevel) -> Position:
         game = self._round(connection, saved.versions, saved.level)
         start = Position(
-            saved.level, saved.versions, game, (), saved.game, saved.step, practice=saved.practice
+            *(saved.level, saved.versions, game, (), saved.game, saved.step, saved.rows),
+            practice=saved.practice,
         )
         now = _play(start, saved.moves)
         # The line is not judged again: a level keeps the end that was saved.
@@ -174,6 +188,12 @@ class Games:
         if key not in self._rounds:
             self._rounds[key] = read_round(connection, *key)
         return self._rounds[key]
+
+
+def _mixed(pick: Callable[[int], int]) -> tuple[str, ...]:
+    """The five stocks in a new order. Every order is equally likely."""
+    left = list(SLOTS)
+    return tuple(left.pop(pick(len(left))) for _ in SLOTS)
 
 
 def _play(now: Position, moves: Sequence[Sequence[Order]], line: int = 0) -> Position:

@@ -13,7 +13,7 @@ from stock_engine.rounding import round_half_away
 
 from stock_app.game import Position
 from stock_app.history import Strict
-from stock_app.market import AIS, DAYS, SLOTS, START_CASH, open_levels
+from stock_app.market import AIS, DAYS, START_CASH, open_levels
 from stock_app.rules import (
     BOTS_TO_BEAT,
     CLOSE,
@@ -215,7 +215,7 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
                 value=now.portfolio.shares(slot) * prices[slot],
                 profit=round_half_away(profits[slot]),
             )
-            for slot in SLOTS
+            for slot in now.rows
         ],
         race=race_today(now.total, ais),
         more=more,

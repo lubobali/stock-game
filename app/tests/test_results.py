@@ -4,14 +4,13 @@ from collections.abc import Callable, Iterator
 
 import psycopg
 import pytest
+from clicks import app_in_order
 from fastapi.testclient import TestClient
 from made_up_market import AIS, NAMES, SLOTS, add_ai_results, add_prices, date_of
 from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
 from stock_app.market import read_round
-from stock_app.progress import Progress
-from stock_app.web import create_app
 
 pytestmark = pytest.mark.cash_is_fine
 
@@ -21,7 +20,7 @@ BEN = {"X-Forwarded-User": "ben"}
 
 @pytest.fixture
 def client(games: Games, pool: ConnectionPool) -> Iterator[TestClient]:
-    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=ANA) as client:
+    with TestClient(app_in_order(pool), headers=ANA) as client:
         yield client
 
 

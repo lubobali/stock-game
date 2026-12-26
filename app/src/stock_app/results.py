@@ -99,7 +99,8 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
     where = [now.versions.prices, now.level]
     stocks = connection.execute(STOCKS, where).fetchall()
     [(last_date,)] = connection.execute(DATE, [*where, now.day]).fetchall()
-    traded = [Traded(name=name, **traded_on(now, slot)) for slot, _, name, *_ in stocks]
+    names = {slot: name for slot, _, name, *_ in stocks}
+    traded = [Traded(name=names[slot], **traded_on(now, slot)) for slot in now.rows]
     worst = min(traded, key=lambda one: one.profit)
     score = score_of(now, totals)
     return Result(

@@ -2,13 +2,12 @@
 
 import psycopg
 import pytest
+from clicks import app_in_order
 from fastapi.testclient import TestClient
 from made_up_market import date_of
 from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
-from stock_app.progress import Progress
-from stock_app.web import create_app
 
 pytestmark = pytest.mark.cash_is_fine
 
@@ -57,7 +56,7 @@ def answers(pool: ConnectionPool, day: int) -> list[str]:
             {"level": 1, "day": day, "orders": [{"slot": "A", "side": "sell", "shares": 999}]},
         ),
     ]
-    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=PLAYER) as client:
+    with TestClient(app_in_order(pool), headers=PLAYER) as client:
         paths = ("state", "scores", "result?level=1", "result?level=2")
         found = [client.get(f"/api/{path}").text for path in paths]
         for at in (day, day + 1, 30):
@@ -71,7 +70,7 @@ def test_a_changed_future_changes_no_answer_of_today(
     games: Games, pool: ConnectionPool, market: psycopg.Connection
 ) -> None:
     order = {"slot": "B", "side": "buy", "shares": 20}
-    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=PLAYER) as client:
+    with TestClient(app_in_order(pool), headers=PLAYER) as client:
         client.post("/api/start", json={"level": 1})
     market.execute(SAVE_THE_PRICES)
     for day in range(1, 30):
@@ -83,13 +82,13 @@ def test_a_changed_future_changes_no_answer_of_today(
         for secret in ("prices-1", "ai-1", "history of", "MADE", "perfect", str(date_of(day + 1))):
             assert not any(secret in text for text in before)
         market.execute(BRING_THEM_BACK)
-        with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=PLAYER) as client:
+        with TestClient(app_in_order(pool), headers=PLAYER) as client:
             click = {"level": 1, "day": day, "orders": [order] if day == 1 else []}
             assert client.post("/api/play", json=click).status_code == 200
 
 
 def test_the_chart_ends_today(games: Games, pool: ConnectionPool) -> None:
-    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=PLAYER) as client:
+    with TestClient(app_in_order(pool), headers=PLAYER) as client:
         now = client.post("/api/start", json={"level": 1}).json()["today"]
         while now is not None:
             for stock in now["stocks"]:
@@ -105,11 +104,11 @@ def test_the_scores_show_nothing_of_the_level_that_is_open(
     """Level 1 is finished and level 2 is on day 6."""
 
     def seen() -> list[str]:
-        with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=PLAYER) as client:
+        with TestClient(app_in_order(pool), headers=PLAYER) as client:
             paths = ("scores", "result?level=1", "result?level=2", "result?level=3")
             return [client.get(f"/api/{path}").text for path in paths]
 
-    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=PLAYER) as client:
+    with TestClient(app_in_order(pool), headers=PLAYER) as client:
         client.post("/api/start", json={"level": 1})
         for day in range(1, 30, 5):
             client.post("/api/skip", json={"level": 1, "day": day})

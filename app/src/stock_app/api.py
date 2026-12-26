@@ -50,9 +50,14 @@ def only_our_page(sec_fetch_site: Annotated[str | None, Header()] = None) -> Non
         raise HTTPException(403, "Please use the page of the game.")
 
 
-def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], first_buy: int) -> APIRouter:
+def game_requests(
+    pool: ConnectionPool,
+    who_plays: Callable[..., str],
+    first_buy: int,
+    pick: Callable[[int], int],
+) -> APIRouter:
     router = APIRouter(prefix="/api")
-    games = Games(pool, first_buy)
+    games = Games(pool, first_buy, pick)
     Player = Annotated[str, Depends(who_plays)]
     ours = [Depends(only_our_page)]
 

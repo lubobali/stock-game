@@ -5,6 +5,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from clicks import in_order
 from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
 from fastapi.testclient import TestClient
 from made_up_market import NAMES, date_of
@@ -129,7 +130,7 @@ def test_everybody_is_compared_on_the_day_of_the_stop(
 ) -> None:
     falling.skip("ana", 1, 2)
     market.execute("UPDATE market.ai_days SET total = 940000 WHERE player = 'Grok' AND day = 4")
-    app = create_app(Progress(pool), pool)
+    app = create_app(Progress(pool), pool, pick=in_order)
     with TestClient(app, headers={"X-Forwarded-User": "ana"}) as client:
         state, scores = client.get("/api/state").json(), client.get("/api/scores").json()
         result = client.get("/api/result?level=1").json()

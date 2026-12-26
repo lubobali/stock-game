@@ -2,9 +2,13 @@
 
 from collections.abc import Callable
 
+from fastapi import FastAPI
 from playwright.sync_api import Page, expect
+from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games, Position
+from stock_app.progress import Progress
+from stock_app.web import create_app
 
 PHONE, SMALL_PHONE, COMPUTER = (390, 844), (320, 568), (1280, 800)
 # What is left of the screen of a real iPhone, between the bars of the browser
@@ -48,3 +52,13 @@ def open_stock(page: Page, number: int = 0) -> None:
     """With the chart, which comes a moment later."""
     page.locator(".row").nth(number).click()
     expect(page.locator(".times button").first).to_be_visible()
+
+
+def in_order(count: int) -> int:
+    """Instead of chance: always the first one. So a test knows the set and the rows."""
+    return 0
+
+
+def app_in_order(pool: ConnectionPool) -> FastAPI:
+    """The server without chance. Waiting with cash is allowed."""
+    return create_app(Progress(pool), pool, first_buy=0, pick=in_order)
