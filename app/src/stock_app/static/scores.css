@@ -2,9 +2,18 @@
 .card { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; margin-top: 10px; }
 .small { font-size: 13px; }
 .wrap { flex-wrap: wrap; }
-.place, .verdict { font-size: 30px; font-weight: 900; line-height: 1.2; }
+.verdict { font-size: 30px; font-weight: 900; line-height: 1.2; }
 .at-scores .card.center { background: var(--deep); border-color: var(--button); }
-.dates { font-size: 12.5px; margin-top: 3px; }
+.ended-on { display: grid; margin: 10px 4px 0; font-size: 14.5px; }
+.card.center p { text-wrap: balance; }
+.lost .verdict { color: var(--down); }
+.lost .lives { gap: 14px; }
+.big-hearts .lives > b { font-size: 19px; }
+.at-scores .race { margin-top: 10px; }
+.worst { margin: 4px 4px 0; font-size: 14px; }
+.honest { margin: 10px 0; }
+.more { border-top: 1px solid var(--line); }
+.more summary { display: flex; align-items: center; justify-content: center; min-height: 44px; cursor: pointer; font-weight: 800; color: #b9cbff; text-decoration: underline; }
 .best { background: var(--deep); border-color: #b9cbff; box-shadow: 0 0 14px #3a6ae077; }
 .best strong { font-size: 23px; }
 .best > .quiet { font-size: 13px; }
@@ -36,3 +45,8 @@
 .games .level { grid-template-columns: 1.2fr 1.3fr 1.2fr 1fr auto; }
 .level small { font-size: 11.5px; }
 .ending + .go { margin-top: 14px; }
+@media (max-width: 350px) {
+  .race li { font-size: 10px; letter-spacing: -0.5px; }
+  .big-hearts .heart { width: 44px; height: 42px; }
+  .big-hearts .lives > b { font-size: 15px; }
+}

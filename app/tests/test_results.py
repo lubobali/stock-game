@@ -87,6 +87,7 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
         "first_date": str(date_of(1)),
         "last_date": str(date_of(30)),
         "total": 1_016_000,
+        "cash": 1_016_000 - 6 * 12_000 - 5 * 10_000,
         "profit": 16_000,
         "place": 2,
         "beaten": 2,

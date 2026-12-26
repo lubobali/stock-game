@@ -6,10 +6,11 @@ import { cashAfter } from "./money.js";
 import { make } from "./page.js";
 import { answerButton, questionScreen, rightScreen } from "./joker.js";
 import { playButtons, playScreen, withMoney } from "./play.js";
-import { resultScreen, whyLost } from "./result.js";
+import { resultScreen } from "./result.js";
 import { scoresScreen } from "./scores.js";
 import { nextText, smallPrint, startScreen } from "./start.js";
 import { openStock } from "./stock.js";
+import { whyLost } from "./verdict.js";
 
 const at = (id) => document.getElementById(id);
 const [screen, buttons, message, dialog] = ["screen", "buttons", "message", "stock"].map(at);
@@ -110,7 +111,7 @@ const openScores = (game = null) => read(game === null ? "scores" : `scores?game
 
 /** `now`: this try has just ended, so a heart breaks, and the game may be over. */
 const openResult = (game, step, now = false) => read(`result?${new URLSearchParams({ game, step })}`, (result) => {
-  put("result", "at-scores", [now ? endingCard(state) : null, ...resultScreen(result, state.rules)],
+  put("result", "at-scores", [now ? endingCard(state) : null, ...resultScreen(result, state.rules, now && !state.over ? state.next_level : null)],
     [make("div", { class: "pair" }, make("button", { type: "button", class: "ghost", onclick: () => openScores(game) }, "My scores"), onward()), smallPrint()]);
   if (now && result.passed === false) breakHeart(whyLost(result, state.rules), state.over);
 });

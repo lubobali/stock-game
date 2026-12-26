@@ -20,10 +20,6 @@
 .big-hearts .heart { width: 58px; height: 56px; }
 .big-hearts .hearts { gap: 12px; }
 .at-scores .card.lost { border-color: var(--down); }
-.fact { padding: 6px 0; border-top: 1px solid var(--line); }
-.fact:first-child { border: 0; }
-.fact > b { flex: none; }
-.fact > span { min-width: 0; overflow-wrap: anywhere; }
 
 /* Slow light only: never more than three flashes in a second. */
 #alerts { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
@@ -90,8 +86,6 @@
   .danger { font-size: 12px; line-height: 1.25; margin-top: 0; }
   .race-title { margin-top: 0; }
 }
-
-.asked-numbers { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 
 /* The goal of this level, right under the money */
 .goalline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; margin: 6px 0 0; padding: 7px 12px; border-radius: 12px; background: #14255c; font-size: 14px; }

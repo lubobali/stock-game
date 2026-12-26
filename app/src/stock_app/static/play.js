@@ -9,22 +9,24 @@ import { smallPrint } from "./start.js";
 
 export const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
 
-function moneyBox(state, draft) {
-  const { today, rules } = state;
-  const cash = cashAfter(today, draft);
-  return make("section", { class: today.close ? "money in-danger" : "money", "aria-label": "Your money" },
+/** The big game money, and under it always Cash and In stocks. `day` is a day of today, or the end of a try. */
+export const moneyBox = ({ level, day, date, last_date: end, total, profit, close = false, left }, cash, { hearts, rules }) =>
+  make("section", { class: close ? "money in-danger" : "money", "aria-label": "Your money" },
     make("p", { class: "day between" },
-      make("b", {}, `Level ${today.level}, day ${today.day} of ${today.last_day}`),
-      make("span", {}, make("span", { class: "quiet" }, "Today: "), make("b", { id: "date" }, dateText(today.date)))),
-    heartsRow("Your game money", state),
-    make("p", { class: "between" },
-      make("strong", { id: "total", class: "total" }, money(today.total)),
-      make("b", { class: direction(today.profit) }, change(today.profit))),
-    dangerBar(today, rules),
+      make("b", {}, `Level ${level}, day ${day} of 30`),
+      make("span", {}, make("span", { class: "quiet" }, "Today: "), make("b", { id: "date" }, dateText(date ?? end)))),
+    heartsRow("Your game money", { hearts, rules }),
+    make("p", { class: "between wrap" },
+      make("strong", { id: "total", class: "total" }, money(total)),
+      make("b", { class: direction(profit) }, change(profit))),
+    dangerBar({ left, close }, rules),
     make("p", { class: "split" },
       make("span", {}, make("span", { class: "quiet" }, "Cash "), make("b", { id: "cash" }, money(cash))),
-      make("span", {}, make("span", { class: "quiet" }, "In stocks "), make("b", { id: "in-stocks" }, money(today.total - cash)))));
-}
+      make("span", {}, make("span", { class: "quiet" }, "In stocks "), make("b", { id: "in-stocks" }, money(total - cash)))));
+
+export const raceTiles = (race) => make("ol", { class: "race", "aria-label": "The places" }, race.map(({ name, total, place }) =>
+  make("li", { class: name === "You" ? "you" : null },
+    make("i", {}, PLACES[place - 1]), make("b", {}, name), make("span", {}, roundMoney(total)))));
 
 function race(today, scores) {
   const [ask, line] = tip("The race",
@@ -32,9 +34,7 @@ function race(today, scores) {
   return make("section", { "aria-label": "The race" },
     make("p", { class: "race-title quiet" }, make("span", {}, "You against the AI bots"), ask,
       make("button", { type: "button", class: "to-scores", onclick: scores }, make("span", {}, "My scores ›"))), line,
-    make("ol", { class: "race" }, today.race.map(({ name, total, place }) =>
-      make("li", { class: name === "You" ? "you" : null },
-        make("i", {}, PLACES[place - 1]), make("b", {}, name), make("span", {}, roundMoney(total))))));
+    raceTiles(today.race));
 }
 
 function ownLine(stock, order) {
@@ -53,7 +53,9 @@ const row = (stock, order, open) =>
     make("span", { class: "to-trade" }, stock.shares > 0 ? "Trade" : "Buy")));
 
 /** The money and the goal are on every screen of a level. */
-export const withMoney = (state, draft, parts) => [moneyBox(state, draft), goalLine(state.today), ...parts];
+export const withMoney = (state, draft, parts) => [
+  moneyBox(state.today, cashAfter(state.today, draft), state), goalLine(state.today), ...parts,
+];
 
 export const playScreen = (state, draft, { open, scores }, { today } = state) => withMoney(state, draft, [
   race(today, scores),

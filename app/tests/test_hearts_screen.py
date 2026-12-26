@@ -13,6 +13,7 @@ from test_hearts import bots
 from stock_app.game import Games
 from stock_app.rules import DANGER_LINE
 
+HONEST = "Real prices from the past. Nobody can know tomorrow."
 FONTS = ["ui-rounded, system-ui", "Verdana, DejaVu Sans"]
 FITS = """() => document.documentElement.scrollWidth <= innerWidth
     && [...document.querySelectorAll(".money, .card, .pop, .say")]
@@ -112,10 +113,12 @@ def test_the_heart_breaks_and_the_page_says_why(share: None, open_game: Open) ->
     page.locator(".breaking").click()
     expect(page.locator("#alerts")).to_be_empty()
     hearts(page, 2)
-    why = page.get_by_role("region", name="Why you lost a life")
-    for text in ("Day 6, your money", "$9,499.99", "$9,500.00", f"Cost you the most: {NAMES[0]}"):
-        expect(why).to_contain_text(text)
-    expect(page.get_by_text("Level 1 was stopped on day 6")).to_be_visible()
+    expect(page.get_by_text("Level 1, day 6 of 30")).to_be_visible()
+    lost = page.get_by_role("region", name="You lost a life")
+    expect(lost).to_contain_text("Your money fell below $9,500.")
+    expect(page.locator(".worst")).to_have_text(f"Cost you the most: {NAMES[0]}▼ −$500.01")  # noqa: RUF001
+    expect(page.locator(".race .you")).to_contain_text("$9,500")  # Rounded to dollars
+    expect(page.get_by_text(HONEST)).to_be_visible()
     click(page, "Try level 1 again")
     on_day(page, 1)
     hearts(page, 2)
@@ -128,6 +131,9 @@ def finish(games: Games, level: int, first: int = 1) -> None:
         games.skip("me", level, day)
 
 
+TIE = "You finished 1st, shared, ahead of no bot. You needed 1."
+
+
 def test_a_missed_goal_says_what_the_goal_is(
     games: Games, market: psycopg.Connection, open_game: Open
 ) -> None:
@@ -137,12 +143,12 @@ def test_a_missed_goal_says_what_the_goal_is(
         games.skip("me", 1, day)
     page = open_game()
     click(page, "Skip 4 days")
-    expect(page.locator(".breaking")).to_contain_text("You were ahead of 0. You needed 1.")
+    expect(page.locator(".breaking")).to_contain_text(TIE)
     page.locator(".breaking").click()
-    why = page.get_by_role("region", name="Why you lost a life")
-    expect(why.locator(".fact", has_text="Bots you needed to beat")).to_contain_text("1")
-    expect(why.locator(".fact", has_text="Bots you were ahead of")).to_contain_text("0")
-    expect(why).not_to_contain_text("Cost you the most")
+    lost = page.get_by_role("region", name="You lost a life")
+    expect(lost).to_contain_text(TIE)
+    expect(page.locator(".worst")).to_have_count(0)
+    expect(page.get_by_text(HONEST)).to_be_visible()
 
 
 def test_a_reached_goal_breaks_nothing(open_game: Open, games: Games) -> None:

@@ -45,7 +45,7 @@ def test_the_last_heart_brings_game_over_and_a_new_game(last_day: Page, games: G
     expect(page.locator("#alerts")).to_be_empty()
     end = page.get_by_role("region", name="The end of this game")
     expect(end).to_contain_text("You lost your last life in level 1.")
-    expect(page.get_by_role("region", name="Why you lost a life")).to_be_visible()
+    expect(page.get_by_role("region", name="You lost a life")).to_be_visible()
     expect(page.get_by_role("button", name="level 1")).to_have_count(0)
     click(page, "New game")
     on_day(page, 1)
@@ -104,7 +104,7 @@ def test_an_older_result_does_not_say_game_over(
     page = open_game(IPHONE)
     click(page, "My scores")
     page.locator(".level").first.click()
-    expect(page.get_by_text("Level 1 is finished", exact=True)).to_be_visible()
+    expect(page.get_by_role("region", name="You lost a life")).to_be_visible()
     expect(page.get_by_role("region", name="The end of this game")).to_have_count(0)
 
 
@@ -121,7 +121,7 @@ def test_my_scores_has_all_games(
     expect(page.get_by_role("heading", name="My scores: game 1")).to_be_visible()
     expect(page.locator(".games")).to_contain_text("Game Over")
     page.locator(".levels:not(.games) .level", has_text="life lost").nth(1).click()
-    expect(page.get_by_text("Level 1 is finished")).to_be_visible()
+    expect(page.get_by_text("Level 1, day 30 of 30")).to_be_visible()
     click(page, "My scores")
     expect(page.get_by_role("heading", name="My scores: game 1")).to_be_visible()
     click(page, "Continue level 1")
@@ -169,3 +169,52 @@ def test_without_movement_the_words_are_there(
     expect(page.locator(".over")).to_be_visible()
     assert page.evaluate("document.getAnimations().length") == 0
     page.close()
+
+
+def test_an_older_result_has_no_joker_and_old_rules_no_verdict(
+    games: Games, five_levels: psycopg.Connection, open_game: Open
+) -> None:
+    bots(five_levels, 1, 1, 1, 1, level=1)
+    play(games, 1, player="me")
+    page = open_game(IPHONE)
+    click(page, "My scores")
+    page.locator(".level").first.click()
+    expect(page.get_by_text("Level 1 passed!")).to_be_visible()
+    expect(page.get_by_text("Not bad...")).to_have_count(0)
+    five_levels.execute("DELETE FROM game.questions")
+    five_levels.execute("UPDATE game.level_starts SET rules = 1")
+    five_levels.execute("UPDATE game.level_results SET passed = NULL")
+    page.reload()
+    expect(page.get_by_text("The game has new rules")).to_be_visible()
+    click(page, "My scores")
+    page.locator(".levels .level").first.click()
+    result = page.get_by_role("region", name="Your result")
+    expect(result).to_contain_text("Played by older rules")
+    expect(result).to_contain_text("$10,000.00 You finished 1st, ahead of all 4 bots.")
+    expect(page.get_by_role("button", name="New game")).to_be_visible()
+
+
+@pytest.mark.parametrize(("level", "need"), [(1, "2 bots"), (3, "all 4 bots"), (4, "all 4 bots")])
+def test_the_joker_names_the_next_goal(
+    games: Games, five_levels: psycopg.Connection, open_game: Open, level: int, need: str
+) -> None:
+    for one in range(1, level + 1):
+        bots(five_levels, 1, 1, 1, 1, level=one)
+    almost(games, level)
+    page = open_game(IPHONE)
+    click(page, "Skip 4 days")
+    expect(page.get_by_text(f"In level {level + 1} you must beat {need}.")).to_be_visible()
+
+
+def test_level_4_needs_all_bots(
+    games: Games, five_levels: psycopg.Connection, open_game: Open
+) -> None:
+    for level in (1, 2, 3):
+        bots(five_levels, 1, 1, 1, 1, level=level)
+    bots(five_levels, 1, 1, 1, 1_100_000, level=4)
+    almost(games, 4)
+    page = open_game(IPHONE)
+    click(page, "Skip 4 days")
+    expect(page.locator(".breaking")).to_contain_text(
+        "You finished 2nd, ahead of 3 bots. You needed all 4."
+    )

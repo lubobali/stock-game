@@ -1,8 +1,5 @@
 """The Joker's question in a real browser. Here nobody answers by himself."""
 
-from itertools import product
-from types import SimpleNamespace
-
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
@@ -25,7 +22,6 @@ from stock_engine.play import Order
 
 from stock_app.game import Games
 from stock_app.joker import show_question
-from stock_app.question import Clue, answer_of
 
 FITS = """() => document.documentElement.scrollWidth <= innerWidth
     && [...document.querySelectorAll(".card, .row, .go, .helpbox")]
@@ -96,9 +92,12 @@ def test_a_wrong_answer_breaks_a_heart_and_shows_the_right_one(
     answer(page, bad)
     expect(page.locator(".breaking")).to_contain_text("Your answer to the Joker was wrong.")
     page.locator(".breaking").click()
-    why = page.get_by_role("region", name="Why you lost a life")
-    expect(why.locator(".fact").first).to_contain_text(good)
-    expect(why.locator(".fact").last).to_contain_text(bad)
+    why = page.get_by_role("region", name=f"It was {good}")
+    expect(why).to_contain_text(f"You said {bad}.")
+    expect(why).to_contain_text(f"{good} is the closest to its yearly high: ")
+    expect(why).to_contain_text(f"{bad}: ")
+    expect(page.locator(".race")).to_have_count(0)  # It ended on day 1.
+    expect(page.get_by_text("Nobody can know tomorrow.")).to_be_visible()
     expect(page.locator("#screen .lives").first).to_have_accessible_name("2 of 3 lives")
     click(page, "Try level 1 again")
     on_day(page, 1)
@@ -175,83 +174,6 @@ def test_the_help_opens_and_closes(open_game: Open) -> None:
     expect(helped).to_be_visible()  # Still open
     button.click()
     expect(helped).to_be_hidden()
-
-
-def every_way() -> list[list[Clue]]:
-    moves, alone = ("today", "week", "month", "year"), ("calm", "high", "busy")
-    most, flags = ("lowest", "highest"), ("fell", "rose")
-    ways = [[Clue(number, look)] for number in (*alone, "mine") for look in most]
-    seconds = [*product((*moves, *alone), most), *product(moves, flags)]
-    for first in product(moves, flags):
-        ways += [[Clue(*first), Clue(*second)] for second in seconds if second[0] != first[0]]
-    return ways
-
-
-def test_every_example_is_solved_right(open_game: Open) -> None:
-    """Python solves it, by the rules of the real questions. B is always the only answer."""
-    ways = every_way()
-    assert len(ways) == 8 + 8 * (2 * 6 + 2 * 3)
-    found = open_game(IPHONE).evaluate(
-        "async (ways) => { const { example } = await import('/static/help.js');"
-        " return ways.map((clues) => example(clues)); }",
-        [[clue._asdict() for clue in way] for way in ways],
-    )
-    for way, stocks in zip(ways, found, strict=True):
-        facts = {
-            slot: SimpleNamespace(**dict(zip((clue.number for clue in way), numbers, strict=True)))
-            for slot, numbers in stocks.items()
-        }
-        assert answer_of(tuple(way), facts) == "B", way
-        if len(way) == 2:  # The second number alone is not enough, as in the real game.
-            assert answer_of((way[1],), facts) != "B", way
-
-
-def test_every_question_can_be_read(open_game: Open) -> None:
-    found = open_game(IPHONE).evaluate(
-        """async (ways) => {
-            const { questionWords } = await import('/static/question.js');
-            const { make } = await import('/static/page.js');
-            const read = (clues) => make("p", {}, questionWords({ kind: "", clues })).textContent;
-            return ways.map(read);
-        }""",
-        [[clue._asdict() for clue in way] for way in every_way()],
-    )
-    assert len(set(found)) == len(found)
-    assert not [text for text in found if "undefined" in text or not text.endswith("?")]
-    assert "Of the stocks that fell this week, which one is the calmest?" in found
-    assert "Which stock fell this week but rose this month?" in found
-    assert "Which stock rose this week and rose this month?" in found
-    assert found[:8] == [
-        "Which stock is the calmest?",
-        "Which stock moves the most on a normal day?",
-        "Which stock is the closest to its yearly high?",
-        "Which stock is the furthest below its yearly high?",
-        "Which stock is the quietest today?",
-        "Which stock is the busiest today?",
-        "Which stock cost you the most money today?",
-        "Which stock made you the most money today?",
-    ]
-
-
-@pytest.mark.parametrize(
-    ("clues", "sentence"),
-    [
-        (["week fell", "calm lowest"], "2 stocks fell this week. Of these, Nike is the calmest."),
-        (
-            ["week rose", "calm highest"],
-            "3 stocks rose this week. Of these, Nike moves the most on a normal day.",
-        ),
-        (["week fell", "month rose"], "Nike fell this week but rose this month."),
-        (["week fell"], "Nike fell this week."),
-    ],
-)
-def test_the_reason_is_true(open_game: Open, clues: list[str], sentence: str) -> None:
-    ways = [dict(zip(("number", "look"), clue.split(), strict=True)) for clue in clues]
-    numbers = dict(zip("ABCDE", ([-5, 1], [-1, 9], [4, 2], [7, 3], [1, 1]), strict=True))
-    assert sentence == open_game(IPHONE).evaluate(
-        "async (question) => (await import('/static/question.js')).reason(question, 'Nike')",
-        {"clues": ways, "numbers": numbers},
-    )
 
 
 def test_the_page_shows_the_numbers_of_the_server(open_game: Open, games: Games) -> None:

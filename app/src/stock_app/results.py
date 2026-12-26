@@ -80,6 +80,7 @@ class Result(LevelScore):
     first_date: date
     last_date: date
     total: int
+    cash: int
     bots: int | None
     best: int
     do_nothing: int
@@ -116,6 +117,7 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
         first_date=stocks[0][3],
         last_date=last_date,
         total=now.total,
+        cash=now.portfolio.cash,
         bots=None if now.old else bots_to_beat(now.stage),
         best=best,
         do_nothing=totals[NOTHING],

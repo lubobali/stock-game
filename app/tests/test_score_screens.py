@@ -46,7 +46,14 @@ def test_the_result_opens_by_itself(open_game: Open, games: Games, size: tuple[i
         on_day(page, day)
         click(page, f"Skip {days} days")
     expect(page.get_by_text("Level 1 passed!")).to_be_visible()
-    expect(page.locator(".place")).to_contain_text("of 5")
+    assert page.evaluate("scrollY") == 0
+    expect(page.locator(".race .you")).to_be_visible()
+    for text in ("Cash $", "In stocks $", "Level 1, day 30 of 30"):
+        expect(page.locator("#screen .money")).to_contain_text(text)
+    joker = page.get_by_role("region", name="Not bad...")
+    expect(joker).to_contain_text("In level 2 you must beat 2 bots. New stocks, new questions!")
+    expect(page.locator(".best")).to_be_hidden()
+    page.get_by_text("More about this level").click()
     expect(page.locator(".runner")).to_have_count(5)
     expect(page.locator(".runner.you")).to_contain_text(f"${me(games).total / 100:,.2f}")
     expect(page.locator(".best")).to_contain_text("$20,000.00")
@@ -56,7 +63,6 @@ def test_the_result_opens_by_itself(open_game: Open, games: Games, size: tuple[i
     expect(first).to_contain_text(NAMES[0])
     expect(first).to_contain_text("1 trade: bought 40, sold 0, kept 40 to the end")
     expect(page.locator(".traded li")).to_have_count(5)
-    assert page.evaluate("scrollY") == 0
     click(page, "Play level 2")
     expect(page.locator("#screen .money")).to_contain_text("Level 2, day 1 of 30")
 
@@ -68,7 +74,8 @@ def test_my_scores_opens_from_every_page(open_game: Open, games: Games) -> None:
     page.get_by_role("button", name="My scores").click()  # 1. The home screen
     expect(title).to_be_visible()
     page.locator(".level").first.click()
-    expect(page.locator(".place")).to_be_visible()
+    expect(page.locator(".verdict")).to_be_visible()
+    page.get_by_text("More about this level").click()
     page.get_by_role("button", name="My scores").click()  # 2. The result
     expect(title).to_be_visible()
     click(page, "Play level 2")
@@ -203,6 +210,7 @@ def test_the_result_says_why_a_bot_waited(
     page = open_game()
     page.get_by_role("button", name="My scores").click()
     page.locator(".level").first.click()
+    page.get_by_text("More about this level").click()
     line = page.locator(".waits li")
     expect(line).to_have_count(1)
     expect(line).to_contain_text("DeepSeek waited on 2 days")
@@ -230,6 +238,7 @@ def test_almost_perfect_is_not_100_percent(
         page = open_game()
         page.get_by_role("button", name="My scores").click()
         page.locator(".level").first.click()
+        page.get_by_text("More about this level").click()
         expect(page.locator(".runner.you")).to_contain_text(text)
 
 
@@ -268,7 +277,8 @@ def test_long_names_and_big_numbers_fit(
     assert page.evaluate(WIDER) <= 0
     assert inside(page)
     page.locator(".level").first.click()
-    expect(page.locator(".place")).to_be_visible()
+    expect(page.locator(".verdict")).to_be_visible()
+    page.get_by_text("More about this level").click()
     assert page.evaluate(WIDER) <= 0
     assert inside(page)
     expect(page.get_by_text(name).first).to_be_visible()
@@ -298,6 +308,7 @@ def test_everybody_can_use_the_new_pages(open_game: Open, games: Games) -> None:
     expect(page.locator(".level")).to_be_visible()
     check()
     page.locator(".level").press("Enter")
-    expect(page.locator(".place")).to_be_visible()
+    expect(page.locator(".verdict")).to_be_visible()
+    page.get_by_text("More about this level").click()
     check()
     expect(page.get_by_text("Not financial advice.")).to_be_visible()

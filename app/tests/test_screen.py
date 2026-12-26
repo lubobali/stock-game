@@ -43,7 +43,7 @@ def test_a_complete_level(open_game: Open, games: Games, size: tuple[int, int]) 
         click(page, f"Skip {days} days")
     on_day(page, 26)
     click(page, "Skip 4 days")
-    expect(page.get_by_text("Level 1 is finished")).to_be_visible()
+    expect(page.get_by_text("Level 1 passed!")).to_be_visible()
     expect(page.get_by_role("button", name="Play level 2")).to_be_visible()
     moves = [[Order("A", "buy", 40), Order("C", "buy", 71)], [Order("A", "sell", 15)]]
     assert me(games).days == play_round(made_up_round(1), [*moves, *[[]] * 27])
