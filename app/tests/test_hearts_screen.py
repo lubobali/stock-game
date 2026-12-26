@@ -319,7 +319,7 @@ def test_the_goal_line_says_how_many_bots(
     games: Games, market: psycopg.Connection, open_game: Open
 ) -> None:
     bots(market, 1_000_001, 1_000_000, 1_000_001, 1_000_001, day=2)
-    bots(market, 1_000_001, 999_999, 1_000_000, 999_999, day=3)
+    bots(market, 1_000_001, 999_999, 1_000_000, 1_000_000, day=3)  # Exactly enough
     page = open_game()
     click(page, "Play level 1")
     goal = page.locator(".goalline")
@@ -328,7 +328,7 @@ def test_the_goal_line_says_how_many_bots(
     expect(goal).to_contain_text("You: 0")
     expect(page.locator(".goalline.ok")).to_have_count(0)
     click(page, "Next day")
-    expect(page.locator(".goalline.ok")).to_contain_text("You: 2 ✓")
+    expect(page.locator(".goalline.ok")).to_contain_text("You: 1 ✓")
     for step in (1, 2):
         to_the_end(games, "me", step)
     page.reload()

@@ -1,9 +1,8 @@
 // The main screen of a level: money, the race against the AI bots, and the five stocks.
 
-import { smallChart } from "./chart.js";
 import { dateText } from "./long_chart.js";
 import { dangerBar, goalLine, heartsRow } from "./hearts.js";
-import { cashAfter, change, direction, money, percent, roundMoney } from "./money.js";
+import { cashAfter, change, direction, money, roundMoney } from "./money.js";
 import { make, tip } from "./page.js";
 import { questionScreen } from "./joker.js";
 import { smallPrint } from "./start.js";
@@ -45,12 +44,13 @@ function ownLine(stock, order) {
     make("span", { class: direction(stock.profit) }, change(stock.profit)));
 }
 
+/** The dollars under the price: what one share won or lost since yesterday. */
 const row = (stock, order, open) =>
   make("li", {}, make("button", { type: "button", class: stock.shares > 0 ? "row own" : "row", onclick: () => open(stock) },
     make("span", { class: "name" }, make("b", {}, stock.name), ownLine(stock, order)),
-    smallChart(stock.history),
     make("span", { class: "price" }, make("b", {}, money(stock.price)),
-      make("span", { class: direction(stock.change) }, percent(stock.change)))));
+      make("span", { class: direction(stock.moved) }, change(stock.moved))),
+    make("span", { class: "to-trade" }, stock.shares > 0 ? "Trade" : "Buy")));
 
 /** The money and the goal are on every screen of a level. */
 export const withMoney = (state, draft, parts) => [moneyBox(state, draft), goalLine(state.today), ...parts];

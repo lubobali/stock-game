@@ -230,6 +230,27 @@ def test_nobody_overlooks_the_fifth_stock(
     assert (bar["y"] - row["y"]) / row["height"] >= at_least
 
 
+def test_a_row_says_what_it_costs_and_what_to_do(open_game: Open, games: Games) -> None:
+    page = open_game()
+    start(page)
+    row = page.locator(".row").first
+    before, today, after = (made_up_round(1).prices_on(day)["A"] for day in (1, 2, 3))
+    expect(row.locator(".to-trade")).to_have_text("Buy")
+    order(page, NAMES[0], "Buy", 10)
+    click(page, "Next day")
+    on_day(page, 2)
+    expect(row.locator(".to-trade")).to_have_text("Trade")
+    for old, new in ((before, today), (today, after)):
+        moved = new - old
+        assert moved != 0
+        sign = "▲ +" if moved > 0 else "▼ −"  # noqa: RUF001
+        expect(row.locator(".price")).to_have_text(
+            f"${new / 100:,.2f}{sign}${abs(moved) / 100:,.2f}"
+        )
+        click(page, "Next day")
+    expect(page.locator(".row .to-trade", has_text="Buy")).to_have_count(4)
+
+
 def test_the_stocks_you_own_stand_out(open_game: Open) -> None:
     page = open_game()
     start(page)

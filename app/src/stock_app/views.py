@@ -18,14 +18,13 @@ from stock_app.position import Position, skip_days
 from stock_app.rules import CLOSE, DANGER_LINE, bots_to_beat
 from stock_app.strict import Strict
 
-DAYS_BEFORE = 30
 YOU = "You"
 
 NAMES = "SELECT slot, name FROM market.levels WHERE version = %s AND level = %s"
-HISTORY = """
-SELECT slot, array_agg(cents ORDER BY day) FROM market.level_prices
-WHERE version = %s AND level = %s AND day BETWEEN %s AND %s GROUP BY slot
-"""
+# On the first day of a level it is the day before the level.
+YESTERDAY = (
+    "SELECT slot, cents FROM market.level_prices WHERE version = %s AND level = %s AND day = %s"
+)
 DATE = """
 SELECT DISTINCT date FROM market.level_prices WHERE version = %s AND level = %s AND day = %s
 """
@@ -50,13 +49,13 @@ class Clues(Strict):
 
 
 class Stock(Strict):
-    """`history` has the 30 days before the level and the days up to today."""
+    """`moved` and `change`: the price of today against yesterday, in cents and in percent."""
 
     slot: str
     name: str
     price: int
+    moved: int
     change: int
-    history: list[int]
     clues: Clues
     shares: int
     average_paid: int | None
@@ -111,13 +110,13 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
     with connection.pipeline():  # All questions travel together.
         asked = [
             connection.execute(NAMES, where),
-            connection.execute(HISTORY, [*where, 1 - DAYS_BEFORE, now.day]),
+            connection.execute(YESTERDAY, [*where, now.day - 1]),
             connection.execute(DATE, [*where, now.day]),
             connection.execute(CLUES, [*where, now.day]),
             ask_ai_totals(connection, now),
         ]
-    names, history, [(today,)], clues, ais = (one.fetchall() for one in asked)
-    names, history = dict(names), dict(history)
+    names, yesterday, [(today,)], clues, ais = (one.fetchall() for one in asked)
+    names, yesterday = dict(names), dict(yesterday)
     clues = {slot: rest for slot, *rest in clues}
     prices = now.round.prices_on(now.day)
     profits = held_profit(now.portfolio, prices)
@@ -143,8 +142,8 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
                 slot=slot,
                 name=names[slot],
                 price=prices[slot],
-                change=hundredths(percent_return(history[slot][-1], history[slot][-2])),
-                history=history[slot],
+                moved=prices[slot] - yesterday[slot],
+                change=hundredths(percent_return(prices[slot], yesterday[slot])),
                 clues=Clues(**dict(zip(Clues.model_fields, clues[slot], strict=True))),
                 shares=now.portfolio.shares(slot),
                 average_paid=_cents(now.portfolio.average_paid(slot)),

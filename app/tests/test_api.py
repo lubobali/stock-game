@@ -76,7 +76,7 @@ def test_all_numbers_of_a_stock_are_right(client: TestClient) -> None:
     paid = 10 * one + 5 * two
     stock = today["stocks"][0]
     assert stock["price"] == three
-    assert stock["history"] == [cents(1, 0, day) for day in range(-29, 4)]
+    assert stock["moved"] == three - two
     assert stock["change"] == pytest.approx((three - two) / two * 10_000, abs=0.51)
     assert (stock["shares"], stock["value"], stock["profit"]) == (15, 15 * three, 15 * three - paid)
     assert stock["average_paid"] == pytest.approx(paid / 15, abs=0.51)

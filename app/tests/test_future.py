@@ -89,8 +89,11 @@ def test_the_chart_ends_today(games: Games, pool: ConnectionPool) -> None:
         now = client.post("/api/start", json={"step": 1}).json()["today"]
         while now is not None:
             for stock in now["stocks"]:
-                assert len(stock["history"]) == 30 + now["day"]
-                assert stock["history"][-1] == stock["price"]
+                asked = {"step": 1, "day": now["day"], "slot": stock["slot"]}
+                chart = client.get("/api/history", params=asked).json()
+                assert chart["dates"][-1] == now["date"]
+                assert chart["prices"][-1] == stock["price"]
+                assert chart["prices"][-1] - chart["prices"][-2] == stock["moved"]
             click = {"step": 1, "day": now["day"], "orders": []}
             now = client.post("/api/play", json=click).json()["today"]
 
