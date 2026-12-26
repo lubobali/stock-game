@@ -88,6 +88,8 @@ def test_a_good_text(play: Play) -> None:
         ("Harbor Coffee", "Bluebird Air", "name"),
         ("You bought it on day 1.", "", None),
         ("You bought it on day 1.", "You should sell it.", "word"),
+        ("Harbor Coffee cost you", "You bought Harbor Coffee cost you", "grammar"),
+        ("Harbor Coffee cost you", "You bought Harbor Coffee, and it cost you", None),
         ("Harbor Coffee cost you $648.00.", "", "missing"),
         (" in November 2019", "", "missing"),  # Nobody must think that it is a stock of today.
         (" In the 10 days after, it rose 3.1%.", "", "missing"),

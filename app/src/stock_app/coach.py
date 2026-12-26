@@ -150,6 +150,8 @@ def _month(moment: Moment) -> str:
 def check(text: str, story: Story) -> str | None:
     if text.lower().count("right answer") > 1:
         return "twice"  # Only one stock was right.
+    if any(f"bought {name} cost" in text for name in story.lesson.names):
+        return "grammar"  # The AI writes "You bought Ford cost you $5" now and then.
     lesson, moment = story
     facts: list[Fact] = list(lesson.facts)
     phrases = [*lesson.phrases, *LOST]

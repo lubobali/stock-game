@@ -9,6 +9,8 @@ data/
 *.csv
 *.parquet
 *.jsonl
+# Only made-up stocks and prices, so these answers may be public.
+!app/evals/answers.jsonl
 *.log
 
 # Caches
