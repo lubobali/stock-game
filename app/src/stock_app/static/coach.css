@@ -1,0 +1,11 @@
+/* "Why did I lose?": my question is on the right, the answer of the Joker on the left */
+.coach { display: grid; margin-top: 12px; }
+.bubble { padding: 10px 16px; border-radius: 18px; font-size: 15px; overflow-wrap: anywhere; }
+.bubble.mine { justify-self: end; min-height: 44px; border-bottom-right-radius: 4px; background: var(--button); color: #fff; font-weight: 800; }
+.bubble.mine:disabled { opacity: 1; }
+.answered { display: grid; gap: 8px; margin-top: 8px; }
+.steps { margin-left: 58px; font-size: 13.5px; }
+.steps:empty { display: none; }
+.says-it { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: start; gap: 10px; }
+.says-it .bubble { background: #1b1508; border: 1.5px solid var(--gold); border-top-left-radius: 4px; line-height: 1.4; }
+.says-it .small { margin-top: 6px; }

@@ -12,7 +12,7 @@ from stock_app.checked import problem
 from stock_app.example import Moment, moment_on
 from stock_app.position import Position
 from stock_app.strict import Strict
-from stock_app.words import checkable, moved, percent, similar, way_of
+from stock_app.words import checkable, moved, similar
 
 RULES = """\
 You explain an old example to a beginner in a stock game. Write exactly two short sentences in \
@@ -76,11 +76,10 @@ def check(text: str, moment: Moment) -> str | None:
     found = moment.found
     facts = checkable(found.name, found.facts, moment.names)
     facts += checkable(moment.stock, moment.now, moment.names)
-    after = [way_of(found.name, found.after, "after")] if found.after else []
     return problem(
         text,
-        facts + after,
+        facts + moment.after,
         names=[found.name, moment.stock],
-        dates=[f"{found.date:%B %Y}"],
-        must_say=[percent(found.after)] if after else [],
+        phrases=[f"{found.date:%B %Y}"],
+        must_tell=moment.after,
     )

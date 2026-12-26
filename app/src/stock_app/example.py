@@ -11,12 +11,13 @@ from typing import NamedTuple
 
 import psycopg
 
+from stock_app.checked import Fact
 from stock_app.facts import Facts, read_facts
 from stock_app.library import AFTER, BEFORE, CLOSE, direction, vector
 from stock_app.position import Position
 from stock_app.question import MOVES, Question
 from stock_app.strict import Strict
-from stock_app.words import similar
+from stock_app.words import similar, way_of
 
 log = logging.getLogger(__name__)
 
@@ -111,6 +112,11 @@ class Moment(NamedTuple):
     stock: str
     now: Facts
     names: list[str]
+
+    @property
+    def after(self) -> list[Fact]:
+        """What happened next, for the check of an AI text. Empty if the price was the same."""
+        return [way_of(self.found.name, self.found.after, "after")] if self.found.after else []
 
 
 def moment_on(connection: psycopg.Connection, now: Position, day: int) -> Moment | None:

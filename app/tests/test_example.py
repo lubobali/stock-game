@@ -4,18 +4,18 @@ from math import dist
 
 import psycopg
 import pytest
-from build_library import CREATE, build
+from build_library import build
 from clicks import in_order
 from fastapi.testclient import TestClient
 from made_up_market import SLOTS, date_of
-from play_case import Case, play_case, read_cases
+from play_case import Case, fill_library, play_case, read_cases
 from psycopg_pool import ConnectionPool
 from stock_engine.play import Order
 
 from stock_app.example import find, numbers_of, show_example
 from stock_app.facts import Facts, read_facts
 from stock_app.game import Games
-from stock_app.library import CLOSE, SIZES, direction, vector
+from stock_app.library import CLOSE, SIZES, direction
 from stock_app.position import Position
 from stock_app.progress import Progress
 from stock_app.web import create_app
@@ -32,31 +32,11 @@ def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
     return games
 
 
-def fill(connection: psycopg.Connection, case: Case, level: int, asked: Facts) -> None:
-    """The library has only the examples of this case."""
-    connection.execute(CREATE)
-    connection.execute("DELETE FROM market.examples")
-    own = dict(
-        connection.execute("SELECT name, stock FROM market.levels WHERE level = %s", [level])
-    )
-    for old in case.library:
-        numbers = old.numbers(asked)
-        ways = [direction(name, getattr(numbers, name)) for name in MOVES]
-        connection.execute(
-            f"INSERT INTO market.examples VALUES ({', '.join(['%s'] * 15)})",
-            [
-                *("prices-1", own.get(old.name, old.name), old.name),
-                *(old.began_on(case.asks[1]), old.ended_on(case.asks[1])),
-                *(*numbers, old.after, ways, vector(numbers)),
-            ],
-        )
-
-
 @pytest.mark.parametrize("case", WITH_SEARCH, ids=lambda case: str(case.id))
 def test_the_cases(games: Games, market: psycopg.Connection, case: Case) -> None:
     now = play_case(games, market, case, "me")
     slot, day = case.asks
-    fill(market, case, now.level, read_facts(market, "prices-1", now.level, day)[slot])
+    fill_library(market, case, now.level)
     found = find(market, now, slot, day, case.same_way)
     assert (found.name if found else None) == case.example
 

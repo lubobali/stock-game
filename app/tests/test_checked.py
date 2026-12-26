@@ -19,7 +19,7 @@ GOOD = (
 
 
 def check(text: str) -> str | None:
-    return problem(text, FACTS, dates=[DATE], must_say=["3.1%"])
+    return problem(text, FACTS, phrases=[DATE], must_tell=[FACTS[2]])
 
 
 @pytest.mark.parametrize(
@@ -53,7 +53,11 @@ def test_good_texts(text: str) -> None:
         (GOOD.replace("10 days", "20 days"), "number"),
         (GOOD.replace("that week,", "in June 2018,"), "name"),
         (GOOD.replace("rose 3.1%", "rose"), "direction"),
-        (GOOD.replace(" in the 10 days after", ". It rose a lot"), "direction"),
+        (
+            GOOD.replace(" in the 10 days after", " in the 10 days after. It rose a lot"),
+            "direction",
+        ),
+        (GOOD.replace(" in the 10 days after", ". It rose a lot"), "number"),
         (GOOD.replace("3.1%", "+3.1%"), "sign"),
         (GOOD.replace("fell 2.1%", "moved -2.1%"), "sign"),
         ("Old Mill fell 2.1%, like 3M now. In the 10 days after, it rose 3.1%.", "number"),
@@ -65,6 +69,7 @@ def test_good_texts(text: str) -> None:
         (GOOD + " Now sell.", "word"),
         (GOOD + " 3M looks ready to climb.", "direction"),
         ("Old Mill fell 2.1% that week, and 3M fell 2.3% this week.", "missing"),
+        (GOOD.replace(" in the 10 days after", ""), "number"),
         ("It rose 3.1% in the 10 days after.", "number"),  # Which stock?
         ("Old Mill rose 3.1% in the 10 days after.\n\n**Good luck!**", "form"),
         ("<b>Old Mill</b> rose 3.1% in the 10 days after.", "form"),
@@ -84,8 +89,23 @@ def test_every_number_has_its_own_time() -> None:
     assert problem(f"{high}, and 3M rose 0.2%.", facts) is None
     assert problem(f"{high}, and 3M rose 0.2% today.", facts) is None
     assert problem(f"{high}, and 3M rose 0.2% this week.", facts) == "number"
+    after = [*facts, Fact("3M", "4.6%", 1, "after")]
+    for middle in ("; in the 10 days after,", ", and in the 10 days after"):
+        text = f"3M was traded 0.6 times as much as usual{middle} 3M rose 4.6%."
+        assert problem(text, after, must_tell=[after[-1]]) is None
     busy = "3M rose 0.2% today and was traded 0.6 times as much as usual"
     assert problem(f"{busy}, and Old Mill rose 0.2%.", facts) is None
+
+
+def test_the_loss_belongs_to_the_name_before_it() -> None:
+    facts = [Fact("Ford", "$315.28", -1, None), Fact("Ford", "2.6%", -1, "week")]
+    said = {"phrases": ["you lost because"]}
+    assert problem("Ford cost you $315.28. It fell 2.6% that week.", facts, **said) is None
+    assert problem("You lost because Ford cost you $315.28.", facts, **said) is None
+    assert problem("You lost because Ford $315.28 fell 2.6%.", facts, **said) == "number"
+    assert problem("You lost with Ford $315.28, and it fell 2.6%.", facts) == "direction"
+    assert problem("You bought Ford first, costing you $315.28.", facts) is None
+    assert problem("You bought Ford for $315.28.", facts) == "number"
 
 
 def test_a_name_inside_another_name() -> None:

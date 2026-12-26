@@ -44,19 +44,19 @@ function waits(race) {
   return lines.length === 0 ? null : make("ul", { class: "quiet small waits" }, lines);
 }
 
-/** `next` is the level that comes now, or null for an older result. */
-export function resultScreen(result, rules, next = null) {
-  const [ask, line] = tip("Won or lost",
+/** `next` is the level that comes now, or null for an older result. `ask` brings the coach. */
+export function resultScreen(result, rules, { next, ask }) {
+  const [about, line] = tip("Won or lost",
     "What you got for your sold shares, plus what your last shares were worth on the last day, minus what you paid.");
   return [
-    ...verdict(result, rules, next),
+    ...verdict(result, rules, { next, ask }),
     make("details", { class: "more" }, make("summary", {}, "More about this level"),
       make("p", { class: "quiet center" }, `${dateText(result.first_date)} to ${dateText(result.last_date)}`),
       best(result),
       make("ol", { class: "runners", "aria-label": "The race" }, result.race.map(runner)),
       make("p", { class: "quiet small" }, `To compare: do nothing ${money(result.do_nothing)}, random orders ${money(result.random)}. One level is mostly luck.`),
       waits(result.race),
-      make("h3", { class: "list-title" }, "Your 5 stocks", ask), line,
+      make("h3", { class: "list-title" }, "Your 5 stocks", about), line,
       stockList(result.stocks)),
   ];
 }

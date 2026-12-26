@@ -9,11 +9,13 @@ from pathlib import Path
 from typing import Literal, NamedTuple
 
 import psycopg
+from build_library import CREATE, MOVES
 from made_up_market import AIS, NAMES, SLOTS, date_of
 from stock_engine.play import Order
 
-from stock_app.facts import Facts
+from stock_app.facts import Facts, read_facts
 from stock_app.game import Games
+from stock_app.library import direction, vector
 from stock_app.position import Position
 
 FILE = Path(__file__).parents[1] / "evals" / "cases.json"
@@ -104,6 +106,30 @@ def _play(
             return now
         orders = [Order(slot, side, n) for day, side, slot, n in trades if day == now.day]
         now = games.play(player, level, now.day, orders)
+
+
+def fill_library(connection: psycopg.Connection, case: Case, level: int) -> None:
+    """The library has only the examples of this case."""
+    connection.execute(CREATE)
+    connection.execute("DELETE FROM market.examples")
+    if case.asks is None:
+        return
+    slot, day = case.asks
+    [(version,)] = connection.execute("SELECT version FROM market.live").fetchall()
+    asked = read_facts(connection, version, level, day)[slot]
+    names = "SELECT name, stock FROM market.levels WHERE level = %s"
+    own = dict(connection.execute(names, [level]).fetchall())
+    for old in case.library:
+        numbers = old.numbers(asked)
+        ways = [direction(name, getattr(numbers, name)) for name in MOVES]
+        connection.execute(
+            f"INSERT INTO market.examples VALUES ({', '.join(['%s'] * 15)})",
+            [
+                *(version, own.get(old.name, old.name), old.name),
+                *(old.began_on(day), old.ended_on(day)),
+                *(*numbers, old.after, ways, vector(numbers)),
+            ],
+        )
 
 
 def name_of(slot: str) -> str:

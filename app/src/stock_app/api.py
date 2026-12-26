@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stock_engine.play import Order
 
 from stock_app.ai import Ai
+from stock_app.coach import Coached, coach
 from stock_app.example import Example, show_example
 from stock_app.explain import Explained, explain_example
 from stock_app.game import Games, MovedError
@@ -128,6 +129,17 @@ def game_requests(
                     ended = ended_levels(connection, player, game, step)
                     return show_result(connection, done, ended)
         raise HTTPException(404, "This level is not finished.")
+
+    @router.post("/coach", dependencies=ours)
+    def why_did_i_lose(asked: Start, player: Player) -> Coached:
+        """Only for an own try that is over and cost a life."""
+        for done in games.levels(player, asked.game):
+            if done.step == asked.step and done.finished and not done.old:
+                with pool.connection() as connection:
+                    ended = ended_levels(connection, player, asked.game, asked.step)
+                if ended[-1].passed is False:
+                    return coach(pool, ai, player, done)
+        raise HTTPException(404, "No life was lost here.")
 
     @router.get("/scores")
     def scores(player: Player, game: int | None = None) -> Scores:

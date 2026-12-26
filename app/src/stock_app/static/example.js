@@ -1,6 +1,7 @@
 // After a right answer: a similar moment from the past, and what happened next.
 
 import { exampleChart } from "./chart.js";
+import { CHECKED } from "./coach.js";
 import { direction, tenths } from "./money.js";
 import { make } from "./page.js";
 
@@ -12,7 +13,7 @@ const card = (...parts) => make("section", { class: "card past", "aria-label": "
 /** The text of the AI, or our own. While the AI writes, there is a short line. */
 const words = (own, ai) => ai === undefined ? [make("p", { class: "quiet" }, "The Joker writes...")]
   : ai === null ? [make("p", {}, own)]
-  : [make("p", {}, ai), make("p", { class: "quiet small" }, "Written by AI. Our code checked every number.")];
+  : [make("p", {}, ai), make("p", { class: "quiet small" }, CHECKED)];
 
 /** `example` is undefined while it is on its way, and null if nothing is similar. `ai` too. */
 export function exampleCard(example, ai) {

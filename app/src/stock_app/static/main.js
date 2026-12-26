@@ -1,6 +1,7 @@
 // Asks the server where the player is, shows the right screen, and sends the clicks.
 
 import { breakHeart, closeWarning, warnings } from "./alerts.js";
+import { extra, post } from "./asking.js";
 import { endingCard } from "./ending.js";
 import { cashAfter } from "./money.js";
 import { make } from "./page.js";
@@ -83,20 +84,6 @@ function show() {
   }));
 }
 
-const post = (path, body) => fetch(`api/${path}`, {
-  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-});
-
-/** The answer of a small extra, or null. The game never needs it. */
-async function extra(asking) {
-  try {
-    const answer = await asking;
-    return answer.ok ? await answer.json() : null;
-  } catch {
-    return null;
-  }
-}
-
 /** The old example of the Joker, and then the words of the AI about it. Nobody waits for them. */
 async function findExample(mine, { game, step, day }) {
   const draw = () => solved === mine && view === "game" && show();
@@ -135,7 +122,9 @@ const openScores = (game = null) => read(game === null ? "scores" : `scores?game
 
 /** `now`: this try has just ended, so a heart breaks, and the game may be over. */
 const openResult = (game, step, now = false) => read(`result?${new URLSearchParams({ game, step })}`, (result) => {
-  put("result", "at-scores", [now ? endingCard(state) : null, ...resultScreen(result, state.rules, now && !state.over ? state.next_level : null)],
+  put("result", "at-scores", [now ? endingCard(state) : null, ...resultScreen(result, state.rules, {
+    next: now && !state.over ? state.next_level : null, ask: () => extra(post("coach", { game, step })),
+  })],
     [make("div", { class: "pair" }, make("button", { type: "button", class: "ghost", onclick: () => openScores(game) }, "My scores"), onward()), smallPrint()]);
   if (now && result.passed === false) breakHeart(whyLost(result, state.rules), state.over);
 });

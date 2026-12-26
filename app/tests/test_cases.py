@@ -1,6 +1,8 @@
 """The 20 cases for the helper are right: the real game and a judge in plain Python agree."""
 
+import hashlib
 from math import dist
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -17,6 +19,8 @@ CASES = read_cases()
 # How big a normal step of each number is, and how far away an example may be.
 SIZES = {"today": 15, "week": 30, "month": 60, "year": 200, "calm": 7, "high": 100, "busy": 4}
 CLOSE = 1.5
+
+LOCKED = "025f0035c756ba8fbe9620bfff1ef40167ee4874404799c8d977d9ec01126a57"
 
 
 @pytest.fixture
@@ -75,3 +79,9 @@ def test_the_game_says_the_same(
         slot, day = case.asks
         asked = read_facts(connection, now.versions.prices, now.level, day)[slot]
     assert judge(case, asked) == case.example
+
+
+def test_the_cases_are_locked() -> None:
+    """If the code does not agree with a case, then the code changes, never the case."""
+    file = Path(__file__).parents[1] / "evals" / "cases.json"
+    assert hashlib.sha256(file.read_bytes()).hexdigest() == LOCKED

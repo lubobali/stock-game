@@ -1,0 +1,105 @@
+"""Why was a life lost? Our own code finds the mistake. The AI may only say it in other words."""
+
+from typing import Literal, NamedTuple
+
+import psycopg
+
+from stock_app.checked import Fact
+from stock_app.joker import Missed, show_missed
+from stock_app.market import AIS
+from stock_app.position import Position
+from stock_app.question import MOVES
+from stock_app.results import totals_of
+from stock_app.stocks import STOCKS, traded_on
+from stock_app.words import dollars, fact_of, then
+
+Reason = Literal["wrong_answer", "lost_most", "never_bought", "same_money", "bots_better"]
+
+# These have no number and no stock, so the AI has to use them as they are.
+WITHOUT_STOCK = {
+    "never_bought": "You never bought a stock, so your money did not grow.",
+    "same_money": "You had the same money as a bot, and that does not count as ahead.",
+    "bots_better": "None of your stocks lost money, the bots were just better this time.",
+}
+
+
+class Asks(NamedTuple):
+    """For which stock and day a similar moment is searched, and what must go the same way."""
+
+    slot: str
+    day: int
+    numbers: list[str]
+
+    @property
+    def same_way(self) -> list[str]:
+        """The first move. The other numbers only have to be close."""
+        return [name for name in self.numbers if name in MOVES][:1]
+
+
+class Lesson(NamedTuple):
+    """`names`, `facts`, `phrases` and `must_say` are for the check of an AI text."""
+
+    reason: Reason
+    slot: str | None
+    text: str
+    names: list[str]
+    facts: list[Fact]
+    phrases: list[str]
+    must_say: list[str]
+    asks: Asks | None
+
+
+def find_lesson(connection: psycopg.Connection, now: Position) -> Lesson:
+    """Of a try that is over and lost."""
+    rows = connection.execute(STOCKS, [now.versions.prices, now.level]).fetchall()
+    names = {slot: name for slot, _, name, *_ in rows}
+    if missed := show_missed(connection, now):
+        return _wrong_answer(missed, now.day, names)
+    trades = {slot: traded_on(now, slot) for slot in now.rows}
+    worst = min(trades, key=lambda slot: (trades[slot]["profit"], slot))
+    if trades[worst]["profit"] < 0:
+        return _lost_most(now, worst, names[worst], -trades[worst]["profit"])
+    totals = totals_of(connection, now)
+    if now.total in [totals[name] for name in AIS]:
+        return _without_stock("same_money")
+    traded = any(one["trades"] for one in trades.values())
+    return _without_stock("bots_better" if traded else "never_bought")
+
+
+def _wrong_answer(missed: Missed, day: int, names: dict[str, str]) -> Lesson:
+    right, given = names[missed.answer], names[missed.given]
+    clues = [clue.number for clue in missed.clues]
+    said, facts = [], []
+    for slot in (missed.answer, missed.given):
+        name, numbers = names[slot], dict(zip(clues, missed.numbers[slot], strict=True))
+        said.append(f"{name} {' and '.join(then(*one) for one in numbers.items())}.")
+        facts += [fact for one in numbers.items() if (fact := fact_of(name, *one))]
+    return Lesson(
+        reason="wrong_answer",
+        slot=missed.answer,
+        text=f"You said {given}, but the right answer was {right}. {' '.join(said)}",
+        names=[right, given],
+        facts=facts,
+        phrases=[f"day {day}"],
+        must_say=[f"You said {given}", f"right answer was {right}"],
+        asks=Asks(missed.answer, day, ["today" if name == "mine" else name for name in clues]),
+    )
+
+
+def _lost_most(now: Position, slot: str, name: str, lost: int) -> Lesson:
+    first = next(at for at, day in enumerate(now.days, 1) if day.portfolio.shares(slot))
+    return Lesson(
+        reason="lost_most",
+        slot=slot,
+        text=f"{name} cost you the most: {dollars(lost)}. You bought it first on day {first}.",
+        names=[name],
+        facts=[Fact(name, dollars(lost), -1, None)],
+        phrases=[f"day {first}"],
+        must_say=[name, dollars(lost)],
+        asks=Asks(slot, first, ["week"]),
+    )
+
+
+def _without_stock(reason: Reason) -> Lesson:
+    text = WITHOUT_STOCK[reason]
+    return Lesson(reason, None, text, [], [], [text], [text], None)

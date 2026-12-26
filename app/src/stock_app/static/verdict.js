@@ -1,5 +1,6 @@
 // The end of a try: passed or not, why, and what comes next. The details are in result.js.
 
+import { coachBox } from "./coach.js";
 import { hearts } from "./hearts.js";
 import { jokerSays } from "./joker.js";
 import { change, money, roundMoney } from "./money.js";
@@ -29,7 +30,7 @@ function wrongAnswer({ question, names }) {
     mistake(question, names).map((line) => make("p", {}, line)));
 }
 
-function lostLife(result, rules) {
+function lostLife(result, rules, ask) {
   const { level, day, last_date: date, worst, question } = result;
   return [
     make("p", { class: "ended-on" }, make("b", {}, `Level ${level}, day ${day} of 30`), make("span", { class: "quiet" }, dateText(date))),
@@ -39,6 +40,7 @@ function lostLife(result, rules) {
     question ? wrongAnswer(result) : raceTiles(result.race),
     worst === null || question ? null : make("p", { class: "between worst" }, make("span", { class: "quiet" }, `Cost you the most: ${worst.name}`),
       make("b", { class: "down" }, change(worst.profit))),
+    coachBox(ask),
   ];
 }
 
@@ -60,7 +62,7 @@ const older = (result) => [
   raceTiles(result.race),
 ];
 
-export const verdict = (result, rules, next) => [
-  ...(result.passed === null ? older(result) : result.passed ? passed(result, rules, next) : lostLife(result, rules)),
+export const verdict = (result, rules, { next, ask }) => [
+  ...(result.passed === null ? older(result) : result.passed ? passed(result, rules, next) : lostLife(result, rules, ask)),
   honest(),
 ];
