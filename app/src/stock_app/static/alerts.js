@@ -9,14 +9,20 @@ import { make } from "./page.js";
 const DAYS_LEFT = 5;
 let last = 0;
 
+const place = document.getElementById("alerts");
+
+/** A new day closes the warning of the old one, because its numbers are not true any more. */
+export function closeWarning() {
+  last += 1;
+  place.replaceChildren();
+}
+
 /** `next` comes after it, also if it was closed with a tap. */
 function show(milliseconds, look, parts, next = null) {
-  const place = document.getElementById("alerts");
   const mine = ++last;
   const close = () => {
     if (mine !== last) return;
-    last += 1;
-    place.replaceChildren();
+    closeWarning();
     next?.();
   };
   place.replaceChildren(make("div", { class: look, onclick: close }, parts));

@@ -1,6 +1,6 @@
 // Asks the server where the player is, shows the right screen, and sends the clicks.
 
-import { breakHeart, noStocks, warnings } from "./alerts.js";
+import { breakHeart, closeWarning, noStocks, warnings } from "./alerts.js";
 import { endingCard } from "./ending.js";
 import { cashAfter, missingStocks } from "./money.js";
 import { make } from "./page.js";
@@ -124,6 +124,7 @@ async function send(path, body = null) {
       state = await answer.json();
       const same = before?.game === state.today?.game && before?.level === state.today?.level && before?.day === state.today?.day;
       if (body !== null || !same) draft = new Map();
+      if (!same) closeWarning();
       view = "game";
       show();
       if (before?.day !== state.today?.day) window.scrollTo(0, 0);

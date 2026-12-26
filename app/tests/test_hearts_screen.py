@@ -190,6 +190,62 @@ def test_five_days_left_without_the_goal(
     expect(page.locator("#alerts")).to_be_empty()
 
 
+def without_timer(page: Page) -> Page:
+    """Nothing closes by itself now, so an old warning can't go away by luck during a test."""
+    page.evaluate("window.setTimeout = () => 0")
+    return page
+
+
+@pytest.mark.parametrize("button", ["Next day", "Skip 5 days"])
+def test_a_new_day_closes_the_old_warning(
+    market: psycopg.Connection, share: None, open_game: Open, button: str
+) -> None:
+    price(market, 6, 990_000)
+    page = without_timer(open_game())
+    click(page, "Next day")
+    expect(page.locator(".pop")).to_contain_text("Only $120.15 left")
+    click(page, button)
+    on_day(page, 4 if button == "Next day" else 8)
+    expect(page.locator("#alerts")).to_be_empty()
+
+
+def test_a_new_warning_takes_the_place_of_the_old_one(
+    market: psycopg.Connection, share: None, open_game: Open
+) -> None:
+    price(market, 4, 990_000)
+    price(market, 5, 951_000)
+    page = without_timer(open_game())
+    click(page, "Next day")
+    expect(page.locator(".pop")).to_contain_text("Only $120.15 left")
+    click(page, "Next day")
+    on_day(page, 4)
+    click(page, "Next day")
+    expect(page.locator(".pop")).to_have_count(1)
+    expect(page.locator(".pop")).to_contain_text("Only $10.00 left")
+
+
+@pytest.mark.cash_is_fine
+def test_no_warning_stays_when_the_level_ends_well(
+    games: Games, market: psycopg.Connection, open_game: Open
+) -> None:
+    bots(market, *[1_100_000] * 4, day=25)
+    to_day_24(games)
+    page = without_timer(open_game())
+    click(page, "Next day")
+    expect(page.locator(".pop")).to_contain_text("Only 5 days left")
+    click(page, "Skip 5 days")
+    expect(page.get_by_text("Goal reached. You keep your heart.")).to_be_visible()
+    expect(page.locator("#alerts")).to_be_empty()
+
+
+def test_the_warning_stays_on_its_own_day(share: None, open_game: Open) -> None:
+    page = without_timer(open_game())
+    click(page, "Next day")
+    order(page, NAMES[0], "Sell", 1)
+    expect(page.locator("#draft")).to_contain_text("1 order waits")
+    expect(page.locator(".pop")).to_contain_text("Only $120.15 left")
+
+
 @pytest.mark.cash_is_fine
 def test_the_last_heart_is_announced(
     games: Games, market: psycopg.Connection, open_game: Open
