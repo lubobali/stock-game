@@ -9,7 +9,7 @@ import uvicorn
 from clicks import PHONE, Open
 from local_postgres import local_postgres
 from made_up_market import add_ai_results, add_prices, create_market
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Page, expect, sync_playwright
 from psycopg_pool import ConnectionPool
 
 from stock_app.database import open_pool
@@ -109,8 +109,10 @@ def open_game(browser: Browser, address: str) -> Iterator[Open]:
         page.on("pageerror", lambda error: errors.append(str(error)))
         # Our rules for the page refuse something, for example a style that is not from our file.
         page.on("console", lambda m: "Content Security" in m.text and errors.append(m.text))
-        page.goto(address)
         pages.append(page)
+        page.goto(address)
+        # A fresh Chrome on a slow computer needs time for its first page. That is not a slow tap.
+        expect(page.get_by_text("Loading...")).to_have_count(0, timeout=30_000)
         return page
 
     yield open_page
