@@ -9,6 +9,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 from stock_engine.play import Order
 
+from stock_app.example import Example, show_example
 from stock_app.game import Games, MovedError
 from stock_app.history import History, show_history
 from stock_app.position import Position, RefusedError
@@ -90,6 +91,18 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Ga
             raise HTTPException(409, "The game is on another day.")
         with pool.connection() as connection:
             return show_history(connection, now, slot)
+
+    @router.get("/example")
+    def example(player: Player, step: int, day: int, game: int = 1) -> Example | None:
+        """A similar moment from the past, after the right answer of this day."""
+        now = games.position(player)
+        if not (now and (now.game, now.step) == (game, step)):
+            raise HTTPException(409, "The game is on another day.")
+        try:
+            with pool.connection() as connection:
+                return show_example(connection, now, day)
+        except LookupError:
+            raise HTTPException(404, "There is no example for this day.") from None
 
     @router.get("/result")
     def result(player: Player, step: int, game: int = 1) -> Result:
