@@ -11,7 +11,7 @@ from typing import NamedTuple
 import psycopg
 from stock_engine.rounding import round_half_away
 
-from stock_app.history import buttons_on
+from stock_app.buttons import buttons_on
 from stock_app.market import SLOTS
 
 # A little more than a year, for the longest button that is used here.

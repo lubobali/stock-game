@@ -6,11 +6,12 @@ from fractions import Fraction
 import psycopg
 from stock_engine.results import places
 
-from stock_app.game import Position
-from stock_app.history import Strict
-from stock_app.market import AIS, START_CASH
-from stock_app.rules import Ended, hearts_after, kept
+from stock_app.joker import Missed, show_missed
+from stock_app.market import AIS, DAYS, START_CASH
+from stock_app.position import Position
+from stock_app.rules import Ended, Why, hearts_after
 from stock_app.stocks import STOCKS, Traded, traded_on
+from stock_app.strict import Strict
 from stock_app.views import DATE, YOU, hundredths
 
 NOTHING, RANDOM = "Do nothing", "Random"  # Two players without any AI, only to compare
@@ -55,7 +56,11 @@ class Worst(Strict):
 
 
 class Result(Strict):
-    """`day` is 30, or the day when it was stopped. `hearts` were left after this level."""
+    """`day` is 30, or the day when it was stopped. `hearts` were left after this level.
+
+    `kept` is None if the level was played by older rules. `why` says how the heart was lost, and
+    `question` is the one with the wrong answer.
+    """
 
     level: int
     practice: bool
@@ -72,7 +77,10 @@ class Result(Strict):
     stocks: list[Traded]
     day: int
     stopped: bool
-    kept: bool
+    kept: bool | None
+    why: Why | None
+    question: Missed | None
+    names: dict[str, str]
     hearts: int
     worst: Worst | None
 
@@ -123,8 +131,11 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
         ],
         stocks=traded,
         day=now.day,
-        stopped=now.stopped,
-        kept=kept(ended[-1]),
+        stopped=now.day < DAYS,
+        kept=ended[-1].passed,
+        why=ended[-1].why,
+        question=show_missed(connection, now),
+        names=names,
         hearts=hearts_after(ended),
         worst=Worst(name=worst.name, profit=worst.profit) if worst.profit < 0 else None,
         **score.model_dump(),
@@ -145,7 +156,7 @@ def score_of(done: Position, totals: dict[str, int]) -> LevelScore:
 def totals_of(connection: psycopg.Connection, done: Position) -> dict[str, int]:
     """The bots and the simple players, on exactly the same prices and the same day."""
     where = [done.versions.ai, done.level]
-    if done.stopped:
+    if done.day < DAYS:
         found = connection.execute(TOTALS_ON_DAY, [*where, done.day])
     else:
         found = connection.execute(TOTALS, [*where, done.round.round_id])

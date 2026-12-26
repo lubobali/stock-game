@@ -6,7 +6,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from clicks import in_order
+from clicks import in_order, to_the_end
 from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
 from psycopg_pool import ConnectionPool
 from test_copy_progress import change, connect, empty
@@ -16,11 +16,6 @@ from stock_app.game import Games
 pytestmark = pytest.mark.cash_is_fine
 
 Tables = dict[str, list[dict]]
-QUESTION = """
-INSERT INTO game.questions (player, game, level, day, kind, clues, answer, given, answered_at)
-SELECT 'ana', 1, %s, %s, 'detective', '[["week", "fell"], ["calm", "lowest"]]', 'B', %s,
-    CASE WHEN %s::text IS NULL THEN NULL ELSE now() END
-"""
 ALL = "SELECT to_jsonb(t)::text FROM game.{} AS t ORDER BY 1"
 
 
@@ -29,26 +24,30 @@ def rows(connection: psycopg.Connection) -> dict[str, list[str]]:
     return {name: [r[0] for r in connection.execute(ALL.format(name))] for name in names}
 
 
+def wrong(answer: str) -> str:
+    return "A" if answer != "A" else "B"
+
+
 @pytest.fixture
-def saved(games: Games, market: psycopg.Connection) -> psycopg.Connection:
+def saved(games: Games, market: psycopg.Connection, pool: ConnectionPool) -> psycopg.Connection:
     """Try 1 is passed. Try 2 is lost by a wrong answer on day 11. Try 3 waits for an answer."""
-    games.start("ana", 1)
-    for day in range(1, 30, 5):
-        games.skip("ana", 1, day)
+    to_the_end(games, "ana", 1)
     games.start("ana", 2)
-    for day in (1, 6):
-        games.skip("ana", 2, day)
-    market.execute("INSERT INTO game.level_results VALUES ('ana', 1, 2, 1012345)")
-    games.start("ana", 3)
-    market.execute("UPDATE game.level_starts SET rules = 2, rows = 'DBEAC'")
-    market.execute(
-        "UPDATE game.level_results"
-        " SET passed = (level = 1), why = CASE WHEN level = 2 THEN 'question' END"
-    )
-    asked = [(1, 1, "B"), (1, 11, "B"), (1, 21, "B"), (2, 1, "B"), (2, 11, "C"), (3, 1, None)]
-    for level, day, given in asked:
-        market.execute(QUESTION, [level, day, given, given])
+    games.skip("ana", 2, 1)
+    plain = Games(pool, 0, in_order)
+    now = plain.skip("ana", 2, 6)
+    assert now.question
+    plain.answer("ana", 2, 11, wrong(now.question.answer))
+    plain.start("ana", 3)
+    market.execute("UPDATE game.level_starts SET rows = 'DBEAC'")
     return market
+
+
+def make_old(market: psycopg.Connection) -> None:
+    """As if everything was played by rules 1."""
+    market.execute("DELETE FROM game.questions")
+    market.execute("UPDATE game.level_starts SET rules = 1")
+    market.execute("UPDATE game.level_results SET passed = NULL, why = NULL")
 
 
 @pytest.fixture
@@ -76,9 +75,8 @@ def test_a_copy_from_before_the_questions_comes_back(
     tmp_path: Path,
 ) -> None:
     """It has no such table and no such columns. Its levels are from rules 1, in the old order."""
-    games.start("ana", 1)
-    for day in range(1, 30, 5):
-        games.skip("ana", 1, day)
+    to_the_end(games, "ana", 1)
+    make_old(market)
     before = rows(market)
     with connect(settings) as connection:
         copy = copy_progress(connection, tmp_path)
@@ -102,22 +100,19 @@ def test_a_new_game_may_start_after_an_open_level_of_older_rules(
     games: Games, market: psycopg.Connection, settings: dict[str, str], tmp_path: Path
 ) -> None:
     games.start("ana", 1)
-    market.execute(
-        "INSERT INTO game.level_starts (player, game, level, step, prices, ai, engine, rules)"
-        " SELECT player, 2, 2, 1, prices, ai, engine, 2 FROM game.level_starts"
-    )
-    market.execute(QUESTION.replace("'ana', 1", "'ana', 2"), [2, 1, None, None])
+    make_old(market)
+    games.start("ana", 1, 2)
     with connect(settings) as connection:
         file = copy_progress(connection, tmp_path)
-        assert check_copy(file) == 0
+    assert check_copy(file) == 0
 
-        def same_rules(tables: Tables) -> None:
-            tables["level_starts"][1]["rules"] = 1
-            tables["questions"].clear()
+    def same_rules(tables: Tables) -> None:
+        tables["level_starts"][1]["rules"] = 1
+        tables["questions"].clear()
 
-        change(file, same_rules)
-        with pytest.raises(BadCopyError, match="before game 1 was over"):
-            check_copy(file)
+    change(file, same_rules)
+    with pytest.raises(BadCopyError, match="before game 1 was over"):
+        check_copy(file)
 
 
 def test_the_danger_line_comes_before_the_question(copy: Path) -> None:
@@ -147,7 +142,8 @@ def played_without_an_answer(tables: Tables) -> None:
 
 
 def played_after_a_wrong_answer(tables: Tables) -> None:
-    next(filter(_of(1, 11), tables["questions"]))["given"] = "A"
+    question = next(filter(_of(1, 11), tables["questions"]))
+    question["given"] = wrong(question["answer"])
 
 
 def asked_before_its_day(tables: Tables) -> None:
@@ -159,7 +155,8 @@ def a_question_is_missing(tables: Tables) -> None:
 
 
 def lost_by_a_question_that_was_right(tables: Tables) -> None:
-    next(filter(_of(2, 11), tables["questions"]))["given"] = "B"
+    question = next(filter(_of(2, 11), tables["questions"]))
+    question["given"] = question["answer"]
 
 
 def finished_but_not_judged(tables: Tables) -> None:
@@ -176,7 +173,7 @@ def a_question_too_much(tables: Tables) -> None:
 
 
 def open_after_a_wrong_answer(tables: Tables) -> None:
-    tables["questions"][-1]["given"] = "A"
+    tables["questions"][-1]["given"] = wrong(tables["questions"][-1]["answer"])
 
 
 def lost_by_a_question_but_all_were_right(tables: Tables) -> None:
@@ -184,7 +181,7 @@ def lost_by_a_question_but_all_were_right(tables: Tables) -> None:
 
 
 def the_bots_were_counted_before_day_30(tables: Tables) -> None:
-    next(filter(_of(2, 11), tables["questions"]))["given"] = "B"
+    lost_by_a_question_that_was_right(tables)
     tables["level_results"][1].update(why="bots", total=949_999)
 
 

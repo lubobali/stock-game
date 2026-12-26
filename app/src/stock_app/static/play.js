@@ -5,10 +5,10 @@ import { dateText } from "./long_chart.js";
 import { dangerBar, heartsRow } from "./hearts.js";
 import { cashAfter, change, direction, missingStocks, money, percent, roundMoney } from "./money.js";
 import { make, tip } from "./page.js";
+import { questionBox } from "./question.js";
 import { SMALL_PRINT } from "./start.js";
 
 export const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
-const SKIP = 5;
 
 function moneyBox(state, draft) {
   const { today, rules } = state;
@@ -52,8 +52,9 @@ const row = (stock, order, open) =>
     make("span", { class: "price" }, make("b", {}, money(stock.price)),
       make("span", { class: direction(stock.change) }, percent(stock.change)))));
 
-export const playScreen = (state, draft, { open, scores }, { today } = state) => [
+export const playScreen = (state, draft, { open, scores, answer }, { today } = state) => [
   moneyBox(state, draft),
+  today.question === null ? null : questionBox(today, answer),
   race(today, scores),
   make("p", { class: "same-stocks between" },
     make("b", {}, `Level ${today.level}: same 5 stocks all ${today.last_day} days`),
@@ -72,15 +73,15 @@ function draftText({ today, rules }, draft) {
   return count === 0 ? null : `${count} ${count === 1 ? "order waits" : "orders wait"} for "Next day". Not saved yet.`;
 }
 
-/** Skipping is off while orders wait, so they are never lost by accident. */
+/** Skipping is off while orders wait, so they are never lost by accident. No button while the Joker waits. */
 export function playButtons(state, draft, { next, skip }) {
   const { today } = state;
-  const left = Math.min(SKIP, today.last_day - today.day);
+  const left = today.last_day - today.day;
   const text = draftText(state, draft);
   return [
     text === null ? null : make("p", { id: "draft", class: "draft" }, text),
-    make("div", { class: "pair" },
-      left < 2 ? null : make("button", { type: "button", class: "ghost", disabled: draft.size > 0, onclick: skip }, `Skip ${left} days`),
+    today.question ? null : make("div", { class: "pair" },
+      today.skip < 2 ? null : make("button", { type: "button", class: "ghost", disabled: draft.size > 0, onclick: skip }, `Skip ${today.skip} days`),
       make("button", { type: "button", class: "go", disabled: cashAfter(today, draft) < 0, onclick: next },
         left === 1 ? "Finish the level" : "Next day")),
     make("p", { class: "small-print" }, ...SMALL_PRINT.map((part) => part.cloneNode?.(true) ?? part)),

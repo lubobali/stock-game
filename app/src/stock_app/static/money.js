@@ -16,6 +16,8 @@ const signed = (value, text) =>
 export const change = (cents) => signed(cents, money(Math.abs(cents)));
 export const percent = (hundredths) =>
   signed(hundredths, `${(Math.abs(hundredths) / 100).toFixed(2)}%`);
+/** Tenths of a percent, for the questions of the Joker. */
+export const tenths = (value) => signed(value, `${(Math.abs(value) / 10).toFixed(1)}%`);
 export const direction = (value) => (value > 0 ? "up" : value < 0 ? "down" : "same");
 
 // `draft` has one order for a stock at most: slot -> { side, shares }

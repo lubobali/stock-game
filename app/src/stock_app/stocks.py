@@ -5,8 +5,8 @@ from itertools import pairwise
 import psycopg
 from stock_engine.portfolio import Portfolio
 
-from stock_app.game import Position
-from stock_app.history import Strict
+from stock_app.position import Position
+from stock_app.strict import Strict
 
 STOCKS = """
 SELECT slot, stock, name, first_date, last_date FROM market.levels

@@ -36,13 +36,13 @@ def test_a_complete_level(open_game: Open, games: Games, size: tuple[int, int]) 
     on_day(page, 2)
     order(page, NAMES[0], "Sell", 15)
     click(page, "Next day")
-    for day in (3, 8, 13, 18, 23):
+    for day, days in ((3, 5), (8, 3), (11, 5), (16, 5), (21, 5)):
         on_day(page, day)
         assert page.evaluate(WIDER) <= 0
         expect(page.locator("#total")).to_have_text(f"${me(games).total / 100:,.2f}")
-        click(page, "Skip 5 days")
-    on_day(page, 28)
-    click(page, "Skip 2 days")
+        click(page, f"Skip {days} days")
+    on_day(page, 26)
+    click(page, "Skip 4 days")
     expect(page.get_by_text("Level 1 is finished")).to_be_visible()
     expect(page.get_by_role("button", name="Play level 2")).to_be_visible()
     moves = [[Order("A", "buy", 40), Order("C", "buy", 71)], [Order("A", "sell", 15)]]

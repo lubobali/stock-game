@@ -1,12 +1,14 @@
 """What a player does on the screens, for the tests in the browser."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from fastapi import FastAPI
 from playwright.sync_api import Page, expect
 from psycopg_pool import ConnectionPool
+from stock_engine.play import Order
 
-from stock_app.game import Games, Position
+from stock_app.game import Games, MovedError
+from stock_app.position import Position
 from stock_app.progress import Progress
 from stock_app.web import create_app
 
@@ -59,6 +61,42 @@ def in_order(count: int) -> int:
     return 0
 
 
+class KnowsAll(Games):
+    """The real game, and its player answers every question of the Joker right, at once.
+
+    For the tests about something else. The questions have their own tests.
+    """
+
+    def start(self, player: str, step: int, game: int = 1) -> Position:
+        return self._solve(player, super().start(player, step, game))
+
+    def play(
+        self, player: str, step: int, day: int, orders: Sequence[Order], game: int = 1
+    ) -> Position:
+        return self._solve(player, super().play(player, step, day, orders, game))
+
+    def skip(self, player: str, step: int, day: int, game: int = 1) -> Position:
+        return self._solve(player, super().skip(player, step, day, game))
+
+    def _solve(self, player: str, now: Position) -> Position:
+        if now.question is None:
+            return now
+        try:
+            return self.answer(player, now.step, now.day, now.question.answer, now.game)
+        except MovedError:  # Another click of this player was faster.
+            after = self.position(player)
+            assert after
+            return after
+
+
+def to_the_end(games: Games, player: str, step: int, game: int = 1) -> Position:
+    """Skips from the day of today until the level is over."""
+    now = games.start(player, step, game)
+    while not now.finished:
+        now = games.skip(player, step, now.day, game)
+    return now
+
+
 def app_in_order(pool: ConnectionPool) -> FastAPI:
-    """The server without chance. Waiting with cash is allowed."""
-    return create_app(Progress(pool), pool, first_buy=0, pick=in_order)
+    """The server without chance and without questions. Waiting with cash is allowed."""
+    return create_app(Progress(pool), pool, KnowsAll(pool, 0, in_order))

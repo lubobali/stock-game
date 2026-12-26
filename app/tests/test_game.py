@@ -9,7 +9,8 @@ import pytest
 from made_up_market import add_ai_results, add_prices, made_up_round
 from stock_engine.play import Order, play_round
 
-from stock_app.game import Games, MovedError, RefusedError
+from stock_app.game import Games, MovedError
+from stock_app.position import RefusedError
 
 pytestmark = pytest.mark.cash_is_fine
 
@@ -123,8 +124,9 @@ def test_skip_on_day_27_waits_three_days_and_finishes(
 ) -> None:
     games.start("ana", 1)
     games.play("ana", 1, 1, BUY)
-    for day in range(2, 27, 5):
+    for day in (2, 7, 11, 16, 21):
         games.skip("ana", 1, day)
+    games.play("ana", 1, 26, [])
     now = games.skip("ana", 1, 27)
     assert now.finished
     assert now.day == 30

@@ -6,12 +6,12 @@ Money is in cents, and percents are in hundredths. The engine makes the places a
 import psycopg
 from stock_engine.results import average_return, percent_return
 
-from stock_app.game import Position
-from stock_app.history import Strict
 from stock_app.market import AIS, START_CASH, open_levels
+from stock_app.position import Position
 from stock_app.results import LevelScore, score_of, totals_of
-from stock_app.rules import Ended, Over, how_it_ended, kept
+from stock_app.rules import Ended, Over, how_it_ended
 from stock_app.stocks import StockScore, all_stocks
+from stock_app.strict import Strict
 from stock_app.views import YOU, ask_ai_totals, hundredths, race_today
 
 
@@ -84,7 +84,7 @@ def show_scores(
         OneGame(
             game=number,
             levels=len(ends),
-            kept=sum(kept(end) for end in ends),
+            kept=sum(end.passed is True for end in ends),
             profit=sum(end.total - START_CASH for end in ends),
             over=how_it_ended(ends, ready.levels if ready else 0),
         )
@@ -115,7 +115,7 @@ def show_scores(
 
 
 def _playing(connection: psycopg.Connection, now: Position | None) -> Playing | None:
-    if now is None or now.finished:
+    if now is None or not now.playing:
         return None
     race = race_today(now.total, dict(ask_ai_totals(connection, now).fetchall()))
     place = next(racer.place for racer in race if racer.name == YOU)

@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from stock_players.past import CHANGES, past_on
 
-from stock_app.history import buttons_on
+from stock_app.buttons import buttons_on
 
 
 @pytest.mark.parametrize("today", [date(2024, 2, 29), date(2023, 3, 31), date(2021, 12, 31)])

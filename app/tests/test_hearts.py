@@ -1,4 +1,4 @@
-"""Hearts and the goal of a level. Nothing of them is saved: they are counted from the results."""
+"""Hearts and the goal of a level. The verdict is saved, and hearts are counted from it."""
 
 from collections.abc import Callable
 
@@ -11,7 +11,7 @@ from stock_engine.play import Order
 from test_danger_line import price
 
 from stock_app.game import Games
-from stock_app.rules import DANGER_LINE, Ended, keeps_heart
+from stock_app.rules import DANGER_LINE, Ended, why_lost
 from stock_app.saves import ended_levels
 
 pytestmark = pytest.mark.cash_is_fine
@@ -49,21 +49,21 @@ def wait(games: Games, level: int, player: str = "ana") -> None:
 
 
 @pytest.mark.parametrize(
-    ("total", "beaten", "stopped", "kept"),
+    ("total", "beaten", "why"),
     [
-        (1_010_000, 0, False, True),  # $100 of profit is enough.
-        (1_009_999, 1, False, False),
-        (1_000_000, 1, False, False),
-        (1_000_000, 2, False, True),
-        (990_000, 2, False, True),
-        (990_000, 1, False, False),
-        (DANGER_LINE, 2, False, True),
-        (DANGER_LINE - 1, 4, False, False),
-        (DANGER_LINE - 1, 4, True, False),
+        (1_010_000, 0, None),  # $100 of profit is enough.
+        (1_009_999, 1, "bots"),
+        (1_000_000, 1, "bots"),
+        (1_000_000, 2, None),
+        (990_000, 2, None),
+        (990_000, 1, "bots"),
+        (DANGER_LINE, 2, None),
+        (DANGER_LINE - 1, 4, "danger"),
+        (DANGER_LINE - 1, 0, "danger"),  # Both happened, and it is one event.
     ],
 )
-def test_when_a_heart_is_kept(total: int, beaten: int, stopped: bool, kept: bool) -> None:
-    assert keeps_heart(total, beaten, stopped=stopped) is kept
+def test_when_a_heart_is_lost(total: int, beaten: int, why: str | None) -> None:
+    assert why_lost(total, beaten) == why
 
 
 def test_a_new_player_has_3_hearts(state: Ask) -> None:
@@ -111,7 +111,7 @@ def test_a_stop_costs_one_heart_even_if_the_bots_are_worse(
     assert state()["hearts"] == 2
     bots(market, *[1_100_000] * 4, day=30)
     ended = ended_levels(market, "ana", 1, 1)
-    assert ended == [Ended(DANGER_LINE - 1, beaten=4, stopped=True)]
+    assert ended == [Ended(DANGER_LINE - 1, 4, passed=False, why="danger")]
 
 
 def test_hearts_are_never_below_0(games: Games, market: psycopg.Connection, state: Ask) -> None:

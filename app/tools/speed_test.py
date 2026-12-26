@@ -28,6 +28,7 @@ import uvicorn
 from databricks.sdk import WorkspaceClient
 from made_up_market import add_ai_results, add_prices, create_market
 from psycopg_pool import ConnectionPool
+from solver import solve
 
 from stock_app.database import open_pool
 from stock_app.game import Games
@@ -58,7 +59,11 @@ def ask(client: httpx2.Client, player: str, path: str, body: dict | None = None)
 
 
 def click(client: httpx2.Client, player: str, day: int) -> tuple[int, float]:
-    """Buy two stocks on one day, and sell them on the next one."""
+    """Buy two stocks on one day, and sell them on the next one. First answer the Joker."""
+    state = client.get("/api/state", headers={"X-Forwarded-User": player}).json()
+    if question := state["today"]["question"]:
+        answer = {"level": 1, "day": day, "slot": solve(question)}
+        ask(client, player, "answer", answer)
     side = "buy" if day % 2 else "sell"
     orders = [{"slot": slot, "side": side, "shares": 5} for slot in ("A", "C")]
     return ask(client, player, "play", {"level": 1, "day": day, "orders": orders})
@@ -85,7 +90,7 @@ def server(progress: Progress, pool: ConnectionPool) -> Iterator[str]:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     web = uvicorn.Server(
-        uvicorn.Config(create_app(progress, pool, first_buy=0), port=port, log_level="warning")
+        uvicorn.Config(create_app(progress, pool, Games(pool, 0)), port=port, log_level="warning")
     )
     thread = threading.Thread(target=web.run)
     thread.start()

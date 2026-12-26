@@ -9,6 +9,8 @@ export const joker = (size = 78) => make("img", { src: "static/joker.svg", alt: 
 /** On the page after the last level, and on the home screen until a new game starts. */
 export function endingCard({ over, hearts: left, rules, scores }) {
   if (over === null) return null;
+  if (over === "old") return make("section", { class: "card center", "aria-label": "The end of this game" },
+    make("h2", {}, "The game has new rules"), make("p", {}, "Your old games stay in My scores. Start a new game with the Joker."));
   const { levels, profit } = scores;
   const lost = over === "lost";
   return make("section", { class: `card center ending ${over}`, "aria-label": "The end of this game" },

@@ -6,7 +6,8 @@ from typing import Literal, NamedTuple
 from stock_app.market import START_CASH
 
 # The version of the rules. It is saved with every level, so new rules never judge an old one.
-RULES = 1
+# 1: hearts, without questions. 2: the Joker asks.
+RULES = 2
 HEARTS = 3
 # With less money than this on any day, the level ends at once and costs a heart.
 DANGER_LINE = 950_000
@@ -19,15 +20,21 @@ BOTS_TO_BEAT = 2
 FIRST_BUY = 500_000
 
 
-Over = Literal["lost", "won"]
+# "old": the game was played by older rules, so it has no verdict.
+Over = Literal["lost", "won", "old"]
+Why = Literal["question", "danger", "bots"]
 
 
 class Ended(NamedTuple):
-    """The end of a level: the money, how many bots had less, and did the danger line stop it?"""
+    """The end of a level: the money, how many bots had less, and the verdict that was saved.
+
+    `passed` is None if the level was played by older rules.
+    """
 
     total: int
     beaten: int
-    stopped: bool
+    passed: bool | None
+    why: Why | None
 
 
 def reaches_goal(total: int, beaten: int) -> bool:
@@ -35,9 +42,11 @@ def reaches_goal(total: int, beaten: int) -> bool:
     return total >= START_CASH + PROFIT or beaten >= BOTS_TO_BEAT
 
 
-def keeps_heart(total: int, beaten: int, *, stopped: bool) -> bool:
-    """At the end of a level. `stopped`: the danger line ended it before its last day."""
-    return not stopped and total >= DANGER_LINE and reaches_goal(total, beaten)
+def why_lost(total: int, beaten: int) -> Why | None:
+    """The verdict at the end of a level. The danger line comes first. None: passed."""
+    if total < DANGER_LINE:
+        return "danger"
+    return None if reaches_goal(total, beaten) else "bots"
 
 
 def may_go_on(day: int, spent: int, shares: int, first_buy: int) -> bool:
@@ -48,16 +57,14 @@ def may_go_on(day: int, spent: int, shares: int, first_buy: int) -> bool:
     return first_buy == 0 or (shares > 0 and (day > 1 or spent >= first_buy))
 
 
-def kept(end: Ended) -> bool:
-    return keeps_heart(end.total, end.beaten, stopped=end.stopped)
-
-
 def hearts_after(ended: Sequence[Ended]) -> int:
-    return max(0, HEARTS - sum(not kept(end) for end in ended))
+    return max(0, HEARTS - sum(end.passed is False for end in ended))
 
 
 def how_it_ended(ended: Sequence[Ended], open_levels: int) -> Over | None:
     """Is the game over? `ended` has its finished levels, and no level is being played."""
+    if any(end.passed is None for end in ended):
+        return "old"
     if hearts_after(ended) == 0:
         return "lost"
     return "won" if 0 < open_levels <= len(ended) else None

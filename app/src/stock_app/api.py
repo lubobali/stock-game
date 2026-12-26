@@ -9,8 +9,9 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 from stock_engine.play import Order
 
-from stock_app.game import Games, MovedError, Position, RefusedError
+from stock_app.game import Games, MovedError
 from stock_app.history import History, show_history
+from stock_app.position import Position, RefusedError
 from stock_app.results import Result, show_result
 from stock_app.saves import all_ended, ended_levels
 from stock_app.scores import Scores, show_scores
@@ -40,6 +41,10 @@ class AskedOrder(Asked):
     shares: int = Field(ge=1, le=1_000_000_000)
 
 
+class Answer(Skip):
+    slot: Slot
+
+
 class Play(Skip):
     orders: list[AskedOrder] = Field(max_length=5)
 
@@ -50,14 +55,8 @@ def only_our_page(sec_fetch_site: Annotated[str | None, Header()] = None) -> Non
         raise HTTPException(403, "Please use the page of the game.")
 
 
-def game_requests(
-    pool: ConnectionPool,
-    who_plays: Callable[..., str],
-    first_buy: int,
-    pick: Callable[[int], int],
-) -> APIRouter:
+def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], games: Games) -> APIRouter:
     router = APIRouter(prefix="/api")
-    games = Games(pool, first_buy, pick)
     Player = Annotated[str, Depends(who_plays)]
     ours = [Depends(only_our_page)]
 
@@ -65,7 +64,7 @@ def game_requests(
         with pool.connection() as connection:
             last = 0 if now is None else now.step if now.finished else now.step - 1
             ended = ended_levels(connection, player, now.game, last) if now and last else []
-            return show_state(connection, now, ended, first_buy)
+            return show_state(connection, now, ended, games.first_buy)
 
     def after(
         player: str, response: Response, click: Callable[[], Position]
@@ -87,7 +86,7 @@ def game_requests(
     def history(player: Player, level: int, day: int, slot: Slot, game: int = 1) -> History:
         """All prices of one stock up to today, if the player is really on this day."""
         now = games.position(player)
-        if now is None or now.finished or (now.game, now.step, now.day) != (game, level, day):
+        if not (now and now.playing and (now.game, now.step, now.day) == (game, level, day)):
             raise HTTPException(409, "The game is on another day.")
         with pool.connection() as connection:
             return show_history(connection, now, slot)
@@ -123,6 +122,15 @@ def game_requests(
             player,
             response,
             lambda: games.play(player, asked.level, asked.day, orders, asked.game),
+        )
+
+    @router.post("/answer", response_model=State, dependencies=ours)
+    def answer(asked: Answer, player: Player, response: Response) -> State | JSONResponse:
+        """To the question of the Joker."""
+        return after(
+            player,
+            response,
+            lambda: games.answer(player, asked.level, asked.day, asked.slot, asked.game),
         )
 
     @router.post("/skip", response_model=State, dependencies=ours)

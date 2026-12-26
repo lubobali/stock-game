@@ -1,10 +1,10 @@
 from collections.abc import Iterator
 
 import pytest
-from clicks import in_order
 from fastapi.testclient import TestClient
 from psycopg_pool import ConnectionPool
 
+from stock_app.game import Games
 from stock_app.progress import Progress
 from stock_app.web import create_app
 
@@ -14,7 +14,7 @@ BEN = {"X-Forwarded-User": "ben"}
 
 @pytest.fixture
 def client(progress: Progress, pool: ConnectionPool) -> Iterator[TestClient]:
-    with TestClient(create_app(progress, pool, pick=in_order)) as client:
+    with TestClient(create_app(progress, pool, Games(pool))) as client:
         yield client
 
 
@@ -61,7 +61,7 @@ def test_without_a_player_nothing_works(client: TestClient, headers: dict[str, s
 
 
 def test_on_this_computer_there_is_one_player(progress: Progress, pool: ConnectionPool) -> None:
-    with TestClient(create_app(progress, pool, local_player="me", pick=in_order)) as client:
+    with TestClient(create_app(progress, pool, Games(pool), local_player="me")) as client:
         client.post("/api/next-day", json={"day": 1})
         assert client.get("/api/game").json()["day"] == 2
     assert progress.day("me") == 2

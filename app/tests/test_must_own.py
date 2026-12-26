@@ -5,8 +5,9 @@ import pytest
 from stock_engine.play import Order
 from test_danger_line import price
 
-from stock_app.game import Games, Position, RefusedError
-from stock_app.rules import FIRST_BUY, PROFIT, keeps_heart
+from stock_app.game import Games
+from stock_app.position import Position, RefusedError
+from stock_app.rules import FIRST_BUY, PROFIT, why_lost
 
 
 @pytest.fixture
@@ -95,6 +96,6 @@ def test_a_level_from_before_this_rule_goes_on(
     assert games.play("ana", 1, 2, buy(1)).day == 3
 
 
-@pytest.mark.parametrize(("profit", "kept"), [(PROFIT, True), (PROFIT - 1, False), (1, False)])
-def test_a_tiny_profit_does_not_keep_the_heart(profit: int, kept: bool) -> None:
-    assert keeps_heart(1_000_000 + profit, 0, stopped=False) is kept
+@pytest.mark.parametrize(("profit", "why"), [(PROFIT, None), (PROFIT - 1, "bots"), (1, "bots")])
+def test_a_tiny_profit_does_not_keep_the_heart(profit: int, why: str | None) -> None:
+    assert why_lost(1_000_000 + profit, 0) == why

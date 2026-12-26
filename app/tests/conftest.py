@@ -6,7 +6,7 @@ from time import sleep
 import psycopg
 import pytest
 import uvicorn
-from clicks import PHONE, Open, in_order
+from clicks import PHONE, KnowsAll, Open, in_order
 from local_postgres import local_postgres
 from made_up_market import add_ai_results, add_prices, create_market
 from playwright.sync_api import Browser, Page, expect, sync_playwright
@@ -67,18 +67,24 @@ def first_buy(request: pytest.FixtureRequest) -> int:
 @pytest.fixture
 def games(pool: ConnectionPool, market: psycopg.Connection, first_buy: int) -> Games:
     """The real game, before anybody has played."""
-    games = Games(pool, first_buy, in_order)
+    games = KnowsAll(pool, first_buy, in_order)
     games.create_tables()
     return games
 
 
 @pytest.fixture
-def address(games: Games, pool: ConnectionPool, first_buy: int) -> Iterator[str]:
+def site(games: Games, pool: ConnectionPool, first_buy: int) -> Games:
+    """The game of the server. It answers the Joker by itself, a test of him has its own one."""
+    return KnowsAll(pool, first_buy, in_order)
+
+
+@pytest.fixture
+def address(site: Games, pool: ConnectionPool) -> Iterator[str]:
     """The real server on a free port of this computer. The player is "me"."""
     with socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    app = create_app(Progress(pool), pool, local_player="me", first_buy=first_buy, pick=in_order)
+    app = create_app(Progress(pool), pool, site, local_player="me")
     web = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
     thread = Thread(target=web.run)
     thread.start()

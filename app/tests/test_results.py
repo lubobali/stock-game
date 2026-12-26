@@ -116,6 +116,9 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
         "day": 30,
         "stopped": False,
         "kept": True,
+        "why": None,
+        "question": None,
+        "names": dict(zip("ABCDE", NAMES, strict=True)),
         "hearts": 3,
         "worst": None,
     }

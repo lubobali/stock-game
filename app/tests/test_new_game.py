@@ -11,7 +11,8 @@ from made_up_market import add_ai_results, add_prices
 from psycopg_pool import ConnectionPool
 from test_hearts import bots, wait
 
-from stock_app.game import Games, MovedError, Position
+from stock_app.game import Games, MovedError
+from stock_app.position import Position
 
 pytestmark = pytest.mark.cash_is_fine
 Get = Callable[[str], dict]

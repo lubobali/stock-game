@@ -22,8 +22,9 @@ def start(settings: Mapping[str, str], local_player: str | None = None) -> None:
     with open_pool(settings) as pool:
         progress = Progress(pool)
         progress.create_table()
-        Games(pool).create_tables()
-        uvicorn.run(create_app(progress, pool, local_player), host=host, port=port)
+        games = Games(pool)
+        games.create_tables()
+        uvicorn.run(create_app(progress, pool, games, local_player), host=host, port=port)
 
 
 if __name__ == "__main__":

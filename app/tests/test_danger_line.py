@@ -5,7 +5,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from clicks import in_order
+from clicks import to_the_end
 from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
 from fastapi.testclient import TestClient
 from made_up_market import NAMES, date_of
@@ -96,9 +96,7 @@ def test_a_fall_on_the_last_day_is_a_full_level(
     price(market, 30, DANGER_LINE - 1)
     games.start("ana", 1)
     games.play("ana", 1, 1, ALL_IN)
-    for day in (2, 7, 12, 17, 22):
-        games.skip("ana", 1, day)
-    now = games.skip("ana", 1, 27)
+    now = to_the_end(games, "ana", 1)
     assert (now.day, len(now.days), now.finished, now.stopped) == (30, 30, True, False)
     assert rows(settings, RESULTS) == [(1, 949_999)]
 
@@ -130,7 +128,7 @@ def test_everybody_is_compared_on_the_day_of_the_stop(
 ) -> None:
     falling.skip("ana", 1, 2)
     market.execute("UPDATE market.ai_days SET total = 940000 WHERE player = 'Grok' AND day = 4")
-    app = create_app(Progress(pool), pool, pick=in_order)
+    app = create_app(Progress(pool), pool, falling)
     with TestClient(app, headers={"X-Forwarded-User": "ana"}) as client:
         state, scores = client.get("/api/state").json(), client.get("/api/scores").json()
         result = client.get("/api/result?level=1").json()

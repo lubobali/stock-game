@@ -7,6 +7,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from clicks import to_the_end
 from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
 from psycopg_pool import ConnectionPool
 from stock_engine.play import Order
@@ -27,8 +28,7 @@ def copy(games: Games, settings: dict[str, str], tmp_path: Path) -> Path:
     """Ana finished level 1 and is on day 6 of level 2. Another player is on day 2."""
     games.start("ana", 1)
     games.play("ana", 1, 1, [Order("A", "buy", 40), Order("C", "buy", 30)])
-    for day in range(2, 30, 5):
-        games.skip("ana", 1, day)
+    to_the_end(games, "ana", 1)
     games.start("ana", 2)
     games.play("ana", 2, 1, [Order("B", "buy", 12)])
     for day in range(2, 6):

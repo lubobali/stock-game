@@ -41,6 +41,14 @@ class Question(NamedTuple):
     answer: str
 
 
+class Asked(NamedTuple):
+    """A question of a level. `given` is the answer of the player, None while it waits."""
+
+    day: int
+    question: Question
+    given: str | None
+
+
 class Mine(NamedTuple):
     """The player's own shares of a stock, and how many cents one share won or lost today."""
 

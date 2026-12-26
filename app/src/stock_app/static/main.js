@@ -54,7 +54,9 @@ function show() {
   const orders = () => [...draft].map(([slot, order]) => ({ slot, ...order }));
   const open = (stock) => openStock(dialog, today, draft, stock, (order) => change(stock.slot, order));
   const ready = () => { const missing = missingStocks(today, draft, state.rules); if (missing) noStocks(today, state.rules); return !missing; };
-  put("game", "at-play", playScreen(state, draft, { open, scores: () => openScores() }), playButtons(state, draft, {
+  put("game", "at-play", playScreen(state, draft, {
+    open, scores: () => openScores(), answer: (slot) => send("answer", { game, level, day, slot }),
+  }), playButtons(state, draft, {
     next: () => cashAfter(today, draft) >= 0 && ready() && send("play", { game, level, day, orders: orders() }),
     skip: () => ready() && send("skip", { game, level, day }),
   }));
@@ -92,7 +94,7 @@ const openScores = (game = null) => read(game === null ? "scores" : `scores?game
 const openResult = (game, level, now = false) => read(`result?${new URLSearchParams({ game, level })}`, (result) => {
   put("result", "at-scores", [now ? endingCard(state) : null, ...resultScreen(result, state.rules)],
     [make("div", { class: "pair" }, make("button", { type: "button", class: "ghost", onclick: () => openScores(game) }, "My scores"), onward()), smallPrint()]);
-  if (now && !result.kept) breakHeart(whyLost(result, state.rules), state.over);
+  if (now && result.kept === false) breakHeart(whyLost(result, state.rules), state.over);
 });
 
 function goHome() {

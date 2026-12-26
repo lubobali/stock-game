@@ -7,14 +7,22 @@ import psycopg
 from psycopg.types.json import Jsonb
 from stock_engine.play import Order
 
-from stock_app.market import AIS, DAYS, Versions
-from stock_app.rules import RULES, Ended
+from stock_app.market import AIS, Versions
+from stock_app.question import Asked, Clue, Question
+from stock_app.rules import Ended, Why
 
 # One question, so a click in another tab can't change half of the answer.
 LEVELS = """
-SELECT start.game, start.step, start.level, start.prices, start.ai, start.rows, result.total, (
+SELECT start.game, start.step, start.level, start.prices, start.ai, start.rules, start.rows,
+    result.total, (
     SELECT coalesce(jsonb_agg(day.orders ORDER BY day.day), '[]') FROM game.days AS day
     WHERE (day.player, day.game, day.level) = (start.player, start.game, start.level)
+), (
+    SELECT coalesce(jsonb_agg(
+        jsonb_build_array(asked.day, asked.kind, asked.clues, asked.answer, asked.given)
+        ORDER BY asked.day
+    ), '[]') FROM game.questions AS asked
+    WHERE (asked.player, asked.game, asked.level) = (start.player, start.game, start.level)
 ), EXISTS (
     SELECT FROM game.level_starts AS old
     WHERE (old.player, old.level) = (start.player, start.level) AND old.game < start.game
@@ -27,7 +35,7 @@ LAST_LEVEL = LEVELS + "ORDER BY start.game DESC, start.step DESC LIMIT 1"
 LEVELS_OF_GAME = LEVELS + "AND start.game = %s ORDER BY start.step"
 # After the last saved day comes one more: the day of the stop, or day 30.
 ENDED = """
-SELECT result.game, result.total, played.days, (
+SELECT result.game, result.total, result.passed, result.why, (
     SELECT count(*) FROM market.ai_days AS bot
     WHERE (bot.version, bot.level, bot.day) = (start.ai, start.level, played.days + 1)
         AND bot.player = ANY(%s) AND bot.total < result.total
@@ -42,6 +50,10 @@ WHERE result.player = %s
 """
 ENDED_IN_GAME = ENDED + "AND start.game = %s AND start.step <= %s ORDER BY start.step"
 ALL_ENDED = ENDED + "ORDER BY start.game, start.step"
+BEATEN = """
+SELECT count(*) FROM market.ai_days
+WHERE version = %s AND level = %s AND day = %s AND player = ANY(%s) AND total < %s
+"""
 # The levels that are not in this game yet, and if the player has seen them in an older one.
 FREE_LEVELS = """
 SELECT number.level, count(start.game) > 0 FROM generate_series(1, %s) AS number (level)
@@ -66,9 +78,11 @@ class SavedLevel(NamedTuple):
     step: int
     level: int
     versions: Versions
+    rules: int
     rows: tuple[str, ...]
     total: int | None
     moves: list[list[Order]]
+    asked: tuple[Asked, ...]
     practice: bool
 
 
@@ -113,8 +127,14 @@ def all_ended(connection: psycopg.Connection, player: str) -> dict[int, list[End
     return games
 
 
-def _ended(total: int, days: int, beaten: int) -> Ended:
-    return Ended(total, beaten, days < DAYS - 1)
+def _ended(total: int, passed: bool | None, why: Why | None, beaten: int) -> Ended:
+    return Ended(total, beaten, passed, why)
+
+
+def beaten_bots(connection: psycopg.Connection, ai: str, level: int, day: int, total: int) -> int:
+    """How many bots had less money on this day? The same money does not count."""
+    [(count,)] = connection.execute(BEATEN, [ai, level, day, list(AIS), total]).fetchall()
+    return count
 
 
 def new_level(
@@ -134,9 +154,16 @@ def new_level(
 
 
 def _level(row: tuple) -> SavedLevel:
-    game, step, level, prices, ai, rows, total, days, practice = row
+    game, step, level, prices, ai, rules, rows, total, days, questions, practice = row
     moves = [[Order(*order) for order in orders] for orders in days]
-    return SavedLevel(game, step, level, Versions(prices, ai), tuple(rows), total, moves, practice)
+    asked = tuple(
+        Asked(day, Question(kind, tuple(Clue(*clue) for clue in clues), answer), given)
+        for day, kind, clues, answer, given in questions
+    )
+    versions = Versions(prices, ai)
+    return SavedLevel(
+        *(game, step, level, versions, rules, tuple(rows)), total, moves, asked, practice
+    )
 
 
 def save_start(connection: psycopg.Connection, player: str, new: SavedLevel, engine: str) -> None:
@@ -144,7 +171,16 @@ def save_start(connection: psycopg.Connection, player: str, new: SavedLevel, eng
         "INSERT INTO game.level_starts"
         " (player, game, step, level, prices, ai, engine, rules, rows)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        [player, new.game, new.step, new.level, *new.versions, engine, RULES, "".join(new.rows)],
+        [
+            player,
+            new.game,
+            new.step,
+            new.level,
+            *new.versions,
+            engine,
+            new.rules,
+            "".join(new.rows),
+        ],
     )
 
 
@@ -159,9 +195,12 @@ def save_days(
     connection.execute(SAVE_DAYS, [*where, first_day - 1, orders])
 
 
-def save_result(connection: psycopg.Connection, where: tuple[str, int, int], total: int) -> None:
-    """`where` is the player, the game and the level."""
+def save_result(
+    connection: psycopg.Connection, where: tuple[str, int, int], total: int, why: Why | None
+) -> None:
+    """`where` is the player, the game and the level. Without a `why` the level is passed."""
     connection.execute(
-        "INSERT INTO game.level_results (player, game, level, total) VALUES (%s, %s, %s, %s)",
-        [*where, total],
+        "INSERT INTO game.level_results (player, game, level, total, passed, why)"
+        " VALUES (%s, %s, %s, %s, %s, %s)",
+        [*where, total, why is None, why],
     )

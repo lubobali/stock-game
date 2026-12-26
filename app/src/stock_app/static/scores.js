@@ -30,7 +30,7 @@ const row = ({ level, practice, profit, place, beaten }, open) =>
     make("b", {}, `Level ${level}`, practice ? make("small", { class: "quiet" }, " practice") : null), make("b", { class: direction(profit) }, change(profit)),
     make("span", {}, PLACES[place - 1]), make("span", { class: "quiet" }, `beat ${beaten} of 4`), make("span", { "aria-hidden": "true" }, "›")));
 
-const END = { lost: "Game Over", won: "Survived" };
+const END = { lost: "Game Over", won: "Survived", old: "Older rules" };
 
 /** All games, the newest first. A tap opens its scores above. */
 function allGames({ game: shown, games, best }, open) {
@@ -39,7 +39,7 @@ function allGames({ game: shown, games, best }, open) {
     make("ul", { class: "levels games" }, games.map(({ game, levels, kept, profit, over }) =>
       make("li", {}, make("button", { type: "button", class: game === shown ? "level now-open" : "level", "aria-current": game === shown ? "true" : null, onclick: () => open(game) },
         make("b", {}, `Game ${game}`, game === best ? make("small", {}, " best") : null), make("b", { class: direction(profit) }, change(profit)),
-        make("span", {}, levels === 0 ? "Just started" : `${kept} of ${levels} goals`), make("span", { class: "quiet" }, END[over] ?? "Open"), make("span", { "aria-hidden": "true" }, "›")))))];
+        make("span", {}, over === "old" ? `${levels} ${levels === 1 ? "level" : "levels"}` : levels === 0 ? "Just started" : `${kept} of ${levels} goals`), make("span", { class: "quiet" }, END[over] ?? "Open"), make("span", { "aria-hidden": "true" }, "›")))))];
 }
 
 export function scoresScreen(scores, { open, openGame, goOn }) {

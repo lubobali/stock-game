@@ -5,6 +5,7 @@ from random import Random
 
 import psycopg
 import pytest
+from clicks import KnowsAll, to_the_end
 from fastapi.testclient import TestClient
 from made_up_market import NAMES, add_ai_results, add_prices
 from psycopg_pool import ConnectionPool
@@ -26,7 +27,7 @@ def six_levels(market: psycopg.Connection) -> psycopg.Connection:
 
 
 def by_chance(pool: ConnectionPool, seed: int) -> Games:
-    games = Games(pool, 0, Random(seed).randrange)
+    games = KnowsAll(pool, 0, Random(seed).randrange)
     games.create_tables()
     return games
 
@@ -65,7 +66,8 @@ def test_sets_that_the_player_never_saw_come_first(
         first = {play(games, player, step) for step in (1, 2, 3, 4)}
         with pool.connection() as connection:  # Three lost hearts
             connection.execute(
-                "UPDATE game.level_results SET total = 1 WHERE player = %s", [player]
+                "UPDATE game.level_results SET passed = false, why = 'bots' WHERE player = %s",
+                [player],
             )
         second = [play(games, player, step, 2) for step in (1, 2)]
         assert first.isdisjoint(second)
@@ -95,7 +97,7 @@ def ask(pool: ConnectionPool, games: Games) -> Ask:
     """The server starts again for every question, so nothing can stay only in its memory."""
 
     def get(path: str) -> dict:
-        app = create_app(Progress(pool), pool, first_buy=0, pick=Random(99).randrange)
+        app = create_app(Progress(pool), pool, KnowsAll(pool, 0, Random(99).randrange))
         with TestClient(app, headers={"X-Forwarded-User": "ana"}) as client:
             return client.get(f"/api/{path}").json()
 
@@ -121,8 +123,7 @@ def test_the_rows_stay_after_a_reload_and_every_number_moves_with_its_stock(
 def test_the_result_has_the_same_rows(pool: ConnectionPool, games: Games, ask: Ask) -> None:
     games.start("ana", 1)
     games.play("ana", 1, 1, [Order("B", "buy", 7), Order("D", "buy", 3)])
-    for day in range(2, 30, 5):
-        games.skip("ana", 1, day)
+    to_the_end(games, "ana", 1)
     plain = ask("result?level=1")["stocks"]
     assert [stock["bought"] for stock in plain] == [0, 7, 0, 3, 0]
     with pool.connection() as connection:

@@ -11,9 +11,9 @@ import psycopg
 from stock_engine.results import held_profit, percent_return, places
 from stock_engine.rounding import round_half_away
 
-from stock_app.game import Position
-from stock_app.history import Strict
+from stock_app.joker import Shown, show_question
 from stock_app.market import AIS, DAYS, START_CASH, open_levels
+from stock_app.position import Position, skip_days
 from stock_app.rules import (
     BOTS_TO_BEAT,
     CLOSE,
@@ -26,6 +26,7 @@ from stock_app.rules import (
     how_it_ended,
     reaches_goal,
 )
+from stock_app.strict import Strict
 
 DAYS_BEFORE = 30
 YOU = "You"
@@ -88,6 +89,8 @@ class Today(Strict):
     `left` is the money above the danger line, and `close` means that it is only a little.
     `practice`: the player has seen these prices in an older game.
     `goal`: would the player keep the heart if the level ended today?
+    `question`: the Joker waits for an answer. Until then nobody can trade or go on.
+    `skip`: how many days a skip takes now.
     """
 
     game: int
@@ -105,6 +108,8 @@ class Today(Strict):
     goal: bool
     stocks: list[Stock]
     race: list[Racer]
+    question: Shown | None
+    skip: int
     more: bool  # Is there a next level? Like everything here, it stays the same until the end.
 
 
@@ -128,7 +133,8 @@ class Rules(Strict):
 class State(Strict):
     """`next_level` of `next_game` can be started now. `finished_level` was played last.
 
-    `over`: all hearts of this game are lost, or all its levels are finished with a heart left.
+    `over`: all hearts of this game are lost, or all its levels are finished with a heart left, or
+    it was played by older rules.
     """
 
     game: int
@@ -146,11 +152,11 @@ def show_state(
     connection: psycopg.Connection, now: Position | None, ended: list[Ended], first_buy: int
 ) -> State:
     """`ended` has every level that is over, also `now` if it is."""
-    playing = now is not None and not now.finished
+    playing = now is not None and now.playing
     game, step = (now.game, now.step) if now else (1, 0)
     ready = None if playing else open_levels(connection)
     levels = ready.levels if ready else 0
-    over = None if playing else how_it_ended(ended, levels)
+    over = None if playing else "old" if now and now.old else how_it_ended(ended, levels)
     following = 1 if over else step + 1
     return State(
         game=game,
@@ -158,7 +164,7 @@ def show_state(
         today=show_today(connection, now) if playing else None,
         next_game=game + 1 if over else game,
         next_level=following if following <= levels else None,
-        finished_level=None if playing or now is None else step,
+        finished_level=step if now and now.finished else None,
         scores=finished(ended) if ended else None,
         hearts=hearts_after(ended),
         rules=Rules(first_buy=first_buy),
@@ -218,6 +224,8 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
             for slot in now.rows
         ],
         race=race_today(now.total, ais),
+        question=show_question(connection, now),
+        skip=skip_days(now.day),
         more=more,
     )
 

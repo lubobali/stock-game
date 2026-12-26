@@ -1,0 +1,116 @@
+"""Where a player is in a level, and what happens there with the orders of some days."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+
+from stock_engine.game_round import GameRound
+from stock_engine.play import DayResult, Order, Status, play_day
+from stock_engine.portfolio import Portfolio
+
+from stock_app.market import DAYS, SLOTS, Versions
+from stock_app.question import KINDS, Asked, Question
+from stock_app.rules import RULES
+
+SKIP = 5
+
+
+class RefusedError(Exception):
+    """It is not possible. The message is for the player."""
+
+
+@dataclass(frozen=True)
+class Position:
+    """Where the player is in a level. `round` also has the future prices: never send it.
+
+    `rows` is the order of the stocks on the page.
+
+    `level` says which prices, `step` is the level number on the screen of this `game`.
+    `rules` is the version that it was started with, and `asked` has the questions of the Joker.
+    `stopped`: the level ended before its last day, because the money fell below the danger line.
+    """
+
+    level: int
+    versions: Versions
+    round: GameRound
+    days: tuple[DayResult, ...]
+    game: int
+    step: int
+    rows: tuple[str, ...] = SLOTS
+    practice: bool = False
+    rules: int = RULES
+    asked: tuple[Asked, ...] = ()
+    stopped: bool = False
+
+    @property
+    def finished(self) -> bool:
+        return self.stopped or self.wrong or len(self.days) == DAYS
+
+    @property
+    def old(self) -> bool:
+        """From before today's rules. It can only be read, not played."""
+        return self.rules != RULES
+
+    @property
+    def playing(self) -> bool:
+        return not (self.finished or self.old)
+
+    @property
+    def question(self) -> Question | None:
+        """The one that waits for an answer now."""
+        waits = self.asked and self.asked[-1].given is None
+        return self.asked[-1].question if waits else None
+
+    @property
+    def wrong(self) -> bool:
+        """Did a wrong answer end it?"""
+        last = self.asked[-1] if self.asked else None
+        return last is not None and last.given not in (None, last.question.answer)
+
+    @property
+    def day(self) -> int:
+        return min(len(self.days) + 1, DAYS)
+
+    @property
+    def portfolio(self) -> Portfolio:
+        return self.days[-1].portfolio if self.days else Portfolio.start(self.round)
+
+    @property
+    def total(self) -> int:
+        """At today's prices."""
+        return self.portfolio.total(self.round.prices_on(self.day))
+
+    @property
+    def last_day(self) -> int | None:
+        """How much the last price change won or lost. A trade doesn't change a total."""
+        if not self.days:
+            return None
+        return self.total - self.portfolio.total(self.round.prices_on(self.day - 1))
+
+
+def skip_days(day: int) -> int:
+    """At most 5, and never over a day when the Joker asks, or over the end."""
+    return min(SKIP, *(stop - day for stop in (*KINDS, DAYS) if stop > day), DAYS - day)
+
+
+def play_on(now: Position, moves: Sequence[Sequence[Order]], line: int = 0) -> Position:
+    """Day 30 has no trading, so it is counted together with day 29.
+
+    It stops on the first day with less money than `line`. On day 30 the level is over anyway.
+    """
+    for orders in [*moves, []] if len(now.days) + len(moves) == DAYS - 1 else moves:
+        result = play_day(now.round, now.portfolio, day=len(now.days) + 1, orders=orders)
+        if result.status is Status.BROKEN:
+            raise RefusedError(_why(result.reason or ""))
+        now = replace(now, days=(*now.days, result))
+        if now.total < line and now.day < DAYS:
+            return replace(now, stopped=True)
+    return now
+
+
+def _why(reason: str) -> str:
+    """The engine's reason in simple words, without its short names for the stocks."""
+    if reason.startswith("not enough cash"):
+        return "You don't have enough money for these orders."
+    if reason.startswith("can't sell"):
+        return "You can't sell more shares than you have."
+    return "These orders are not possible."

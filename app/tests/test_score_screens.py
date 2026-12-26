@@ -3,7 +3,19 @@
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from clicks import COMPUTER, IPHONE, PHONE, SMALL_PHONE, Open, click, me, on_day, order, start
+from clicks import (
+    COMPUTER,
+    IPHONE,
+    PHONE,
+    SMALL_PHONE,
+    Open,
+    click,
+    me,
+    on_day,
+    order,
+    start,
+    to_the_end,
+)
 from made_up_market import NAMES
 from playwright.sync_api import Page, expect
 from stock_engine.play import Order
@@ -19,8 +31,7 @@ def play_level(games: Games, level: int, *orders: Order) -> None:
     """Without the browser. The orders are for day 1."""
     games.start("me", level)
     games.play("me", level, 1, list(orders))
-    for day in range(2, 30, 5):
-        games.skip("me", level, day)
+    to_the_end(games, "me", level)
 
 
 def go_home(page: Page) -> None:
@@ -33,11 +44,9 @@ def test_the_result_opens_by_itself(open_game: Open, games: Games, size: tuple[i
     start(page)
     order(page, NAMES[0], "Buy", 40)
     click(page, "Next day")
-    for day in range(2, 27, 5):
+    for day, days in ((2, 5), (7, 4), (11, 5), (16, 5), (21, 5), (26, 4)):
         on_day(page, day)
-        click(page, "Skip 5 days")
-    on_day(page, 27)
-    click(page, "Skip 3 days")
+        click(page, f"Skip {days} days")
     expect(page.get_by_text("Level 1 is finished")).to_be_visible()
     expect(page.locator(".place")).to_contain_text("of 5")
     expect(page.locator(".runner")).to_have_count(5)
