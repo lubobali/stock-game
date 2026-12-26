@@ -134,6 +134,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           VERSION: f37c13f68b57d2c3472b2214fbcff699d6d34876 # v0.8.7
+        # Without LLVM: Postgres wants a clang here that GitHub's machine does not have.
         run: |
           sudo apt-get update -q
           sudo apt-get install -q -y postgresql-server-dev-16
@@ -141,8 +142,8 @@ jobs:
           cd pgvector
           git fetch -q --depth 1 https://github.com/pgvector/pgvector.git "$VERSION"
           git checkout -q FETCH_HEAD
-          make -j4 OPTFLAGS="" PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
-          sudo make install PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
+          make -j4 OPTFLAGS="" with_llvm=no PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
+          sudo make install with_llvm=no PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
       - name: The tests of this part
         run: uv run --locked pytest ${{ matrix.part.tests }}
 
