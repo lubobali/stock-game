@@ -78,7 +78,7 @@ def buttons_on(dates: Sequence[date], prices: Sequence[int]) -> list[Button]:
         starts[name] = bisect_right(dates, _back(dates[-1], months)) - 1
     starts["MAX"] = 0
     return [
-        Button(name=name, start=start, change=_change(prices[start], prices[-1]))
+        Button(name=name, start=start, change=change(prices[start], prices[-1]))
         for name, start in starts.items()
         if start >= 0
     ]
@@ -90,5 +90,6 @@ def _back(today: date, months: int) -> date:
     return date(year, month + 1, min(today.day, monthrange(year, month + 1)[1]))
 
 
-def _change(old: int, new: int) -> int:
+def change(old: int, new: int) -> int:
+    """In hundredths of a percent."""
     return round_half_away(Fraction(10_000 * (new - old), old))

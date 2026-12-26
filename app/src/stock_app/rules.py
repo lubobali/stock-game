@@ -13,6 +13,16 @@ CLOSE = 25_000
 # The goal of a level is this much profit, or to beat this many bots.
 PROFIT = 10_000
 BOTS_TO_BEAT = 2
+# The Joker's riddle. A level has three parts, and each one starts on one of these days.
+PARTS = (1, 11, 21)
+PART_DAYS = 10
+# Every part is bought with this much, so earlier profit never changes the right answer.
+PART_CASH = START_CASH
+# The goal is a hidden share of the best possible profit, in thousandths: from here up to all of it.
+LOWEST_SHARE = 700
+# A part where even the best stock makes less than this is boring.
+SMALLEST_BEST = 15_000
+LEVELS_TO_WIN = 8
 # On day 1 a player must buy stocks for this much. Later one share is enough to go on.
 FIRST_BUY = 500_000
 
