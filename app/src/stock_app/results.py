@@ -13,7 +13,7 @@ from stock_app.game import Position
 from stock_app.history import Strict
 from stock_app.market import START_CASH
 from stock_app.stocks import STOCKS, StockScore, Traded, all_stocks, traded_on
-from stock_app.views import AIS, YOU, hundredths, next_level, race_today
+from stock_app.views import AIS, YOU, ask_ai_totals, hundredths, next_level, race_today
 
 NOTHING, RANDOM = "Do nothing", "Random"  # Two players without any AI, only to compare
 
@@ -157,7 +157,8 @@ def show_scores(connection: psycopg.Connection, levels: list[Position]) -> Score
 def _playing(connection: psycopg.Connection, now: Position | None) -> Playing | None:
     if now is None or now.finished:
         return None
-    place = next(racer.place for racer in race_today(connection, now) if racer.name == YOU)
+    race = race_today(now.total, dict(ask_ai_totals(connection, now).fetchall()))
+    place = next(racer.place for racer in race if racer.name == YOU)
     return Playing(
         level=now.level,
         day=now.day,

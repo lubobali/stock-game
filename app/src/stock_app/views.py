@@ -128,13 +128,20 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
     if now.finished:
         raise ValueError("this level is over")
     where = [now.versions.prices, now.level]
-    names = dict(connection.execute(NAMES, where).fetchall())
-    history = dict(connection.execute(HISTORY, [*where, 1 - DAYS_BEFORE, now.day]).fetchall())
-    [(today,)] = connection.execute(DATE, [*where, now.day]).fetchall()
-    clues = {slot: rest for slot, *rest in connection.execute(CLUES, [*where, now.day])}
+    with connection.pipeline():  # All questions travel together.
+        asked = [
+            connection.execute(NAMES, where),
+            connection.execute(HISTORY, [*where, 1 - DAYS_BEFORE, now.day]),
+            connection.execute(DATE, [*where, now.day]),
+            connection.execute(CLUES, [*where, now.day]),
+            connection.execute(NEXT, [now.versions.ai, now.level + 1]),
+            ask_ai_totals(connection, now),
+        ]
+    names, history, [(today,)], clues, [(more,)], ais = (one.fetchall() for one in asked)
+    names, history = dict(names), dict(history)
+    clues = {slot: rest for slot, *rest in clues}
     prices = now.round.prices_on(now.day)
     profits = held_profit(now.portfolio, prices)
-    [(more,)] = connection.execute(NEXT, [now.versions.ai, now.level + 1]).fetchall()
     return Today(
         level=now.level,
         day=now.day,
@@ -158,16 +165,18 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
             )
             for slot in SLOTS
         ],
-        race=race_today(connection, now),
+        race=race_today(now.total, dict(ais)),
         more=more,
     )
 
 
-def race_today(connection: psycopg.Connection, now: Position) -> list[Racer]:
+def ask_ai_totals(connection: psycopg.Connection, now: Position) -> psycopg.Cursor:
+    return connection.execute(AI_TOTALS, [now.versions.ai, now.level, now.day, list(AIS)])
+
+
+def race_today(mine: int, found: dict[str, int]) -> list[Racer]:
     """Everybody's money at today's prices, best first. A trade doesn't change a total."""
-    where = [now.versions.ai, now.level, now.day, list(AIS)]
-    found = dict(connection.execute(AI_TOTALS, where).fetchall())
-    totals = {YOU: now.total} | {name: found[name] for name in AIS}
+    totals = {YOU: mine} | {name: found[name] for name in AIS}
     return [
         Racer(name=name, total=totals[name], place=place) for name, place in places(totals).items()
     ]

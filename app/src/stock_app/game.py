@@ -84,8 +84,7 @@ class Games:
         """Start the next level. If it is started already, nothing changes."""
         with self._pool.connection() as connection, connection.transaction():
             saves.add_player(connection, player)
-            saves.lock(connection, player)
-            now = self._position(connection, player)
+            now = self._locked_position(connection, player)
             if now and now.level == level:
                 return now
             if level != (now.level + 1 if now else 1) or (now and not now.finished):
@@ -108,8 +107,7 @@ class Games:
     def _save(self, player: str, level: int, day: int, moves: list[list[Order]]) -> Position:
         """Everything is saved, or nothing."""
         with self._pool.connection() as connection, connection.transaction():
-            saves.lock(connection, player)
-            now = self._position(connection, player)
+            now = self._locked_position(connection, player)
             if now is None or now.finished or (now.level, now.day) != (level, day):
                 raise MovedError
             after = _play(now, moves)
@@ -117,6 +115,10 @@ class Games:
             if after.finished:
                 saves.save_result(connection, player, level, after.total)
             return after
+
+    def _locked_position(self, connection: psycopg.Connection, player: str) -> Position | None:
+        saved = saves.lock_and_read(connection, player)
+        return self._play_again(connection, saved) if saved else None
 
     def _position(self, connection: psycopg.Connection, player: str) -> Position | None:
         saved = saves.last_level(connection, player)

@@ -65,6 +65,11 @@ ALL_LEVELS = LEVELS + "ORDER BY start.level"
 TOTALS_BEFORE = """
 SELECT total FROM game.level_results WHERE player = %s AND game = %s AND level < %s
 """
+SAVE_DAYS = """
+INSERT INTO game.days (player, game, level, day, orders)
+SELECT %s, %s, %s, %s + move.number, move.orders
+FROM unnest(%s::jsonb[]) WITH ORDINALITY AS move (orders, number)
+"""
 
 
 class SavedLevel(NamedTuple):
@@ -80,9 +85,16 @@ def add_player(connection: psycopg.Connection, player: str) -> None:
     )
 
 
-def lock(connection: psycopg.Connection, player: str) -> None:
-    """Other clicks of this player wait here until our transaction ends."""
-    connection.execute("SELECT FROM game.players WHERE player = %s FOR UPDATE", [player])
+def lock_and_read(connection: psycopg.Connection, player: str) -> SavedLevel | None:
+    """The last level. Other clicks of this player wait here until our transaction ends.
+
+    Both questions travel together. The database reads the level only after the lock is ours.
+    """
+    with connection.pipeline():
+        connection.execute("SELECT FROM game.players WHERE player = %s FOR UPDATE", [player])
+        level = connection.execute(LAST_LEVEL, [player, GAME])
+    row = level.fetchone()
+    return _level(row) if row else None
 
 
 def last_level(connection: psycopg.Connection, player: str) -> SavedLevel | None:
@@ -122,14 +134,9 @@ def save_days(
     first_day: int,
     moves: Sequence[Sequence[Order]],
 ) -> None:
-    with connection.cursor() as cursor:
-        cursor.executemany(
-            "INSERT INTO game.days (player, game, level, day, orders) VALUES (%s, %s, %s, %s, %s)",
-            [
-                (player, GAME, level, day, Jsonb([[o.stock, o.side, o.shares] for o in orders]))
-                for day, orders in enumerate(moves, start=first_day)
-            ],
-        )
+    """One question for all days, so a skip of 5 days is one trip."""
+    orders = [Jsonb([[o.stock, o.side, o.shares] for o in day]) for day in moves]
+    connection.execute(SAVE_DAYS, [player, GAME, level, first_day - 1, orders])
 
 
 def save_result(connection: psycopg.Connection, player: str, level: int, total: int) -> None:
