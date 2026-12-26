@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 if __name__ == "__main__":
-    sys.path[:0] = [str(Path(sys.argv[1]) / folder) for folder in ("app/src", "app/jobs", "engine/src")]
+    sys.path[:0] = [
+        str(Path(sys.argv[1]) / folder) for folder in ("app/src", "app/jobs", "engine/src")
+    ]
 
 import psycopg
 from psycopg import sql
