@@ -9,7 +9,7 @@ function orderForm(today, draft, stock, save, back) {
   let side = old?.side ?? "buy";
   const input = make("input", {
     id: "shares", type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 9,
-    "aria-label": "How many shares", placeholder: "0", value: old ? String(old.shares) : null,
+    "aria-label": "How many shares", "aria-describedby": "you-own", placeholder: "0", value: old ? String(old.shares) : null,
   });
   const says = make("p", { class: "between quiet", id: "cost", "aria-live": "polite" });
   const ok = make("button", { type: "submit", class: "go" });
@@ -55,16 +55,19 @@ function orderForm(today, draft, stock, save, back) {
     make("div", { class: "amount" }, make("label", {}, input, " shares"),
       make("button", { type: "button", onclick: use(2) }, "Half"),
       make("button", { type: "button", onclick: use(1) }, "Max")),
+    make("p", { class: "quiet", id: "you-own" }, "You own ", make("b", {}, sharesOf(stock))),
     says,
     make("div", { class: "pair" },
       make("button", { type: "button", class: "ghost", onclick: back }, "Back"), ok),
     old ? make("button", { type: "button", class: "plain", onclick: () => save(null) }, "Take this order back") : null);
 }
 
+const sharesOf = (stock) => `${stock.shares} ${stock.shares === 1 ? "share" : "shares"}`;
+
 const owned = (stock) => stock.shares === 0
-  ? make("p", { class: "quiet" }, "You own", make("b", {}, "0 shares"))
+  ? make("p", { class: "quiet" }, "You own", make("b", {}, sharesOf(stock)))
   : make("p", { class: "quiet" }, "You own ", make("b", { class: direction(stock.profit) }, change(stock.profit)),
-    make("b", {}, `${stock.shares} ${stock.shares === 1 ? "share" : "shares"}, ${money(stock.value)}`),
+    make("b", {}, `${sharesOf(stock)}, ${money(stock.value)}`),
     `Average price paid ${money(stock.average_paid)}`);
 
 /** Always at the bottom: what you own and "Trade". That opens the order. */

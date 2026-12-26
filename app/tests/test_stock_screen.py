@@ -17,6 +17,7 @@ from clicks import (
 )
 from made_up_market import HISTORY, NAMES, cents, date_of
 from playwright.sync_api import Browser, expect
+from stock_engine.play import Order
 
 from stock_app.game import Games
 
@@ -165,6 +166,31 @@ def test_the_keyboard_is_enough(open_game: Open) -> None:
     expect(page.locator(".only-spoken")).to_contain_text("January 15, 2020: $")
     page.keyboard.press("Escape")
     expect(page.locator("dialog")).to_be_hidden()
+
+
+@pytest.mark.parametrize("font", ["ui-rounded, system-ui", "Verdana, DejaVu Sans"])
+@pytest.mark.parametrize("size", [SMALL_PHONE, IPHONE, COMPUTER])
+def test_the_order_says_how_many_shares_you_own(
+    open_game: Open, games: Games, size: tuple[int, int], font: str
+) -> None:
+    games.start("me", 1)
+    games.play("me", 1, 1, [Order("A", "buy", 57), Order("B", "buy", 1)])
+    page = open_game(size)
+    page.evaluate("font => { document.body.style.fontFamily = font }", font)
+    for number, text in enumerate(("You own 57 shares", "You own 1 share", "You own 0 shares")):
+        open_stock(page, number)
+        click(page, "Trade")
+        line = page.locator("#you-own")
+        for side in ("Sell", "Buy"):
+            page.get_by_role("button", name=side, exact=True).click()
+            expect(line).to_have_text(text)
+            expect(line).to_be_in_viewport(ratio=1)
+            expect(page.get_by_label("How many shares")).to_have_accessible_description(text)
+            expect(page.get_by_role("button", name=f"OK, {side.lower()}")).to_be_in_viewport(
+                ratio=1
+            )
+        assert page.evaluate("document.querySelector('dialog').scrollWidth <= innerWidth")
+        page.keyboard.press("Escape")
 
 
 @pytest.mark.parametrize("text", ["", "0", "-5", "1.5", "abc", "1e3", "999999999"])
