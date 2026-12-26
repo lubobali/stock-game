@@ -11,8 +11,9 @@ from stock_engine.play import Order
 
 from stock_app.game import Games, MovedError, Position, RefusedError
 from stock_app.history import History, show_history
-from stock_app.results import Result, Scores, show_result, show_scores
-from stock_app.saves import totals_before
+from stock_app.results import Result, show_result
+from stock_app.saves import all_ended, ended_levels
+from stock_app.scores import Scores, show_scores
 from stock_app.views import State, show_state
 
 Slot = Literal["A", "B", "C", "D", "E"]
@@ -23,11 +24,13 @@ class Asked(BaseModel):
 
 
 class Start(Asked):
+    """`level` is the number on the screen. A page from before there were games sends no `game`."""
+
+    game: int = 1
     level: int
 
 
-class Skip(Asked):
-    level: int
+class Skip(Start):
     day: int
 
 
@@ -47,16 +50,17 @@ def only_our_page(sec_fetch_site: Annotated[str | None, Header()] = None) -> Non
         raise HTTPException(403, "Please use the page of the game.")
 
 
-def game_requests(pool: ConnectionPool, who_plays: Callable[..., str]) -> APIRouter:
+def game_requests(pool: ConnectionPool, who_plays: Callable[..., str], first_buy: int) -> APIRouter:
     router = APIRouter(prefix="/api")
-    games = Games(pool)
+    games = Games(pool, first_buy)
     Player = Annotated[str, Depends(who_plays)]
     ours = [Depends(only_our_page)]
 
     def show(player: str, now: Position | None) -> State:
         with pool.connection() as connection:
-            before = totals_before(connection, player, now.level) if now else []
-            return show_state(connection, now, before)
+            last = 0 if now is None else now.step if now.finished else now.step - 1
+            ended = ended_levels(connection, player, now.game, last) if now and last else []
+            return show_state(connection, now, ended, first_buy)
 
     def after(
         player: str, response: Response, click: Callable[[], Position]
@@ -75,40 +79,51 @@ def game_requests(pool: ConnectionPool, who_plays: Callable[..., str]) -> APIRou
         return show(player, games.position(player))
 
     @router.get("/history")
-    def history(player: Player, level: int, day: int, slot: Slot) -> History:
+    def history(player: Player, level: int, day: int, slot: Slot, game: int = 1) -> History:
         """All prices of one stock up to today, if the player is really on this day."""
         now = games.position(player)
-        if now is None or now.finished or (now.level, now.day) != (level, day):
+        if now is None or now.finished or (now.game, now.step, now.day) != (game, level, day):
             raise HTTPException(409, "The game is on another day.")
         with pool.connection() as connection:
             return show_history(connection, now, slot)
 
     @router.get("/result")
-    def result(player: Player, level: int) -> Result:
+    def result(player: Player, level: int, game: int = 1) -> Result:
         """Only of a level that this player has finished."""
-        for done in games.levels(player):
-            if done.level == level and done.finished:
+        for done in games.levels(player, game):
+            if done.step == level and done.finished:
                 with pool.connection() as connection:
-                    return show_result(connection, done)
+                    ended = ended_levels(connection, player, game, level)
+                    return show_result(connection, done, ended)
         raise HTTPException(404, "This level is not finished.")
 
     @router.get("/scores")
-    def scores(player: Player) -> Scores:
-        levels = games.levels(player)
+    def scores(player: Player, game: int | None = None) -> Scores:
+        """Of one game. Without a number it is the newest one."""
+        now = games.position(player)
+        newest = now.game if now else 1
+        game = game or newest
+        levels = games.levels(player, game)
         with pool.connection() as connection:
-            return show_scores(connection, levels)
+            return show_scores(connection, game, newest, levels, all_ended(connection, player))
 
     @router.post("/start", response_model=State, dependencies=ours)
     def start(asked: Start, player: Player, response: Response) -> State | JSONResponse:
-        return after(player, response, lambda: games.start(player, asked.level))
+        return after(player, response, lambda: games.start(player, asked.level, asked.game))
 
     @router.post("/play", response_model=State, dependencies=ours)
     def play(asked: Play, player: Player, response: Response) -> State | JSONResponse:
         orders = [Order(order.slot, order.side, order.shares) for order in asked.orders]
-        return after(player, response, lambda: games.play(player, asked.level, asked.day, orders))
+        return after(
+            player,
+            response,
+            lambda: games.play(player, asked.level, asked.day, orders, asked.game),
+        )
 
     @router.post("/skip", response_model=State, dependencies=ours)
     def skip(asked: Skip, player: Player, response: Response) -> State | JSONResponse:
-        return after(player, response, lambda: games.skip(player, asked.level, asked.day))
+        return after(
+            player, response, lambda: games.skip(player, asked.level, asked.day, asked.game)
+        )
 
     return router

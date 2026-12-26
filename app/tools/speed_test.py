@@ -84,7 +84,9 @@ def server(progress: Progress, pool: ConnectionPool) -> Iterator[str]:
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    web = uvicorn.Server(uvicorn.Config(create_app(progress, pool), port=port, log_level="warning"))
+    web = uvicorn.Server(
+        uvicorn.Config(create_app(progress, pool, first_buy=0), port=port, log_level="warning")
+    )
     thread = threading.Thread(target=web.run)
     thread.start()
     while not web.started:

@@ -1,9 +1,11 @@
 // Asks the server where the player is, shows the right screen, and sends the clicks.
 
-import { cashAfter } from "./money.js";
+import { breakHeart, noStocks, warnings } from "./alerts.js";
+import { endingCard } from "./ending.js";
+import { cashAfter, missingStocks } from "./money.js";
 import { make } from "./page.js";
 import { playButtons, playScreen } from "./play.js";
-import { resultScreen } from "./result.js";
+import { resultScreen, whyLost } from "./result.js";
 import { scoresScreen } from "./scores.js";
 import { SMALL_PRINT, startScreen } from "./start.js";
 import { openStock } from "./stock.js";
@@ -37,30 +39,32 @@ function put(name, look, parts, below) {
   if (moved) window.scrollTo(0, 0);
 }
 
-const start = (level) => send("start", { level });
+/** The next level, or level 1 of a new game. Only the server knows which. */
+const start = () => send("start", { game: state.next_game, level: state.next_level });
 /** Back to the level. The player may have gone on in another window, so it asks for the newest day. */
 const goOn = async () => { await send("state"); window.scrollTo(0, 0); };
 
 function show() {
   const { today } = state;
   if (today === null || view !== "game") {
-    put("home", "at-start", startScreen(state, { start, goOn, scores: openScores }), []);
+    put("home", "at-start", startScreen(state, { start, goOn, scores: () => openScores() }), []);
     return;
   }
-  const { level, day } = today;
+  const { game, level, day } = today;
   const orders = () => [...draft].map(([slot, order]) => ({ slot, ...order }));
   const open = (stock) => openStock(dialog, today, draft, stock, (order) => change(stock.slot, order));
-  put("game", "at-play", playScreen(today, draft, { open, scores: openScores }), playButtons(today, draft, {
-    next: () => cashAfter(today, draft) >= 0 && send("play", { level, day, orders: orders() }),
-    skip: () => send("skip", { level, day }),
+  const ready = () => { const missing = missingStocks(today, draft, state.rules); if (missing) noStocks(today, state.rules); return !missing; };
+  put("game", "at-play", playScreen(state, draft, { open, scores: () => openScores() }), playButtons(state, draft, {
+    next: () => cashAfter(today, draft) >= 0 && ready() && send("play", { game, level, day, orders: orders() }),
+    skip: () => ready() && send("skip", { game, level, day }),
   }));
 }
 
 /** The big button of the result and of My scores: play on. */
 function onward() {
-  const { today, next_level: next } = state;
+  const { today, over, next_level: next } = state;
   if (today !== null) return make("button", { type: "button", class: "go", onclick: goOn }, `Continue level ${today.level}`);
-  if (next !== null) return make("button", { type: "button", class: "go", onclick: () => start(next) }, `Play level ${next}`);
+  if (next !== null) return make("button", { type: "button", class: "go", onclick: start }, over ? "New game" : `Play level ${next}`);
   return make("button", { type: "button", class: "go", onclick: goHome }, "Home");
 }
 
@@ -81,11 +85,15 @@ async function read(path, draw) {
   }
 }
 
-const openScores = () => read("scores", (scores) => put("scores", "at-scores",
-  scoresScreen(scores, { open: openResult, goOn }), [make("div", { class: "pair" }, onward()), smallPrint()]));
+const openScores = (game = null) => read(game === null ? "scores" : `scores?game=${game}`, (scores) => put("scores", "at-scores",
+  scoresScreen(scores, { open: (level) => openResult(scores.game, level), openGame: openScores, goOn }), [make("div", { class: "pair" }, onward()), smallPrint()]));
 
-const openResult = (level) => read(`result?level=${level}`, (result) => put("result", "at-scores", resultScreen(result),
-  [make("div", { class: "pair" }, make("button", { type: "button", class: "ghost", onclick: openScores }, "My scores"), onward()), smallPrint()]));
+/** `now`: this level has just ended, so its heart breaks, and the game may be over. */
+const openResult = (game, level, now = false) => read(`result?${new URLSearchParams({ game, level })}`, (result) => {
+  put("result", "at-scores", [now ? endingCard(state) : null, ...resultScreen(result, state.rules)],
+    [make("div", { class: "pair" }, make("button", { type: "button", class: "ghost", onclick: () => openScores(game) }, "My scores"), onward()), smallPrint()]);
+  if (now && !result.kept) breakHeart(whyLost(result, state.rules), state.over);
+});
 
 function goHome() {
   if (state === null) return;
@@ -111,15 +119,17 @@ async function send(path, body = null) {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     if (answer.ok || answer.status === 409) {
-      const before = state?.today;
+      const old = state;
+      const before = old?.today;
       state = await answer.json();
-      const same = before?.level === state.today?.level && before?.day === state.today?.day;
+      const same = before?.game === state.today?.game && before?.level === state.today?.level && before?.day === state.today?.day;
       if (body !== null || !same) draft = new Map();
       view = "game";
       show();
       if (before?.day !== state.today?.day) window.scrollTo(0, 0);
       tell(answer.ok ? null : "The game already moved on, maybe in another tab. This is where you are now.");
-      if (before && state.finished_level === before.level) await openResult(before.level);
+      if (before && state.game === before.game && state.finished_level === before.level) await openResult(before.game, before.level, true);
+      else warnings(old, state);
     } else if (answer.status === 422) {
       const { message: why } = await answer.json();
       tell(why ?? "This is not possible. Nothing was saved.");

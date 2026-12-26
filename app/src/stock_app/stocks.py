@@ -7,7 +7,6 @@ from stock_engine.portfolio import Portfolio
 
 from stock_app.game import Position
 from stock_app.history import Strict
-from stock_app.market import DAYS
 
 STOCKS = """
 SELECT slot, stock, name, first_date, last_date FROM market.levels
@@ -16,7 +15,7 @@ WHERE version = %s AND level = %s ORDER BY slot
 
 
 class Traded(Strict):
-    """What a player did with one stock. Shares that are `left` count at the price of day 30."""
+    """What a player did with one stock. `left` shares count at the price of the last day."""
 
     name: str
     trades: int
@@ -55,12 +54,12 @@ def traded_on(done: Position, slot: str) -> dict[str, int]:
         for portfolio in (Portfolio.start(done.round), *(day.portfolio for day in done.days))
     ]
     changes = [after - before for before, after in pairwise(held)]
-    prices = [done.round.prices_on(day)[slot] for day in range(1, DAYS + 1)]
+    prices = [done.round.prices_on(day)[slot] for day in range(1, len(done.days) + 1)]
     paid = sum(shares * price for shares, price in zip(changes, prices, strict=True))
     return {
         "trades": sum(shares != 0 for shares in changes),
         "bought": sum(shares for shares in changes if shares > 0),
         "sold": -sum(shares for shares in changes if shares < 0),
         "left": held[-1],
-        "profit": held[-1] * prices[-1] - paid,
+        "profit": held[-1] * done.round.prices_on(done.day)[slot] - paid,
     }

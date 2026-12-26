@@ -10,6 +10,8 @@ from stock_engine.play import Order
 
 from stock_app.game import Games
 
+pytestmark = pytest.mark.cash_is_fine
+
 WIDER = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
 
 
@@ -249,7 +251,7 @@ def test_long_names_and_big_numbers_fit(
     market.execute("UPDATE market.levels SET name = %s || ' ' || slot", [name])
     market.execute("UPDATE market.ai_results SET total = 123456789 WHERE player = 'Grok'")
     market.execute("UPDATE market.ai_days SET status = 'broken'")
-    play_level(games, 1, Order("A", "buy", 1), Order("B", "buy", 100))
+    play_level(games, 1, Order("A", "buy", 1), Order("C", "buy", 100))
     games.start("me", 2)  # An open level is a row too.
     games.play("me", 2, 1, [Order("A", "buy", 90)])
     page = open_game(size)

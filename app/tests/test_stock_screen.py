@@ -133,6 +133,7 @@ def test_a_finger_on_the_chart_reads_the_days(browser: Browser, address: str) ->
     phone.close()
 
 
+@pytest.mark.cash_is_fine
 def test_the_game_goes_on_without_the_chart(open_game: Open, games: Games) -> None:
     page = open_game()
     start(page)
@@ -168,6 +169,7 @@ def test_the_keyboard_is_enough(open_game: Open) -> None:
     expect(page.locator("dialog")).to_be_hidden()
 
 
+@pytest.mark.cash_is_fine
 @pytest.mark.parametrize("font", ["ui-rounded, system-ui", "Verdana, DejaVu Sans"])
 @pytest.mark.parametrize("size", [SMALL_PHONE, IPHONE, COMPUTER])
 def test_the_order_says_how_many_shares_you_own(

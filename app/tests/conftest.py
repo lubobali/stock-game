@@ -15,6 +15,7 @@ from psycopg_pool import ConnectionPool
 from stock_app.database import open_pool
 from stock_app.game import Games
 from stock_app.progress import Progress
+from stock_app.rules import FIRST_BUY
 from stock_app.web import create_app
 
 
@@ -58,20 +59,26 @@ def market(settings: dict[str, str]) -> Iterator[psycopg.Connection]:
 
 
 @pytest.fixture
-def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
+def first_buy(request: pytest.FixtureRequest) -> int:
+    """The real rule. A test about something else may wait with cash: `cash_is_fine`."""
+    return 0 if request.node.get_closest_marker("cash_is_fine") else FIRST_BUY
+
+
+@pytest.fixture
+def games(pool: ConnectionPool, market: psycopg.Connection, first_buy: int) -> Games:
     """The real game, before anybody has played."""
-    games = Games(pool)
+    games = Games(pool, first_buy)
     games.create_tables()
     return games
 
 
 @pytest.fixture
-def address(games: Games, pool: ConnectionPool) -> Iterator[str]:
+def address(games: Games, pool: ConnectionPool, first_buy: int) -> Iterator[str]:
     """The real server on a free port of this computer. The player is "me"."""
     with socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    app = create_app(Progress(pool), pool, local_player="me")
+    app = create_app(Progress(pool), pool, local_player="me", first_buy=first_buy)
     web = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
     thread = Thread(target=web.run)
     thread.start()

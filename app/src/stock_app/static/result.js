@@ -1,7 +1,8 @@
 // The result of one finished level: your place, the best possible result, and your five stocks.
 
 import { dateText } from "./long_chart.js";
-import { change, direction, money } from "./money.js";
+import { goalText, hearts } from "./hearts.js";
+import { change, direction, money, roundMoney } from "./money.js";
 import { chip, make, part, tip } from "./page.js";
 import { PLACES } from "./play.js";
 import { stockList } from "./stock_list.js";
@@ -9,7 +10,7 @@ import { stockList } from "./stock_list.js";
 function heading(result) {
   const shared = result.race.filter(({ place }) => place === result.place).length > 1;
   return make("section", { class: "card center", "aria-label": "Your result" },
-    make("p", { class: "quiet" }, `Level ${result.level} is finished`),
+    make("p", { class: "quiet" }, result.stopped ? `Level ${result.level} was stopped on day ${result.day}` : `Level ${result.level} is finished`),
     make("h2", { class: "place" }, `You are ${PLACES[result.place - 1]} of ${result.race.length}${shared ? ", shared" : ""}`),
     make("p", {}, make("b", { class: direction(result.profit) }, change(result.profit)), " ",
       make("span", { class: "quiet" }, `You beat ${result.beaten} of ${result.race.length - 1} AI bots`)),
@@ -53,10 +54,34 @@ function waits(race) {
   return lines.length === 0 ? null : make("ul", { class: "quiet small waits" }, lines);
 }
 
-export function resultScreen(result) {
-  const [ask, line] = tip("Won or lost",
-    "What you got for your sold shares, plus what your last shares were worth on day 30, minus what you paid.");
+const fellBelow = (result, { line }) => result.stopped || result.total < line;
+
+export const whyLost = (result, rules) => (fellBelow(result, rules)
+  ? `Your money fell below ${roundMoney(rules.line)}.` : "You did not reach the goal.");
+
+const fact = (label, ...value) => make("p", { class: "between fact" }, make("span", { class: "quiet" }, label), make("b", {}, value));
+
+/** Was the goal reached? If not, what happened and which stock cost the most. */
+function aboutHearts(result, rules) {
+  const left = make("div", { class: "big-hearts" }, hearts(result.hearts, rules.hearts));
+  if (result.kept) return [make("section", { class: "card center" }, left, make("p", {}, make("b", {}, "Goal reached. You keep your heart.")))];
+  const total = make("span", { class: direction(result.profit) }, money(result.total));
   return [
+    make("section", { class: "card center lost" }, left, make("h2", { class: "place" }, "You lost a heart"),
+      make("p", {}, make("b", {}, whyLost(result, rules)))),
+    make("section", { class: "card", "aria-label": "Why you lost a heart" },
+      fact(`Day ${result.day}, your money`, total),
+      fellBelow(result, rules) ? fact("Danger line", money(rules.line)) : make("p", { class: "fact" }, make("span", { class: "quiet" }, "The goal: "), make("b", {}, goalText(rules))),
+      fact("AI bots beaten", `${result.beaten} of ${result.race.length - 1}`),
+      result.worst === null ? null : fact(`Cost you the most: ${result.worst.name}`, make("span", { class: "down" }, change(result.worst.profit)))),
+  ];
+}
+
+export function resultScreen(result, rules) {
+  const [ask, line] = tip("Won or lost",
+    "What you got for your sold shares, plus what your last shares were worth on the last day, minus what you paid.");
+  return [
+    ...aboutHearts(result, rules),
     heading(result),
     best(result),
     make("ol", { class: "runners", "aria-label": "The race" }, result.race.map(runner)),

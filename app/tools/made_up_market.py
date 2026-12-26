@@ -136,6 +136,12 @@ def add_ai_results(
                     ],
                 )
             _add_result(connection, version, level, player, game.round_id, days[-1].total)
+        for name, total in (("Do nothing", START_CASH), ("Random", 987_654 + level)):
+            connection.execute(
+                "INSERT INTO market.ai_days SELECT %s, %s, %s, day, 'waited', NULL, %s, %s"
+                " FROM generate_series(1, 30) AS day",
+                [version, level, name, total, total],
+            )
         _add_result(connection, version, level, "Do nothing", game.round_id, START_CASH)
         _add_result(connection, version, level, "Random", game.round_id, 987_654 + level)
     connection.execute(

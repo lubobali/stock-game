@@ -7,8 +7,8 @@ import { tradeBar } from "./order.js";
 import { make } from "./page.js";
 
 /** The server sends only the prices up to today of the game. */
-async function getHistory({ level, day }, { slot }) {
-  const answer = await fetch(`api/history?${new URLSearchParams({ level, day, slot })}`);
+async function getHistory({ game, level, day }, { slot }) {
+  const answer = await fetch(`api/history?${new URLSearchParams({ game, level, day, slot })}`);
   if (!answer.ok) throw new Error(`status ${answer.status}`);
   return answer.json();
 }

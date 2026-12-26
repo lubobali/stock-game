@@ -2,6 +2,7 @@
 
 from time import monotonic
 
+import pytest
 from fastapi.testclient import TestClient
 from slow_road import slow_road
 
@@ -9,6 +10,8 @@ from stock_app.database import open_pool
 from stock_app.game import Games
 from stock_app.progress import Progress
 from stock_app.web import create_app
+
+pytestmark = pytest.mark.cash_is_fine
 
 PLAYER = {"X-Forwarded-User": "ana"}
 TRIP = 0.3  # So long that the work of a busy computer doesn't count.
@@ -20,7 +23,7 @@ def test_a_click_makes_few_trips(settings: dict[str, str], games: Games) -> None
     with (
         slow_road(settings, TRIP) as far,
         open_pool(far) as pool,
-        TestClient(create_app(Progress(pool), pool), headers=PLAYER) as client,
+        TestClient(create_app(Progress(pool), pool, first_buy=0), headers=PLAYER) as client,
     ):
         assert client.post("/api/start", json={"level": 1}).status_code == 200
         for name, method, path, body in (

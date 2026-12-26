@@ -13,15 +13,24 @@ from stock_app.game import Games
 from stock_app.progress import Progress
 from stock_app.web import create_app
 
+pytestmark = pytest.mark.cash_is_fine
+
 ANA = {"X-Forwarded-User": "ana"}
 BEN = {"X-Forwarded-User": "ben"}
 BUY = {"slot": "A", "side": "buy", "shares": 10}
+FULL = {
+    "game": 1,
+    "next_game": 1,
+    "over": None,
+    "hearts": 3,
+    "rules": {"hearts": 3, "line": 950_000, "bots": 2, "profit": 10_000, "first_buy": 0},
+}
 
 
 @pytest.fixture
 def client(games: Games, pool: ConnectionPool) -> Iterator[TestClient]:
     """Ana is the player, if a test doesn't say another one."""
-    with TestClient(create_app(Progress(pool), pool), headers=ANA) as client:
+    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=ANA) as client:
         yield client
 
 
@@ -33,7 +42,7 @@ def finish(client: TestClient, level: int) -> dict:
 
 
 def test_a_new_player_can_start_level_1(client: TestClient) -> None:
-    expected = {"today": None, "next_level": 1, "finished_level": None, "scores": None}
+    expected = {"today": None, "next_level": 1, "finished_level": None, "scores": None} | FULL
     assert client.get("/api/state").json() == expected
 
 
@@ -181,11 +190,12 @@ def test_a_future_day_or_level_is_refused(
 def test_levels_open_one_after_the_other(client: TestClient) -> None:
     assert client.post("/api/start", json={"level": 2}).status_code == 409
     one, three = ({"levels": levels, "profit": 0} for levels in (1, 3))  # Nothing was bought.
-    end = {"today": None, "next_level": 2, "finished_level": 1, "scores": one}
+    end = {"today": None, "next_level": 2, "finished_level": 1, "scores": one} | FULL
     assert finish(client, 1) == end
     finish(client, 2)
-    assert finish(client, 3) == end | {"next_level": None, "finished_level": 3, "scores": three}
-    assert client.post("/api/start", json={"level": 4}).status_code == 422
+    won = {"next_level": 1, "next_game": 2, "over": "won", "finished_level": 3, "scores": three}
+    assert finish(client, 3) == end | won
+    assert client.post("/api/start", json={"level": 4}).status_code == 409
 
 
 def test_nothing_is_open_while_prices_and_ai_results_do_not_fit(
@@ -193,7 +203,7 @@ def test_nothing_is_open_while_prices_and_ai_results_do_not_fit(
 ) -> None:
     playing = client.post("/api/start", json={"level": 1}).json()
     add_prices(market, "prices-2", change=700)
-    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None}
+    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None} | FULL
     assert client.get("/api/state", headers=BEN).json() == nothing
     assert client.get("/api/state").json() == playing  # A started level goes on.
     add_ai_results(market, "ai-2", change=700)
@@ -207,7 +217,7 @@ def test_before_the_new_tables_are_there_no_level_is_open(
     playing = client.post("/api/start", json={"level": 1}).json()
     market.execute("DROP TABLE market.history_of")
     assert client.get("/api/state").json() == playing
-    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None}
+    nothing = {"today": None, "next_level": None, "finished_level": None, "scores": None} | FULL
     assert client.get("/api/state", headers=BEN).json() == nothing
     assert client.post("/api/start", json={"level": 1}, headers=BEN).status_code == 422
     market.execute("DROP SCHEMA market CASCADE")

@@ -27,6 +27,15 @@ const cost = (stock, order) =>
 export const cashAfter = (today, draft) =>
   today.stocks.reduce((cash, stock) => cash - cost(stock, draft.get(stock.slot)), today.cash);
 
+/** No stocks, no next day. What is missing: money to spend on day 1, later one share. Or null. */
+export function missingStocks(today, draft, { first_buy: first }) {
+  if (first === 0) return null;
+  const after = (stock) => stock.shares + (draft.get(stock.slot)?.shares ?? 0) * (draft.get(stock.slot)?.side === "sell" ? -1 : 1);
+  if (today.stocks.every((stock) => after(stock) === 0)) return { bought: 0 };
+  const bought = today.cash - cashAfter(today, draft);
+  return today.day === 1 && bought < first ? { bought } : null;
+}
+
 /** The most shares that are possible now. The order that is being changed doesn't count. */
 export function most(today, draft, stock, side) {
   if (side === "sell") return stock.shares;

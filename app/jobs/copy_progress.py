@@ -12,6 +12,7 @@ import hashlib
 import json
 import sys
 from collections import defaultdict
+from collections.abc import Set
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from psycopg import sql
 # In this order they can be filled again: a day needs its level, and a level needs its player.
 TABLES = ("players", "level_starts", "days", "level_results")
 DAYS = 29  # Day 30 has no orders, so it is not saved.
+START_CASH = 1_000_000
 
 # The levels of saved games that could not be opened here.
 WITHOUT_MARKET = """
@@ -59,12 +61,34 @@ def count_days(content: bytes) -> int:
     if not {player for player, _, _ in started} <= {row["player"] for row in tables["players"]}:
         raise BadCopyError("a level of an unknown player")
     full = {level for level, found in days.items() if len(found) == DAYS}
-    if full != {_level(row) for row in tables["level_results"]}:
-        raise BadCopyError("the results are not exactly the finished levels")
-    for player, game, level in started:
-        if level > 1 and (player, game, level - 1) not in full:
-            raise BadCopyError(f"level {level} was started before level {level - 1} was finished")
+    results = {_level(row): row["total"] for row in tables["level_results"]}
+    if not full <= results.keys() <= started:
+        raise BadCopyError("the results do not fit to the levels")
+    for level in results.keys() - full:
+        # The danger line ends a level early, but only with a loss.
+        if level not in days or results[level] >= START_CASH:
+            raise BadCopyError(f"level {level[2]} has a result too early")
+    _check_order(tables["level_starts"], results.keys())
     return len(tables["days"])
+
+
+def _check_order(starts: list[dict], finished: Set[tuple[str, int, int]]) -> None:
+    """Every level needs the end of the one before, and a new game the end of the old one.
+
+    A copy from before there were new games has no `step`: there it is the level.
+    """
+    games = defaultdict(dict)
+    for row in starts:
+        games[row["player"], row["game"]][row.get("step") or row["level"]] = _level(row)
+    for (player, game), levels in games.items():
+        if sorted(levels) != list(range(1, len(levels) + 1)):
+            raise BadCopyError(f"missing level in game {game}: {sorted(levels)}")
+        for step in range(1, len(levels)):
+            if levels[step] not in finished:
+                raise BadCopyError(f"level {step + 1} was started before level {step} was finished")
+        before = games.get((player, game - 1))
+        if game > 1 and (before is None or before[len(before)] not in finished):
+            raise BadCopyError(f"game {game} was started before game {game - 1} was over")
 
 
 def _level(row: dict) -> tuple[str, int, int]:
@@ -139,6 +163,7 @@ def bring_back(connection: psycopg.Connection, file: Path) -> int:
                 ).format(_table(name)),
                 [json.dumps(tables[name])],
             )
+        connection.execute("UPDATE game.level_starts SET step = level WHERE step IS NULL")
         _check_market(connection)
     return count_days(content)
 

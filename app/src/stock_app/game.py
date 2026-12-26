@@ -1,7 +1,7 @@
 """Plays and saves the levels of a player. The engine plays the saved orders again every time."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.metadata import version
 
 import psycopg
@@ -12,6 +12,7 @@ from stock_engine.portfolio import Portfolio
 
 from stock_app import saves
 from stock_app.market import DAYS, Versions, open_levels, read_round
+from stock_app.rules import DANGER_LINE, FIRST_BUY, how_it_ended, may_go_on
 
 SKIP = 5
 ENGINE = version("stock-engine")
@@ -27,16 +28,24 @@ class RefusedError(Exception):
 
 @dataclass(frozen=True)
 class Position:
-    """Where the player is in a level. `round` also has the future prices: never send it."""
+    """Where the player is in a level. `round` also has the future prices: never send it.
+
+    `level` says which prices, `step` is the level number on the screen of this `game`.
+    `stopped`: the level ended before its last day, because the money fell below the danger line.
+    """
 
     level: int
     versions: Versions
     round: GameRound
     days: tuple[DayResult, ...]
+    game: int
+    step: int
+    practice: bool = False
+    stopped: bool = False
 
     @property
     def finished(self) -> bool:
-        return len(self.days) == DAYS
+        return self.stopped or len(self.days) == DAYS
 
     @property
     def day(self) -> int:
@@ -60,8 +69,9 @@ class Position:
 
 
 class Games:
-    def __init__(self, pool: ConnectionPool) -> None:
+    def __init__(self, pool: ConnectionPool, first_buy: int = FIRST_BUY) -> None:
         self._pool = pool
+        self._first_buy = first_buy
         # A version never changes, so its prices are read only once.
         self._rounds: dict[tuple[str, int], GameRound] = {}
 
@@ -74,47 +84,73 @@ class Games:
         with self._pool.connection() as connection:
             return self._position(connection, player)
 
-    def levels(self, player: str) -> list[Position]:
-        """All started levels, played again from the saved orders. Only the last can be open."""
+    def levels(self, player: str, game: int) -> list[Position]:
+        """All started levels of one game, played again from the saved orders."""
         with self._pool.connection() as connection:
-            saved = saves.all_levels(connection, player)
+            saved = saves.levels_of(connection, player, game)
             return [self._play_again(connection, level) for level in saved]
 
-    def start(self, player: str, level: int) -> Position:
-        """Start the next level. If it is started already, nothing changes."""
+    def start(self, player: str, step: int, game: int = 1) -> Position:
+        """Start the next level, or a new game. If it is started already, nothing changes."""
         with self._pool.connection() as connection, connection.transaction():
             saves.add_player(connection, player)
             now = self._locked_position(connection, player)
-            if now and now.level == level:
+            if now and (now.game, now.step) == (game, step):
                 return now
-            if level != (now.level + 1 if now else 1) or (now and not now.finished):
+            if now and not now.finished:
                 raise MovedError
             ready = open_levels(connection)
-            if ready is None or level > ready.levels:
+            if ready is None:
                 raise RefusedError("This level is not open yet.")
-            game = self._round(connection, ready.versions, level)
-            saves.save_start(connection, player, level, ready.versions, ENGINE)
-            return Position(level, ready.versions, game, ())
+            if (game, step) != self._next(connection, player, now, ready.levels):
+                raise MovedError
+            level, practice = saves.new_level(connection, player, game, ready.levels)
+            new = saves.SavedLevel(game, step, level, ready.versions, None, [], practice)
+            saves.save_start(connection, player, new, ENGINE)
+            return self._play_again(connection, new)
 
-    def play(self, player: str, level: int, day: int, orders: Sequence[Order]) -> Position:
+    def _next(
+        self, connection: psycopg.Connection, player: str, now: Position | None, levels: int
+    ) -> tuple[int, int]:
+        """The game and the step that can be started after a finished level."""
+        if now is None:
+            return 1, 1
+        ended = saves.ended_levels(connection, player, now.game, now.step)
+        return (now.game + 1, 1) if how_it_ended(ended, levels) else (now.game, now.step + 1)
+
+    def play(
+        self, player: str, step: int, day: int, orders: Sequence[Order], game: int = 1
+    ) -> Position:
         """Play all orders of today together and go to the next day."""
-        return self._save(player, level, day, [list(orders)])
+        return self._save(player, (game, step, day), [list(orders)])
 
-    def skip(self, player: str, level: int, day: int) -> Position:
+    def skip(self, player: str, step: int, day: int, game: int = 1) -> Position:
         """Wait 5 days, or until the end of the level."""
-        return self._save(player, level, day, [[]] * min(SKIP, DAYS - day))
+        return self._save(player, (game, step, day), [[]] * min(SKIP, DAYS - day))
 
-    def _save(self, player: str, level: int, day: int, moves: list[list[Order]]) -> Position:
+    def _save(self, player: str, today: tuple[int, int, int], moves: list[list[Order]]) -> Position:
         """Everything is saved, or nothing."""
         with self._pool.connection() as connection, connection.transaction():
             now = self._locked_position(connection, player)
-            if now is None or now.finished or (now.level, now.day) != (level, day):
+            if now is None or now.finished or (now.game, now.step, now.day) != today:
                 raise MovedError
-            after = _play(now, moves)
-            saves.save_days(connection, player, level, day, moves)
+            after = _play(now, moves, line=DANGER_LINE)
+            self._check_owns(now, after.days[len(now.days)].portfolio)
+            played = moves[: len(after.days) - len(now.days)]
+            where = (player, now.game, now.level)
+            saves.save_days(connection, where, now.day, played)
             if after.finished:
-                saves.save_result(connection, player, level, after.total)
+                saves.save_result(connection, where, after.total)
             return after
+
+    def _check_owns(self, now: Position, after: Portfolio) -> None:
+        """Only the first of the days needs a look: on the skipped ones nothing is sold."""
+        spent = now.portfolio.cash - after.cash
+        shares = sum(held.shares for held in after.holdings)
+        if not may_go_on(now.day, spent, shares, self._first_buy):
+            first = f"stocks for at least ${self._first_buy // 100:,}"
+            need = first if now.day == 1 else "at least one share"
+            raise RefusedError(f"No stocks, no game! You need {need} to go on.")
 
     def _locked_position(self, connection: psycopg.Connection, player: str) -> Position | None:
         saved = saves.lock_and_read(connection, player)
@@ -126,7 +162,12 @@ class Games:
 
     def _play_again(self, connection: psycopg.Connection, saved: saves.SavedLevel) -> Position:
         game = self._round(connection, saved.versions, saved.level)
-        return _play(Position(saved.level, saved.versions, game, ()), saved.moves)
+        start = Position(
+            saved.level, saved.versions, game, (), saved.game, saved.step, practice=saved.practice
+        )
+        now = _play(start, saved.moves)
+        # The line is not judged again: a level keeps the end that was saved.
+        return replace(now, stopped=saved.total is not None and not now.finished)
 
     def _round(self, connection: psycopg.Connection, versions: Versions, level: int) -> GameRound:
         key = (versions.prices, level)
@@ -135,16 +176,19 @@ class Games:
         return self._rounds[key]
 
 
-def _play(now: Position, moves: Sequence[Sequence[Order]]) -> Position:
-    """Day 30 has no trading, so it is counted together with day 29."""
-    days, portfolio = list(now.days), now.portfolio
-    for orders in [*moves, []] if len(days) + len(moves) == DAYS - 1 else moves:
-        result = play_day(now.round, portfolio, day=len(days) + 1, orders=orders)
+def _play(now: Position, moves: Sequence[Sequence[Order]], line: int = 0) -> Position:
+    """Day 30 has no trading, so it is counted together with day 29.
+
+    It stops on the first day with less money than `line`. On day 30 the level is over anyway.
+    """
+    for orders in [*moves, []] if len(now.days) + len(moves) == DAYS - 1 else moves:
+        result = play_day(now.round, now.portfolio, day=len(now.days) + 1, orders=orders)
         if result.status is Status.BROKEN:
             raise RefusedError(_why(result.reason or ""))
-        days.append(result)
-        portfolio = result.portfolio
-    return Position(now.level, now.versions, now.round, tuple(days))
+        now = replace(now, days=(*now.days, result))
+        if now.total < line and now.day < DAYS:
+            return replace(now, stopped=True)
+    return now
 
 
 def _why(reason: str) -> str:

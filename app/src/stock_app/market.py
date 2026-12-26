@@ -8,6 +8,7 @@ from stock_engine.game_round import GameRound
 SLOTS = ("A", "B", "C", "D", "E")
 DAYS = 30
 START_CASH = 1_000_000
+AIS = ("ChatGPT", "Claude", "Grok", "DeepSeek")
 
 
 class Versions(NamedTuple):

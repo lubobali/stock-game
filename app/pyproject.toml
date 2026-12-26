@@ -37,6 +37,7 @@ testpaths = ["tests"]
 pythonpath = ["jobs", "tools", "../engine/tools", "../players/src"]
 addopts = "--strict-markers --strict-config"
 xfail_strict = true
+markers = ["cash_is_fine: this test is not about the rule 'no stocks, no next day'"]
 filterwarnings = ["error"]
 
 [tool.ruff]

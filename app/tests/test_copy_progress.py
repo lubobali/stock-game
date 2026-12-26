@@ -13,6 +13,8 @@ from stock_engine.play import Order
 
 from stock_app.game import Games
 
+pytestmark = pytest.mark.cash_is_fine
+
 STRANGE = "strange \"name\", with\nnew line and 'quotes' \\ é"
 
 
@@ -52,6 +54,15 @@ def rows(settings: dict[str, str]) -> list[list[tuple]]:
         ]
 
 
+def change(copy: Path, how: Callable[[dict[str, list[dict]]], object]) -> None:
+    """Changes a copy, with a fingerprint that fits again."""
+    tables = json.loads(copy.read_text())
+    how(tables)
+    content = json.dumps(tables).encode()
+    copy.write_bytes(content)
+    copy.with_suffix(".sha256").write_text(hashlib.sha256(content).hexdigest())
+
+
 def test_a_copy_brings_everything_back_and_the_game_goes_on(
     copy: Path, games: Games, pool: ConnectionPool, settings: dict[str, str]
 ) -> None:
@@ -64,7 +75,40 @@ def test_a_copy_brings_everything_back_and_the_game_goes_on(
     assert rows(settings) == before
     assert (games.position("ana"), games.position(STRANGE)) == (ana, other)
     assert games.play("ana", 2, 6, [Order("B", "sell", 12)]).day == 7
-    assert [level.level for level in games.levels("ana") if level.finished] == [1]
+    assert [level.level for level in games.levels("ana", 1) if level.finished] == [1]
+
+
+def test_a_copy_with_two_games_comes_back(
+    games: Games, pool: ConnectionPool, settings: dict[str, str], tmp_path: Path
+) -> None:
+    for level in (1, 2, 3):  # Doing nothing survives here, so game 1 is won.
+        games.start("ana", level)
+        for day in range(1, 30, 5):
+            games.skip("ana", level, day)
+    games.start("ana", 1, 2)
+    games.skip("ana", 1, 1, 2)
+    before, ana = rows(settings), games.position("ana")
+    with connect(settings) as connection:
+        file = copy_progress(connection, tmp_path)
+    empty(pool)
+    with connect(settings) as connection:
+        assert bring_back(connection, file) == 3 * 29 + 5
+    assert rows(settings) == before
+    assert games.position("ana") == ana
+    assert games.skip("ana", 1, 6, 2).day == 11
+
+
+def test_a_copy_from_before_new_games_comes_back(
+    copy: Path, games: Games, pool: ConnectionPool, settings: dict[str, str]
+) -> None:
+    """It has no `step`."""
+    before = rows(settings)
+    change(copy, lambda tables: [row.pop("step") for row in tables["level_starts"]])
+    empty(pool)
+    with connect(settings) as connection:
+        bring_back(connection, copy)
+    assert rows(settings) == before
+    assert games.play("ana", 2, 6, []).day == 7
 
 
 def test_a_copy_never_goes_over_saved_games(
@@ -173,10 +217,15 @@ def day_without_start(tables: dict[str, list[dict]]) -> None:
     tables["level_starts"] = [row for row in tables["level_starts"] if row["level"] != 2]
 
 
+def second_game_too_early(tables: dict[str, list[dict]]) -> None:
+    tables["level_starts"].append(tables["level_starts"][0] | {"game": 2})
+
+
 def skipped_level(tables: dict[str, list[dict]]) -> None:
     for name in ("level_starts", "days"):
         for row in tables[name]:
             row["level"] = 3 if row["level"] == 2 else row["level"]
+            row.pop("step", None)  # Like a copy from before there were new games.
 
 
 def unknown_player(tables: dict[str, list[dict]]) -> None:
@@ -193,6 +242,7 @@ def another_table(tables: dict[str, list[dict]]) -> None:
         drop_last_result,
         result_too_early,
         day_without_start,
+        second_game_too_early,
         skipped_level,
         unknown_player,
         another_table,
@@ -201,10 +251,6 @@ def another_table(tables: dict[str, list[dict]]) -> None:
 def test_tables_that_do_not_fit_together_are_refused(
     copy: Path, break_it: Callable[[dict[str, list[dict]]], None]
 ) -> None:
-    tables = json.loads(copy.read_text())
-    break_it(tables)
-    content = json.dumps(tables).encode()
-    copy.write_bytes(content)
-    copy.with_suffix(".sha256").write_text(hashlib.sha256(content).hexdigest())
+    change(copy, break_it)
     with pytest.raises(BadCopyError):
         check_copy(copy)

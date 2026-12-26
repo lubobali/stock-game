@@ -61,7 +61,7 @@ def show_history(connection: psycopg.Connection, now: Position, slot: str) -> Hi
     if not rows or prices[-1] != now.round.prices_on(now.day)[slot]:
         raise LookupError(f"level {now.level} has another history")
     return History(
-        level=now.level,
+        level=now.step,
         day=now.day,
         slot=slot,
         dates=dates,

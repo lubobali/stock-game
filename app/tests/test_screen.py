@@ -31,7 +31,7 @@ def test_a_complete_level(open_game: Open, games: Games, size: tuple[int, int]) 
     page = open_game(size)
     start(page)
     order(page, NAMES[0], "Buy", 40)
-    order(page, NAMES[1], "Buy", 30)
+    order(page, NAMES[2], "Buy", 71)
     click(page, "Next day")
     on_day(page, 2)
     order(page, NAMES[0], "Sell", 15)
@@ -45,7 +45,7 @@ def test_a_complete_level(open_game: Open, games: Games, size: tuple[int, int]) 
     click(page, "Skip 2 days")
     expect(page.get_by_text("Level 1 is finished")).to_be_visible()
     expect(page.get_by_role("button", name="Play level 2")).to_be_visible()
-    moves = [[Order("A", "buy", 40), Order("B", "buy", 30)], [Order("A", "sell", 15)]]
+    moves = [[Order("A", "buy", 40), Order("C", "buy", 71)], [Order("A", "sell", 15)]]
     assert me(games).days == play_round(made_up_round(1), [*moves, *[[]] * 27])
 
 
@@ -54,6 +54,7 @@ FONTS = pytest.mark.parametrize("font", ["ui-rounded, system-ui", "Verdana, Deja
 USE_FONT = "font => { document.body.style.fontFamily = font }"
 
 
+@pytest.mark.cash_is_fine
 def test_orders_wait_until_next_day(open_game: Open, games: Games) -> None:
     page = open_game()
     start(page)
@@ -101,6 +102,7 @@ def test_a_buy_without_its_sell_can_not_be_sent(open_game: Open) -> None:
     expect(page.get_by_role("button", name="Next day")).to_be_disabled()
 
 
+@pytest.mark.cash_is_fine
 def test_the_exact_date_moves_every_day(open_game: Open) -> None:
     page = open_game()
     start(page)
@@ -134,6 +136,7 @@ def test_everybody_can_use_it(open_game: Open) -> None:
     check()
 
 
+@pytest.mark.cash_is_fine
 @FONTS
 def test_long_names_and_five_orders_fit_on_a_small_phone(
     open_game: Open, market: psycopg.Connection, font: str
@@ -153,6 +156,7 @@ def test_long_names_and_five_orders_fit_on_a_small_phone(
     expect(page.locator("dialog")).to_be_hidden()
 
 
+@pytest.mark.cash_is_fine
 def test_an_old_tab_gets_the_real_day(open_game: Open, games: Games) -> None:
     old, new = open_game(), open_game()
     start(old)
@@ -165,6 +169,7 @@ def test_an_old_tab_gets_the_real_day(open_game: Open, games: Games) -> None:
     assert me(games).day == 6
 
 
+@pytest.mark.cash_is_fine
 def test_a_lost_answer_never_plays_a_day_twice(open_game: Open, games: Games) -> None:
     page = open_game()
     start(page)
@@ -230,6 +235,7 @@ def test_nobody_overlooks_the_fifth_stock(
     assert (bar["y"] - row["y"]) / row["height"] >= at_least
 
 
+@pytest.mark.cash_is_fine
 def test_the_stocks_you_own_stand_out(open_game: Open) -> None:
     page = open_game()
     start(page)
@@ -261,6 +267,7 @@ def test_it_says_that_the_five_stocks_stay_for_the_whole_level(open_game: Open) 
     expect(page.get_by_text("Level 2: a new mix")).to_be_visible()
 
 
+@pytest.mark.cash_is_fine
 def test_the_last_open_level_promises_no_next_one(open_game: Open, games: Games) -> None:
     for level in (1, 2, 3):
         games.start("me", level)

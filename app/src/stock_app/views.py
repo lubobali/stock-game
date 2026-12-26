@@ -13,11 +13,22 @@ from stock_engine.rounding import round_half_away
 
 from stock_app.game import Position
 from stock_app.history import Strict
-from stock_app.market import DAYS, SLOTS, START_CASH, open_levels
+from stock_app.market import AIS, DAYS, SLOTS, START_CASH, open_levels
+from stock_app.rules import (
+    BOTS_TO_BEAT,
+    CLOSE,
+    DANGER_LINE,
+    HEARTS,
+    PROFIT,
+    Ended,
+    Over,
+    hearts_after,
+    how_it_ended,
+    reaches_goal,
+)
 
 DAYS_BEFORE = 30
 YOU = "You"
-AIS = ("ChatGPT", "Claude", "Grok", "DeepSeek")
 
 NAMES = "SELECT slot, name FROM market.levels WHERE version = %s AND level = %s"
 HISTORY = """
@@ -72,9 +83,16 @@ class Racer(Strict):
 
 
 class Today(Strict):
-    """A level that is being played."""
+    """A level that is being played.
 
+    `left` is the money above the danger line, and `close` means that it is only a little.
+    `practice`: the player has seen these prices in an older game.
+    `goal`: would the player keep the heart if the level ended today?
+    """
+
+    game: int
     level: int
+    practice: bool
     day: int
     last_day: int = DAYS
     date: date
@@ -82,46 +100,73 @@ class Today(Strict):
     total: int
     profit: int
     percent: int
+    left: int
+    close: bool
+    goal: bool
     stocks: list[Stock]
     race: list[Racer]
     more: bool  # Is there a next level? Like everything here, it stays the same until the end.
 
 
 class Finished(Strict):
-    """All finished levels together."""
+    """All finished levels of this game together."""
 
     levels: int
     profit: int
 
 
-class State(Strict):
-    """`next_level` can be started now. `finished_level` is the last one that was played."""
+class Rules(Strict):
+    """For the texts of the page, so every number stands only in rules.py."""
 
+    hearts: int = HEARTS
+    line: int = DANGER_LINE
+    bots: int = BOTS_TO_BEAT
+    profit: int = PROFIT
+    first_buy: int
+
+
+class State(Strict):
+    """`next_level` of `next_game` can be started now. `finished_level` was played last.
+
+    `over`: all hearts of this game are lost, or all its levels are finished with a heart left.
+    """
+
+    game: int
+    over: Over | None
     today: Today | None
+    next_game: int
     next_level: int | None
     finished_level: int | None
     scores: Finished | None
+    hearts: int
+    rules: Rules
 
 
-def show_state(connection: psycopg.Connection, now: Position | None, before: list[int]) -> State:
-    """`before` has the money at the end of every level before this one."""
+def show_state(
+    connection: psycopg.Connection, now: Position | None, ended: list[Ended], first_buy: int
+) -> State:
+    """`ended` has every level that is over, also `now` if it is."""
     playing = now is not None and not now.finished
-    totals = [*before, now.total] if now and now.finished else before
-    profit = sum(totals) - len(totals) * START_CASH
+    game, step = (now.game, now.step) if now else (1, 0)
+    ready = None if playing else open_levels(connection)
+    levels = ready.levels if ready else 0
+    over = None if playing else how_it_ended(ended, levels)
+    following = 1 if over else step + 1
     return State(
+        game=game,
+        over=over,
         today=show_today(connection, now) if playing else None,
-        next_level=next_level(connection, now),
-        finished_level=None if playing or now is None else now.level,
-        scores=Finished(levels=len(totals), profit=profit) if totals else None,
+        next_game=game + 1 if over else game,
+        next_level=following if following <= levels else None,
+        finished_level=None if playing or now is None else step,
+        scores=finished(ended) if ended else None,
+        hearts=hearts_after(ended),
+        rules=Rules(first_buy=first_buy),
     )
 
 
-def next_level(connection: psycopg.Connection, now: Position | None) -> int | None:
-    if now is not None and not now.finished:
-        return None
-    done = now.level if now else 0
-    ready = open_levels(connection)
-    return done + 1 if ready and done < ready.levels else None
+def finished(ended: list[Ended]) -> Finished:
+    return Finished(levels=len(ended), profit=sum(level.total - START_CASH for level in ended))
 
 
 def show_today(connection: psycopg.Connection, now: Position) -> Today:
@@ -134,7 +179,7 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
             connection.execute(HISTORY, [*where, 1 - DAYS_BEFORE, now.day]),
             connection.execute(DATE, [*where, now.day]),
             connection.execute(CLUES, [*where, now.day]),
-            connection.execute(NEXT, [now.versions.ai, now.level + 1]),
+            connection.execute(NEXT, [now.versions.ai, now.step + 1]),
             ask_ai_totals(connection, now),
         ]
     names, history, [(today,)], clues, [(more,)], ais = (one.fetchall() for one in asked)
@@ -142,14 +187,21 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
     clues = {slot: rest for slot, *rest in clues}
     prices = now.round.prices_on(now.day)
     profits = held_profit(now.portfolio, prices)
+    ais = dict(ais)
+    left = max(0, now.total - DANGER_LINE)
     return Today(
-        level=now.level,
+        game=now.game,
+        level=now.step,
+        practice=now.practice,
         day=now.day,
         date=today,
         cash=now.portfolio.cash,
         total=now.total,
         profit=now.total - START_CASH,
         percent=hundredths(percent_return(now.total, START_CASH)),
+        left=left,
+        close=left < CLOSE,
+        goal=reaches_goal(now.total, sum(total < now.total for total in ais.values())),
         stocks=[
             Stock(
                 slot=slot,
@@ -165,7 +217,7 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
             )
             for slot in SLOTS
         ],
-        race=race_today(now.total, dict(ais)),
+        race=race_today(now.total, ais),
         more=more,
     )
 

@@ -13,13 +13,15 @@ from stock_app.market import read_round
 from stock_app.progress import Progress
 from stock_app.web import create_app
 
+pytestmark = pytest.mark.cash_is_fine
+
 ANA = {"X-Forwarded-User": "ana"}
 BEN = {"X-Forwarded-User": "ben"}
 
 
 @pytest.fixture
 def client(games: Games, pool: ConnectionPool) -> Iterator[TestClient]:
-    with TestClient(create_app(Progress(pool), pool), headers=ANA) as client:
+    with TestClient(create_app(Progress(pool), pool, first_buy=0), headers=ANA) as client:
         yield client
 
 
@@ -83,6 +85,7 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
     random = result.pop("random")
     assert result == {
         "level": 1,
+        "practice": False,
         "first_date": str(date_of(1)),
         "last_date": str(date_of(30)),
         "total": 1_016_000,
@@ -111,6 +114,11 @@ def test_a_level_calculated_by_hand(client: TestClient, market: psycopg.Connecti
                 for name in NAMES[2:]
             ),
         ],
+        "day": 30,
+        "stopped": False,
+        "kept": True,
+        "hearts": 3,
+        "worst": None,
     }
     found = market.execute(
         "SELECT total FROM market.ai_results WHERE level = 1 AND player = 'Random'"
@@ -136,8 +144,8 @@ def test_all_scores_calculated_by_hand(client: TestClient, market: psycopg.Conne
         "profit": 16_000 - 9_000,
         "average": 35,  # (1.60% - 0.90%) / 2
         "levels": [
-            {"level": 1, "profit": 16_000, "place": 2, "beaten": 2},
-            {"level": 2, "profit": -9_000, "place": 3, "beaten": 2},
+            {"level": 1, "practice": False, "profit": 16_000, "place": 2, "beaten": 2},
+            {"level": 2, "practice": False, "profit": -9_000, "place": 3, "beaten": 2},
         ],
         "bots": [
             {"name": "ChatGPT", "won": 1, "tied": 0},
@@ -152,7 +160,9 @@ def test_all_scores_calculated_by_hand(client: TestClient, market: psycopg.Conne
             | {"profit": -10_000},
         ],
         "playing": {"level": 3, "day": 6, "profit": 0, "last_day": 0, "place": place},
-        "next_level": None,
+        "game": 1,
+        "best": 1,
+        "games": [{"game": 1, "levels": 2, "kept": 2, "profit": 7_000, "over": None}],
     }
 
 
@@ -239,8 +249,10 @@ def test_a_level_that_ends_right_now_counts_once(
     for question, path in paths.items():
         really = getattr(Games, question)
 
-        def then_the_last_day(games: Games, player: str, really: Callable = really) -> object:
-            found = really(games, player)
+        def then_the_last_day(
+            games: Games, player: str, *game: int, really: Callable = really
+        ) -> object:
+            found = really(games, player, *game)
             games.play(player, 1, 29, [])
             return found
 
@@ -267,7 +279,7 @@ def test_only_the_perfect_result_is_100_percent(
 def test_a_new_player_has_empty_scores(client: TestClient) -> None:
     empty = {"profit": 0, "average": None, "levels": [], "stocks": [], "playing": None}
     scores = client.get("/api/scores").json()
-    assert scores.items() >= (empty | {"next_level": 1}).items()
+    assert scores.items() >= (empty | {"game": 1, "best": None}).items()
     assert [bot["won"] for bot in scores["bots"]] == [0, 0, 0, 0]
 
 

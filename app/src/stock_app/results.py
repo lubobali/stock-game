@@ -1,19 +1,17 @@
-"""The result of a finished level, and all scores. An open level shows only its played days.
-
-Money is in cents, and percents are in hundredths. The engine makes the places and the averages.
-"""
+"""The result of one finished level. Money is in cents, and percents are in hundredths."""
 
 from datetime import date
 from fractions import Fraction
 
 import psycopg
-from stock_engine.results import average_return, percent_return, places
+from stock_engine.results import places
 
 from stock_app.game import Position
 from stock_app.history import Strict
-from stock_app.market import START_CASH
-from stock_app.stocks import STOCKS, StockScore, Traded, all_stocks, traded_on
-from stock_app.views import AIS, YOU, ask_ai_totals, hundredths, next_level, race_today
+from stock_app.market import AIS, START_CASH
+from stock_app.rules import Ended, hearts_after, kept
+from stock_app.stocks import STOCKS, Traded, traded_on
+from stock_app.views import DATE, YOU, hundredths
 
 NOTHING, RANDOM = "Do nothing", "Random"  # Two players without any AI, only to compare
 
@@ -21,9 +19,13 @@ TOTALS = """
 SELECT player, total FROM market.ai_results
 WHERE version = %s AND level = %s AND round_id = %s
 """
+TOTALS_ON_DAY = """
+SELECT player, total FROM market.ai_days WHERE version = %s AND level = %s AND day = %s
+"""
 WAITS = """
 SELECT player, coalesce(problem, 'unknown') AS reason, count(*) FROM market.ai_days
-WHERE version = %s AND level = %s AND status = 'broken' GROUP BY player, reason
+WHERE version = %s AND level = %s AND day <= %s AND player = ANY(%s) AND status = 'broken'
+GROUP BY player, reason
 """
 PERFECT = """
 SELECT total FROM market.perfect_answers WHERE version = %s AND level = %s AND round_id = %s
@@ -45,8 +47,18 @@ class Runner(Strict):
     waits: dict[str, int]
 
 
+class Worst(Strict):
+    """The stock that lost the most money."""
+
+    name: str
+    profit: int
+
+
 class Result(Strict):
+    """`day` is 30, or the day when it was stopped. `hearts` were left after this level."""
+
     level: int
+    practice: bool
     first_date: date
     last_date: date
     total: int
@@ -58,56 +70,41 @@ class Result(Strict):
     random: int
     race: list[Runner]
     stocks: list[Traded]
+    day: int
+    stopped: bool
+    kept: bool
+    hearts: int
+    worst: Worst | None
 
 
 class LevelScore(Strict):
+    """`level` is the number on the screen. `practice`: seen before in an older game."""
+
     level: int
+    practice: bool
     profit: int
     place: int
     beaten: int
 
 
-class BotScore(Strict):
-    """On how many levels the player had more money than this bot, or the same."""
-
-    name: str
-    won: int
-    tied: int
-
-
-class Playing(Strict):
-    """The open level, today."""
-
-    level: int
-    day: int
-    profit: int
-    last_day: int | None
-    place: int
-
-
-class Scores(Strict):
-    """`profit` counts the open level too. `average` and `bots` count finished levels only."""
-
-    profit: int
-    average: int | None
-    levels: list[LevelScore]
-    bots: list[BotScore]
-    stocks: list[StockScore]
-    playing: Playing | None
-    next_level: int | None
-
-
-def show_result(connection: psycopg.Connection, now: Position) -> Result:
-    totals = _totals(connection, now)
+def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended]) -> Result:
+    """`ended` has all levels up to this one."""
+    totals = totals_of(connection, now)
     race = {YOU: now.total} | {name: totals[name] for name in AIS}
     waits = {name: {} for name in race}
-    for name, reason, days in connection.execute(WAITS, [now.versions.ai, now.level]):
+    where = [now.versions.ai, now.level, now.day, list(AIS)]
+    for name, reason, days in connection.execute(WAITS, where):
         waits[name][reason] = days
     best = _perfect(connection, now)
-    stocks = connection.execute(STOCKS, [now.versions.prices, now.level]).fetchall()
+    where = [now.versions.prices, now.level]
+    stocks = connection.execute(STOCKS, where).fetchall()
+    [(last_date,)] = connection.execute(DATE, [*where, now.day]).fetchall()
+    traded = [Traded(name=name, **traded_on(now, slot)) for slot, _, name, *_ in stocks]
+    worst = min(traded, key=lambda one: one.profit)
+    score = score_of(now, totals)
     return Result(
         first_date=stocks[0][3],
-        last_date=stocks[0][4],
+        last_date=last_date,
         total=now.total,
         best=best,
         do_nothing=totals[NOTHING],
@@ -123,65 +120,35 @@ def show_result(connection: psycopg.Connection, now: Position) -> Result:
             )
             for name, place in places(race).items()
         ],
-        stocks=[Traded(name=name, **traded_on(now, slot)) for slot, _, name, *_ in stocks],
-        **_score(now, totals).model_dump(),
-    )
-
-
-def show_scores(connection: psycopg.Connection, levels: list[Position]) -> Scores:
-    """`levels` has all started levels. Only the last one can be open."""
-    now = levels[-1] if levels else None
-    finished = [level for level in levels if level.finished]
-    totals = {done.level: _totals(connection, done) for done in finished}
-    playing = _playing(connection, now)
-    average = average_return(percent_return(done.total, START_CASH) for done in finished)
-    return Scores(
-        profit=sum(done.total - START_CASH for done in finished)
-        + (playing.profit if playing else 0),
-        average=None if average is None else hundredths(average),
-        levels=[_score(done, totals[done.level]) for done in finished],
-        bots=[
-            BotScore(
-                name=name,
-                won=sum(done.total > totals[done.level][name] for done in finished),
-                tied=sum(done.total == totals[done.level][name] for done in finished),
-            )
-            for name in AIS
-        ],
-        stocks=all_stocks(connection, finished),
-        playing=playing,
-        next_level=next_level(connection, now),
-    )
-
-
-def _playing(connection: psycopg.Connection, now: Position | None) -> Playing | None:
-    if now is None or now.finished:
-        return None
-    race = race_today(now.total, dict(ask_ai_totals(connection, now).fetchall()))
-    place = next(racer.place for racer in race if racer.name == YOU)
-    return Playing(
-        level=now.level,
+        stocks=traded,
         day=now.day,
-        profit=now.total - START_CASH,
-        last_day=now.last_day,
-        place=place,
+        stopped=now.stopped,
+        kept=kept(ended[-1]),
+        hearts=hearts_after(ended),
+        worst=Worst(name=worst.name, profit=worst.profit) if worst.profit < 0 else None,
+        **score.model_dump(),
     )
 
 
-def _score(done: Position, totals: dict[str, int]) -> LevelScore:
+def score_of(done: Position, totals: dict[str, int]) -> LevelScore:
     race = {YOU: done.total} | {name: totals[name] for name in AIS}
     return LevelScore(
-        level=done.level,
+        level=done.step,
+        practice=done.practice,
         profit=done.total - START_CASH,
         place=places(race)[YOU],
         beaten=sum(done.total > totals[name] for name in AIS),
     )
 
 
-def _totals(connection: psycopg.Connection, done: Position) -> dict[str, int]:
-    """The bots and the simple players, on exactly the same prices."""
-    where = [done.versions.ai, done.level, done.round.round_id]
-    totals = dict(connection.execute(TOTALS, where).fetchall())
+def totals_of(connection: psycopg.Connection, done: Position) -> dict[str, int]:
+    """The bots and the simple players, on exactly the same prices and the same day."""
+    where = [done.versions.ai, done.level]
+    if done.stopped:
+        found = connection.execute(TOTALS_ON_DAY, [*where, done.day])
+    else:
+        found = connection.execute(TOTALS, [*where, done.round.round_id])
+    totals = dict(found.fetchall())
     if missing := {*AIS, NOTHING, RANDOM} - set(totals):
         raise LookupError(f"level {done.level} has no result of {sorted(missing)}")
     return totals
