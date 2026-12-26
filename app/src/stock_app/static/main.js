@@ -83,6 +83,17 @@ function show() {
   }));
 }
 
+/** The old example of the Joker. Nobody waits for it, and without it the game just goes on. */
+async function findExample(mine, { game, step, day }) {
+  try {
+    const answer = await fetch(`api/example?${new URLSearchParams({ game, step, day })}`);
+    mine.example = answer.ok ? await answer.json() : null;
+  } catch {
+    mine.example = null;
+  }
+  if (solved === mine && view === "game") show();
+}
+
 /** The big button of the result and of My scores: play on. */
 function onward() {
   const { today, next_level: next } = state;
@@ -150,6 +161,7 @@ async function send(path, body = null) {
       solved = answer.ok && path === "answer" && state.today ? { question: before.question, name: nameOf(before, body.slot) } : null;
       view = "game";
       show();
+      if (solved) findExample(solved, before);
       if (before?.day !== state.today?.day || path === "answer") window.scrollTo(0, 0);
       tell(answer.ok ? null : "The game already moved on, maybe in another tab. This is where you are now.");
       if (before && state.game === before.game && state.finished_step === before.step) await openResult(before.game, before.step, true);

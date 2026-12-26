@@ -1,6 +1,7 @@
 // The Joker's question, and what he says after the right answer.
 
 import { joker } from "./ending.js";
+import { exampleCard } from "./example.js";
 import { helpBox } from "./help.js";
 import { money } from "./money.js";
 import { make } from "./page.js";
@@ -46,6 +47,7 @@ export const answerButton = ({ stocks }, chosen, send) => make("button", {
   type: "button", class: "go gold", disabled: chosen === null, onclick: () => { helping = false; send(chosen); },
 }, chosen === null ? "Tap a stock to answer" : `Answer: ${stocks.find(({ slot }) => slot === chosen).name}`);
 
-export const rightScreen = ({ question, name }) => [
+export const rightScreen = ({ question, name, example }) => [
   jokerSays(`Right! It is ${name}.`, "right", make("p", {}, reason(question, name))),
+  exampleCard(example),
 ];

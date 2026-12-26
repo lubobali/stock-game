@@ -13,6 +13,11 @@
 .helpbox :is(th, td) { padding: 5px 8px; border: 1px solid #5a4a1c; text-align: right; font-weight: 700; }
 .helpbox :is(th, td):first-child { text-align: left; }
 .helpbox .answer { background: #4a3a10; }
+.past { background: #14235a; border-color: var(--button); font-size: 14.5px; }
+.past h2 { font-size: 17px; }
+.past > * + * { margin-top: 7px; }
+.old-one { padding: 8px 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 12px; }
+svg.old { display: block; width: 100%; height: auto; margin: 4px 0 2px; }
 .tap-one { margin: 7px 2px 5px; font-size: 14px; }
 .row.answer { display: flex; min-height: 56px; }
 .row.answer .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
