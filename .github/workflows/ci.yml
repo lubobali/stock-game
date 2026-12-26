@@ -98,13 +98,18 @@ jobs:
         run: uv run --locked pytest
 
   app:
-    name: App on Python ${{ matrix.python }}
+    name: App on Python ${{ matrix.python }}, ${{ matrix.part.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         python: ["3.11", "3.12"]
+        # Three parts at the same time. The last one runs every test that is not in the others.
+        part:
+          - { name: play screens, tests: tests/test_hearts_screen.py tests/test_screen.py tests/test_must_own_screen.py }
+          - { name: other screens, tests: tests/test_stock_screen.py tests/test_score_screens.py tests/test_new_game_screen.py }
+          - { name: all other tests, tests: --ignore=tests/test_hearts_screen.py --ignore=tests/test_screen.py --ignore=tests/test_must_own_screen.py --ignore=tests/test_stock_screen.py --ignore=tests/test_score_screens.py --ignore=tests/test_new_game_screen.py }
     env:
       UV_PYTHON: ${{ matrix.python }}
     defaults:
@@ -125,8 +130,21 @@ jobs:
         run: uv run --locked ruff format --check .
       - name: Only this folder, like on Databricks
         run: tools/try_alone.sh
-      - name: All tests
-        run: uv run --locked pytest
+      - name: The vector search for Postgres, the same version as on Databricks
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: f37c13f68b57d2c3472b2214fbcff699d6d34876 # v0.8.7
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -q -y postgresql-server-dev-16
+          git init -q pgvector
+          cd pgvector
+          git fetch -q --depth 1 https://github.com/pgvector/pgvector.git "$VERSION"
+          git checkout -q FETCH_HEAD
+          make -j4 OPTFLAGS="" PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
+          sudo make install PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
+      - name: The tests of this part
+        run: uv run --locked pytest ${{ matrix.part.tests }}
 
   pipeline:
     name: Pipeline, ${{ matrix.part.name }}
