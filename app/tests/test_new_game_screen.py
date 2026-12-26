@@ -50,7 +50,7 @@ def test_the_last_heart_brings_game_over_and_a_new_game(last_day: Page, games: G
     click(page, "New game")
     on_day(page, 1)
     expect(page.locator(".money")).to_contain_text("Level 1")
-    expect(page.locator("#screen .hearts").first).to_have_accessible_name("3 of 3 lives")
+    expect(page.locator("#screen .lives").first).to_have_accessible_name("3 of 3 lives")
     assert (me(games).game, me(games).step, me(games).level) == (2, 1, 4)
     click(page, "Next day")
     on_day(page, 2)

@@ -1,0 +1,29 @@
+/* The Joker: his question in gold, and the five stocks with the numbers that it needs */
+.says { display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: center; margin-top: 8px; padding: 10px 14px 12px; background: #1b1508; border: 2px solid var(--gold); border-radius: 16px; box-shadow: 0 0 14px #ffc52e44; }
+.says > div { min-width: 0; overflow-wrap: anywhere; }
+.says h2 { font-size: 18px; color: var(--gold); }
+.says b { color: #ffe08a; }
+.says.right h2 { color: var(--up); }
+.question { font-size: 16.5px; line-height: 1.35; }
+.help { grid-column: 1 / -1; min-height: 44px; margin-top: 8px; border-radius: 22px; background: var(--gold); color: #1b1508; font-weight: 900; font-size: 16px; }
+.says .helpbox { grid-column: 1 / -1; margin-top: 10px; font-size: 14px; }
+.helpbox p { margin-bottom: 5px; }
+.helpbox table { width: 100%; margin: 8px 0; border-collapse: collapse; }
+.helpbox caption { padding-bottom: 4px; color: var(--quiet); font-size: 13px; text-align: left; }
+.helpbox :is(th, td) { padding: 5px 8px; border: 1px solid #5a4a1c; text-align: right; font-weight: 700; }
+.helpbox :is(th, td):first-child { text-align: left; }
+.helpbox .answer { background: #4a3a10; }
+.tap-one { margin: 7px 2px 5px; font-size: 14px; }
+.row.answer { display: flex; min-height: 56px; }
+.row.answer .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.row.answer .price { flex: none; width: 68px; }
+.number { flex: none; width: 80px; font-size: 14px; }
+.number > * { display: block; }
+.number small { font-size: 11.5px; }
+.row[aria-pressed="true"] { border-color: var(--gold); background: #33290c; }
+.go.gold { background: linear-gradient(#ffd45e, var(--gold) 60%); box-shadow: 0 4px 0 #8a6a10, 0 0 18px #ffc52e66; color: #1b1508; overflow-wrap: anywhere; }
+.asks .ask { flex: none; }
+.lives { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.lives > b { color: #ff8f9c; font-size: 12px; letter-spacing: 2px; text-shadow: 0 0 9px var(--neon); }
+@media (max-height: 700px) { .says { margin-top: 5px; padding: 6px 12px 8px; } .says > img { width: 44px; height: auto; } .tap-one { margin: 4px 2px 3px; } }
+@media (max-width: 350px) { .number { width: 66px; font-size: 13px; } .row.answer { gap: 6px; padding-inline: 8px; font-size: 14px; } .row.answer .price { width: 56px; } }

@@ -10,8 +10,8 @@ export const heart = (look = "") => draw("svg", { class: `heart ${look}`, viewBo
   draw("path", { class: "glass", d: SHAPE }), draw("path", { class: "tube", d: SHAPE }));
 
 export const hearts = (left, all) =>
-  make("span", { class: "hearts", role: "img", "aria-label": `${left} of ${all} lives` },
-    Array.from({ length: all }, (_, number) => heart(number < left ? "" : "gone")));
+  make("span", { class: "lives", role: "img", "aria-label": `${left} of ${all} lives` }, make("b", {}, "LIVES"),
+    make("span", { class: "hearts" }, Array.from({ length: all }, (_, number) => heart(number < left ? "" : "gone"))));
 
 export const goalText = (bots) => (bots === 4 ? "be ahead of all 4 bots on day 30" : `be ahead of ${bots} ${bots === 1 ? "bot" : "bots"} on day 30`);
 

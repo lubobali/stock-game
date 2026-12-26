@@ -40,7 +40,7 @@ def share(games: Games, market: psycopg.Connection) -> None:
 
 
 def hearts(page: Page, left: int) -> None:
-    shown = page.locator("#screen .hearts").first
+    shown = page.locator("#screen .lives").first
     expect(shown).to_have_accessible_name(f"{left} of 3 lives")
     expect(shown.locator(".heart:not(.gone)")).to_have_count(left)
     expect(shown.locator(".heart.gone")).to_have_count(3 - left)

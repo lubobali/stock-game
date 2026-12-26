@@ -5,7 +5,7 @@ import { hearts } from "./hearts.js";
 import { change, direction, money, roundMoney } from "./money.js";
 import { chip, make, part, tip } from "./page.js";
 import { PLACES } from "./play.js";
-import { numberLine, questionText } from "./question.js";
+import { numberLine, questionWords } from "./question.js";
 import { stockList } from "./stock_list.js";
 
 function heading(result) {
@@ -65,7 +65,7 @@ const fact = (label, ...value) => make("p", { class: "between fact" }, make("spa
 
 /** The question again, with the right answer and with mine. */
 const missed = (question, names) => make("section", { class: "card", "aria-label": "Why you lost a life" },
-  make("p", {}, make("b", {}, questionText(question))),
+  make("p", {}, make("b", {}, questionWords(question))),
   [["Right answer", question.answer], ["Your answer", question.given]].map(([label, slot]) => make("div", { class: "fact" },
     make("p", { class: "between" }, make("span", { class: "quiet" }, label), make("b", {}, names[slot])),
     numberLine(question.clues, question.numbers[slot]))));

@@ -4,10 +4,11 @@ import { breakHeart, closeWarning, warnings } from "./alerts.js";
 import { endingCard } from "./ending.js";
 import { cashAfter } from "./money.js";
 import { make } from "./page.js";
-import { playButtons, playScreen } from "./play.js";
+import { answerButton, questionScreen, rightScreen } from "./joker.js";
+import { playButtons, playScreen, withMoney } from "./play.js";
 import { resultScreen, whyLost } from "./result.js";
 import { scoresScreen } from "./scores.js";
-import { SMALL_PRINT, nextText, startScreen } from "./start.js";
+import { nextText, smallPrint, startScreen } from "./start.js";
 import { openStock } from "./stock.js";
 
 const at = (id) => document.getElementById(id);
@@ -16,6 +17,8 @@ const [screen, buttons, message, dialog] = ["screen", "buttons", "message", "sto
 let state = null;
 let view = "game"; // Or "home", "result" and "scores". Only the server knows where the player is.
 let draft = new Map(); // The orders of today. The server gets them with "Next day".
+let chosen = null; // The stock that was tapped as the answer to the Joker.
+let solved = null; // The question that was just answered right, until "Now trade".
 
 function tell(text, again = null) {
   message.hidden = text === null;
@@ -23,10 +26,19 @@ function tell(text, again = null) {
     ...(again === null ? [] : [make("button", { type: "button", class: "ghost", onclick: again }, "Try again")]));
 }
 
+const nameOf = ({ stocks }, wanted) => stocks.find(({ slot }) => slot === wanted).name;
+
 function change(slot, order) {
   if (order === null) draft.delete(slot);
   else draft.set(slot, order);
   show();
+}
+
+/** The focus stays on the stock, for a player with a keyboard. */
+function choose(slot) {
+  chosen = slot;
+  show();
+  screen.querySelector('.answer[aria-pressed="true"]').focus();
 }
 
 /** Puts these parts on the page. A new page starts at its top. */
@@ -53,9 +65,18 @@ function show() {
   const { game, step, day } = today;
   const orders = () => [...draft].map(([slot, order]) => ({ slot, ...order }));
   const open = (stock) => openStock(dialog, today, draft, stock, (order) => change(stock.slot, order));
-  put("game", "at-play", playScreen(state, draft, {
-    open, scores: () => openScores(), answer: (slot) => send("answer", { game, step, day, slot }),
-  }), playButtons(state, draft, {
+  if (solved) {
+    const trade = () => { solved = null; show(); window.scrollTo(0, 0); };
+    put("game", "at-play", withMoney(state, draft, rightScreen(solved)),
+      [make("div", { class: "pair" }, make("button", { type: "button", class: "go", onclick: trade }, "Now trade")), smallPrint()]);
+    return;
+  }
+  if (today.question) {
+    put("game", "at-play", withMoney(state, draft, questionScreen(today, chosen, choose)),
+      [make("div", { class: "pair" }, answerButton(today, chosen, (slot) => send("answer", { game, step, day, slot }))), smallPrint()]);
+    return;
+  }
+  put("game", "at-play", playScreen(state, draft, { open, scores: () => openScores() }), playButtons(state, draft, {
     next: () => cashAfter(today, draft) >= 0 && send("play", { game, step, day, orders: orders() }),
     skip: () => send("skip", { game, step, day }),
   }));
@@ -68,8 +89,6 @@ function onward() {
   if (next !== null) return make("button", { type: "button", class: "go", onclick: start }, nextText(state));
   return make("button", { type: "button", class: "go", onclick: goHome }, "Home");
 }
-
-const smallPrint = () => make("p", { class: "small-print" }, ...SMALL_PRINT.map((part) => part.cloneNode?.(true) ?? part));
 
 /** A page that only reads. If it does not load, the player stays here and can try again. */
 async function read(path, draw) {
@@ -126,9 +145,11 @@ async function send(path, body = null) {
       const same = before?.game === state.today?.game && before?.step === state.today?.step && before?.day === state.today?.day;
       if (body !== null || !same) draft = new Map();
       if (!same) closeWarning();
+      chosen = null;
+      solved = answer.ok && path === "answer" && state.today ? { question: before.question, name: nameOf(before, body.slot) } : null;
       view = "game";
       show();
-      if (before?.day !== state.today?.day) window.scrollTo(0, 0);
+      if (before?.day !== state.today?.day || path === "answer") window.scrollTo(0, 0);
       tell(answer.ok ? null : "The game already moved on, maybe in another tab. This is where you are now.");
       if (before && state.game === before.game && state.finished_step === before.step) await openResult(before.game, before.step, true);
       else warnings(old, state);

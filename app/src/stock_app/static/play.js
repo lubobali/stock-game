@@ -5,8 +5,8 @@ import { dateText } from "./long_chart.js";
 import { dangerBar, goalLine, heartsRow } from "./hearts.js";
 import { cashAfter, change, direction, money, percent, roundMoney } from "./money.js";
 import { make, tip } from "./page.js";
-import { questionBox } from "./question.js";
-import { SMALL_PRINT } from "./start.js";
+import { questionScreen } from "./joker.js";
+import { smallPrint } from "./start.js";
 
 export const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
 
@@ -52,17 +52,17 @@ const row = (stock, order, open) =>
     make("span", { class: "price" }, make("b", {}, money(stock.price)),
       make("span", { class: direction(stock.change) }, percent(stock.change)))));
 
-export const playScreen = (state, draft, { open, scores, answer }, { today } = state) => [
-  moneyBox(state, draft),
-  goalLine(today),
-  today.question === null ? null : questionBox(today, answer),
+/** The money and the goal are on every screen of a level. */
+export const withMoney = (state, draft, parts) => [moneyBox(state, draft), goalLine(state.today), ...parts];
+
+export const playScreen = (state, draft, { open, scores }, { today } = state) => withMoney(state, draft, [
   race(today, scores),
   make("p", { class: "same-stocks between" },
     make("b", {}, `Level ${today.level}: same 5 stocks all ${today.last_day} days`),
     today.practice ? make("span", { class: "quiet" }, "Practice: seen before") : null),
   make("ul", { class: "stocks", "aria-label": "The five stocks" },
     today.stocks.map((stock) => row(stock, draft.get(stock.slot), open))),
-];
+]);
 
 function draftText({ today }, draft) {
   const missing = -cashAfter(today, draft);
@@ -71,17 +71,17 @@ function draftText({ today }, draft) {
   return count === 0 ? null : `${count} ${count === 1 ? "order waits" : "orders wait"} for "Next day". Not saved yet.`;
 }
 
-/** Skipping is off while orders wait, so they are never lost by accident. No button while the Joker waits. */
+/** Skipping is off while orders wait, so they are never lost by accident. */
 export function playButtons(state, draft, { next, skip }) {
   const { today } = state;
   const left = today.last_day - today.day;
   const text = draftText(state, draft);
   return [
     text === null ? null : make("p", { id: "draft", class: "draft" }, text),
-    today.question ? null : make("div", { class: "pair" },
+    make("div", { class: "pair" },
       today.skip < 2 ? null : make("button", { type: "button", class: "ghost", disabled: draft.size > 0, onclick: skip }, `Skip ${today.skip} days`),
       make("button", { type: "button", class: "go", disabled: cashAfter(today, draft) < 0, onclick: next },
         left === 1 ? "Finish the level" : "Next day")),
-    make("p", { class: "small-print" }, ...SMALL_PRINT.map((part) => part.cloneNode?.(true) ?? part)),
+    smallPrint(),
   ];
 }

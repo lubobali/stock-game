@@ -91,9 +91,6 @@
   .race-title { margin-top: 0; }
 }
 
-/* The question of the Joker */
-.answers { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
-.answers button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; text-align: left; }
 .asked-numbers { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 
 /* The goal of this level, right under the money */

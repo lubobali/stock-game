@@ -6,9 +6,8 @@ import { chip, make } from "./page.js";
 
 const AIS = ["ChatGPT", "Claude", "Grok", "DeepSeek"];
 
-export const SMALL_PRINT = [
-  "Just a game. No real money. ", make("br"), "Past prices only. Not financial advice.",
-];
+/** Below the buttons of every screen. The home screen says it completely. */
+export const smallPrint = () => make("p", { class: "small-print" }, "Just a game. No real money. Not financial advice.");
 
 const how = ({ hearts, line, bots }) => [
   "Every level is 30 days with a new $10,000.",
@@ -51,7 +50,7 @@ export function startScreen(state, { start, goOn, scores }) {
     state.over ? null : bigButton(state, { start, goOn }),
     state.scores === null && state.game === 1 ? null : scoresButton(state.scores, scores),
     make("details", { class: "how" }, make("summary", {}, "How it works"), make("ul", {}, how(state.rules).filter(Boolean).map((text) => make("li", {}, text)))),
-    make("p", { class: "small-print" }, ...SMALL_PRINT.map((part) => part.cloneNode?.(true) ?? part), make("br"),
-      "Not connected to the AI companies."),
+    make("p", { class: "small-print" }, "Just a game. No real money. ", make("br"),
+      "Past prices only. Not financial advice. ", make("br"), "Not connected to the AI companies."),
   ];
 }
