@@ -33,7 +33,7 @@ Bring a copy back:
 
 1. Download the `.json` and the `.sha256` file with the same name.
 2. `uvx uv@0.13.15 run python jobs/copy_progress.py check games.json`. It refuses a copy that is cut off, changed, or has tables that don't fit together, for example a missing day.
-3. `... jobs/copy_progress.py bring_back ENDPOINT games.json`. It fills all tables or none, only if they are empty, and only if the prices and the bots of every saved level are there. So run the two jobs for them first. A test does the same with every change, and then plays the next day.
+3. `... jobs/copy_progress.py bring_back ENDPOINT games.json`. It fills all tables or none, only if they are empty, and only if the prices and the bots of every saved level are there. So run the two jobs for them first, and start the app once: it makes the empty tables. A test does the same with every change, and then plays the next day.
 
 Two checks by hand against the real Databricks:
 
