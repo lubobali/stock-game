@@ -26,7 +26,13 @@ AI_MOVES = "/Volumes/workspace/stock_game_prices/ai_moves"
 SCHEMA = "workspace.stock_game_prices"
 TABLES = ("silver", "level_prices", "perfect_answers", "ai_results")
 PIPELINE = "stock-game-prices"
-JOBS = ("stock-game-nightly", "stock-game-keep-on", "stock-game-prices", "stock-game-ai")
+JOBS = (
+    "stock-game-nightly",
+    "stock-game-keep-on",
+    "stock-game-prices",
+    "stock-game-ai",
+    "stock-game-library",
+)
 
 
 class NoAnswerError(Exception):

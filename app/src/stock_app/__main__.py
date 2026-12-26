@@ -2,11 +2,12 @@
 
 import os
 from collections.abc import Mapping
+from threading import Thread
 
 import uvicorn
 from databricks.sdk.config import Config
 
-from stock_app.ai import Ai, Databricks, NoAi, sender
+from stock_app.ai import Ai, Databricks, NoAi, does_it_answer, sender
 from stock_app.database import open_pool
 from stock_app.game import Games
 from stock_app.progress import Progress
@@ -35,7 +36,10 @@ def start(settings: Mapping[str, str], local_player: str | None = None) -> None:
         progress.create_table()
         games = Games(pool)
         games.create_tables()
-        app = create_app(progress, pool, games, local_player, ai_for(settings))
+        ai = ai_for(settings)
+        # In its own thread: the game starts at once, with or without the AI.
+        Thread(target=lambda: print(does_it_answer(ai), flush=True), daemon=True).start()
+        app = create_app(progress, pool, games, local_player, ai)
         uvicorn.run(app, host=host, port=port)
 
 

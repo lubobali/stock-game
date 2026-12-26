@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from stock_app.ai import MODEL, REST, Databricks, NoAi, sender
+from stock_app.ai import MODEL, REST, Databricks, NoAi, Reply, does_it_answer, sender
 
 QUESTION = [{"role": "user", "content": "Hello"}]
 GOOD = {"choices": [{"message": {"role": "assistant", "content": "Hi"}}]}
@@ -126,3 +126,18 @@ def test_the_log_has_no_question(
 
 def test_without_a_login_there_is_no_ai() -> None:
     assert NoAi().ask(QUESTION).message is None
+
+
+@pytest.mark.parametrize(
+    ("reply", "said"),
+    [
+        (Reply({"content": "yes"}, None, 0.5), "The AI answers (0.5 s)."),
+        (Reply(None, "error", 1), "The AI does not answer: error. Our own sentences come."),
+    ],
+)
+def test_the_app_says_at_the_start_if_the_ai_answers(reply: Reply, said: str) -> None:
+    class One:
+        def ask(self, messages: list, tools: list | None = None) -> Reply:
+            return reply
+
+    assert does_it_answer(One()) == said

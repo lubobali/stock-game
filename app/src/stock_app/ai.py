@@ -99,3 +99,11 @@ class NoAi:
 
     def ask(self, messages: list[Message], tools: list[Message] | None = None) -> Reply:
         return Reply(None, "off", 0)
+
+
+def does_it_answer(ai: Ai) -> str:
+    """One line for the log at the start of the app. The question has nothing of the game in it."""
+    reply = ai.ask([{"role": "user", "content": "Say yes."}])
+    if reply.message is None:
+        return f"The AI does not answer: {reply.why}. Our own sentences come."
+    return f"The AI answers ({reply.seconds:.1f} s)."
