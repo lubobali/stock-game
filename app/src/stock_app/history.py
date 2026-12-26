@@ -8,12 +8,14 @@ from calendar import monthrange
 from collections.abc import Sequence
 from datetime import date
 from fractions import Fraction
+from typing import TYPE_CHECKING
 
 import psycopg
 from pydantic import BaseModel, ConfigDict
 from stock_engine.rounding import round_half_away
 
-from stock_app.game import Position
+if TYPE_CHECKING:  # game.py needs the numbers of this file
+    from stock_app.game import Position
 
 WEEK = 5
 MONTHS = {"1M": 1, "3M": 3, "1Y": 12, "5Y": 60}
@@ -52,7 +54,7 @@ class History(Strict):
     buttons: list[Button]
 
 
-def show_history(connection: psycopg.Connection, now: Position, slot: str) -> History:
+def show_history(connection: psycopg.Connection, now: "Position", slot: str) -> History:
     if now.finished:
         raise ValueError("this level is over")
     where = [now.versions.prices, now.level, slot, now.day]
