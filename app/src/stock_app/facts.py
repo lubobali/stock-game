@@ -64,19 +64,19 @@ def facts_of(
     now = prices[-1]
     then = {button.name: prices[button.start] for button in buttons_on(dates, prices)}
     return Facts(
-        today=_change(prices[-2], now),
-        week=_change(then["1W"], now) if "1W" in then else None,
-        month=_change(then["1M"], now) if "1M" in then else None,
-        year=_change(then["1Y"], now) if "1Y" in then else None,
-        calm=_tenths(Fraction(risk, 100)),
-        high=_tenths(Fraction(100 * (high - now), high)),
-        busy=None if activity is None else _tenths(Fraction(activity, 100)),
+        today=percent(prices[-2], now),
+        week=percent(then["1W"], now) if "1W" in then else None,
+        month=percent(then["1M"], now) if "1M" in then else None,
+        year=percent(then["1Y"], now) if "1Y" in then else None,
+        calm=tenths(Fraction(risk, 100)),
+        high=tenths(Fraction(100 * (high - now), high)),
+        busy=None if activity is None else tenths(Fraction(activity, 100)),
     )
 
 
-def _change(old: int, new: int) -> int:
-    return _tenths(Fraction(100 * (new - old), old))
+def percent(old: int, new: int) -> int:
+    return tenths(Fraction(100 * (new - old), old))
 
 
-def _tenths(exact: Fraction) -> int:
+def tenths(exact: Fraction) -> int:
     return round_half_away(exact * 10)
