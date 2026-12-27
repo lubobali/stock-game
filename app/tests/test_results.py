@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator
 
 import psycopg
 import pytest
-from clicks import app_in_order
+from clicks import SKIPS, app_in_order
 from fastapi.testclient import TestClient
 from made_up_market import AIS, NAMES, SLOTS, add_ai_results, add_prices, date_of
 from psycopg_pool import ConnectionPool
@@ -164,7 +164,7 @@ def test_all_scores_calculated_by_hand(client: TestClient, market: psycopg.Conne
             {"name": NAMES[1], "levels": 1, "trades": 1, "bought": 10, "sold": 0, "left": 10}
             | {"profit": -10_000},
         ],
-        "playing": {"step": 3, "level": 3, "day": 6, "profit": 0, "last_day": 0, "place": place},
+        "playing": {"step": 3, "level": 3, "day": 4, "profit": 0, "last_day": 0, "place": place},
         "game": 1,
         "best": 1,
         "games": [{"game": 1, "tries": 2, "passed": 2, "profit": 7_000, "over": None}],
@@ -198,7 +198,7 @@ def test_the_open_level_shows_the_profit_so_far(client: TestClient) -> None:
     assert client.get("/api/scores").json()["playing"]["last_day"] != 0
     client.post("/api/skip", json={"step": 1, "day": 2})
     before = client.get("/api/state").json()["today"]["profit"]
-    now = client.post("/api/play", json={"step": 1, "day": 7, "orders": []}).json()["today"]
+    now = client.post("/api/play", json={"step": 1, "day": 4, "orders": []}).json()["today"]
     scores = client.get("/api/scores").json()
     assert now["profit"] != 0
     assert scores["playing"] == {
@@ -236,7 +236,8 @@ def test_the_score_is_finished_levels_and_the_open_one(
     order = {"slot": "B", "side": "buy", "shares": 10}
     client.post("/api/play", json={"step": 2, "day": 1, "orders": [order]})
     assert client.get("/api/scores").json()["profit"] == 16_000
-    client.post("/api/skip", json={"step": 2, "day": 2})
+    for day in (2, 4):
+        client.post("/api/skip", json={"step": 2, "day": day})
     scores = client.get("/api/scores").json()
     assert scores["playing"]["profit"] == -10_000
     assert scores["profit"] == 6_000
@@ -292,7 +293,7 @@ def test_a_new_player_has_empty_scores(client: TestClient) -> None:
 def test_a_level_has_no_result_before_its_end(client: TestClient) -> None:
     assert client.get("/api/result?step=1").status_code == 404
     client.post("/api/start", json={"step": 1})
-    for day in range(1, 26, 5):
+    for day in SKIPS[:-1]:
         client.post("/api/skip", json={"step": 1, "day": day})
         assert client.get("/api/result?step=1").status_code == 404
         assert client.get("/api/scores").json()["levels"] == []

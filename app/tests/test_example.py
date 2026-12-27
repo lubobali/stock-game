@@ -27,7 +27,7 @@ WITH_SEARCH = [case for case in read_cases() if case.asks]
 
 @pytest.fixture
 def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
-    games = Games(pool, in_order)
+    games = Games(pool, in_order, rules=2)
     games.create_tables()
     return games
 

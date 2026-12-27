@@ -33,8 +33,11 @@ class MovedError(Exception):
 
 
 class Games:
-    def __init__(self, pool: ConnectionPool, pick: Callable[[int], int] = randrange) -> None:
-        """`pick` chooses by chance: from 0 up to the number it gets."""
+    def __init__(
+        self, pool: ConnectionPool, pick: Callable[[int], int] = randrange, rules: int = RULES
+    ) -> None:
+        """`pick` chooses by chance: from 0 up to the number it gets. New games get `rules`."""
+        self._rules = rules
         self._pool = pool
         self._pick = pick
         # A version never changes, so its prices are read only once.
@@ -80,7 +83,7 @@ class Games:
                 step=step,
                 level=level,
                 versions=ready.versions,
-                rules=RULES,
+                rules=now.rules if now and game == now.game else self._rules,
                 rows=rows,
                 stage=stage,
                 total=None,

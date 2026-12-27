@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
-from clicks import app_in_order
+from clicks import SKIPS, app_in_order
 from fastapi.testclient import TestClient
 from made_up_market import add_ai_results, add_prices
 from psycopg_pool import ConnectionPool
@@ -36,7 +36,7 @@ def five_levels(market: psycopg.Connection) -> psycopg.Connection:
 
 def play(games: Games, step: int, game: int = 1, player: str = "ana") -> None:
     games.start(player, step, game)
-    for day in range(1, 30, 5):
+    for day in SKIPS:
         games.skip(player, step, day, game)
 
 
@@ -198,4 +198,4 @@ def test_games_from_before_this_change_open(
     market.execute("ALTER TABLE game.level_starts DROP COLUMN step")
     games.create_tables()
     assert (get("state"), get("result?step=1"), get("scores"), now(games)) == before
-    assert games.skip("ana", 2, 6).day == 11
+    assert games.skip("ana", 2, 4).day == 9

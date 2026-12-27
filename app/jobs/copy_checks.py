@@ -7,9 +7,10 @@ from collections.abc import Iterable
 TABLES = ("players", "level_starts", "days", "questions", "level_results")
 DAYS = 29  # Day 30 has no orders, so it is not saved.
 START_CASH = 1_000_000
-QUESTION_DAYS = (1, 11, 21)
 # The rules from before the questions of the Joker
 OLD_RULES = 1
+# By rules. The same as in the app, but this job checks the app, so it has its own.
+QUESTION_DAYS = {OLD_RULES: (), 2: (1, 11, 21), 3: (4, 11, 21)}
 
 Tables = dict[str, list[dict]]
 Level = tuple[str, int, int]
@@ -91,8 +92,10 @@ def _check_questions(
     for level, start in starts.items():
         asked = found.get(level, {})
         today = played[level] + (level not in fallen)
-        due = [day for day in QUESTION_DAYS if day <= today]
-        if sorted(asked) != (due if start["rules"] > OLD_RULES else []):
+        days = QUESTION_DAYS.get(start["rules"])
+        if days is None:
+            raise BadCopyError(f"level {level[2]} has the unknown rules {start['rules']}")
+        if sorted(asked) != [day for day in days if day <= today]:
             raise BadCopyError(f"level {level[2]} has questions on the days {sorted(asked)}")
         for day, question in asked.items():
             right = question["given"] == question["answer"]

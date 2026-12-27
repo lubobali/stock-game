@@ -3,7 +3,7 @@
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from clicks import COMPUTER, IPHONE, SMALL_PHONE, Open, click, on_day, order, to_the_end
+from clicks import COMPUTER, IPHONE, SKIPS, SMALL_PHONE, Open, click, on_day, order, to_the_end
 from made_up_market import NAMES
 from playwright.sync_api import Browser, Page, expect
 from stock_engine.play import Order
@@ -102,7 +102,7 @@ def test_the_warning_goes_away_by_itself(share: None, open_game: Open) -> None:
 
 def test_the_heart_breaks_and_the_page_says_why(share: None, open_game: Open) -> None:
     page = open_game()
-    click(page, "Skip 5 days")
+    click(page, "Skip 2 days")
     on_day(page, 3)  # It stops here: close to the danger line.
     for day in (4, 5):
         click(page, "Next day")
@@ -124,11 +124,8 @@ def test_the_heart_breaks_and_the_page_says_why(share: None, open_game: Open) ->
     hearts(page, 2)
 
 
-def finish(games: Games, level: int, first: int = 1) -> None:
-    if first == 1:
-        games.start("me", level)
-    for day in range(first, 30, 5):
-        games.skip("me", level, day)
+def finish(games: Games, level: int) -> None:
+    to_the_end(games, "me", level)
 
 
 TIE = "You finished 1st, shared, ahead of no bot. You needed 1."
@@ -139,7 +136,7 @@ def test_a_missed_goal_says_what_the_goal_is(
 ) -> None:
     bots(market, *[1_000_000] * 4)  # The same money is not ahead.
     games.start("me", 1)
-    for day in range(1, 25, 5):
+    for day in SKIPS[:-1]:
         games.skip("me", 1, day)
     page = open_game()
     click(page, "Skip 4 days")
@@ -153,7 +150,7 @@ def test_a_missed_goal_says_what_the_goal_is(
 
 def test_a_reached_goal_breaks_nothing(open_game: Open, games: Games) -> None:
     games.start("me", 1)
-    for day in range(1, 25, 5):
+    for day in SKIPS[:-1]:
         games.skip("me", 1, day)
     page = open_game()
     click(page, "Skip 4 days")
@@ -164,7 +161,7 @@ def test_a_reached_goal_breaks_nothing(open_game: Open, games: Games) -> None:
 
 def to_day_24(games: Games) -> None:
     games.start("me", 1)
-    for day in (1, 6, 11, 16):
+    for day in SKIPS[:-2]:
         games.skip("me", 1, day)
     for day in (21, 22, 23):
         games.play("me", 1, day, [])

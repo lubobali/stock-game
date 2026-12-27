@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from clicks import to_the_end
+from clicks import SKIPS, to_the_end
 from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
 from psycopg_pool import ConnectionPool
 from stock_engine.play import Order
@@ -87,7 +87,7 @@ def test_a_copy_with_two_games_comes_back(
     for level in (1, 2, 3):  # Doing nothing beats nobody, so game 1 is lost.
         bots(market, *[2_000_000] * 4, level=level)
         games.start("ana", level)
-        for day in range(1, 30, 5):
+        for day in SKIPS:
             games.skip("ana", level, day)
     games.start("ana", 1, 2)
     games.skip("ana", 1, 1, 2)
@@ -96,10 +96,10 @@ def test_a_copy_with_two_games_comes_back(
         file = copy_progress(connection, tmp_path)
     empty(pool)
     with connect(settings) as connection:
-        assert bring_back(connection, file) == 3 * 29 + 5
+        assert bring_back(connection, file) == 3 * 29 + 3
     assert rows(settings) == before
     assert games.position("ana") == ana
-    assert games.skip("ana", 1, 6, 2).day == 11
+    assert games.skip("ana", 1, 4, 2).day == 9
 
 
 def test_a_copy_from_before_new_games_comes_back(

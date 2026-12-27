@@ -5,7 +5,7 @@ from random import Random
 
 import psycopg
 import pytest
-from clicks import KnowsAll, to_the_end
+from clicks import SKIPS, KnowsAll, to_the_end
 from fastapi.testclient import TestClient
 from made_up_market import NAMES, add_ai_results, add_prices
 from psycopg_pool import ConnectionPool
@@ -35,7 +35,7 @@ def by_chance(pool: ConnectionPool, seed: int) -> Games:
 def play(games: Games, player: str, step: int, game: int = 1) -> int:
     """Waits until day 30. Every bot of these sets loses money or not, that is not important."""
     level = games.start(player, step, game).level
-    for day in range(1, 30, 5):
+    for day in SKIPS:
         games.skip(player, step, day, game)
     return level
 

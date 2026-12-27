@@ -4,7 +4,7 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
-from clicks import app_in_order
+from clicks import SKIPS, app_in_order
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from made_up_market import HISTORY, NAMES, add_ai_results, add_prices, cents, date_of
@@ -35,7 +35,7 @@ def client(games: Games, pool: ConnectionPool) -> Iterator[TestClient]:
 
 def finish(client: TestClient, level: int) -> dict:
     client.post("/api/start", json={"step": level})
-    for day in range(1, 30, 5):
+    for day in SKIPS:
         answer = client.post("/api/skip", json={"step": level, "day": day})
     return answer.json()
 
@@ -100,7 +100,7 @@ def ask_history(client: TestClient, level: int, day: int, slot: str = "A") -> Re
 def test_the_date_moves_with_every_day(client: TestClient) -> None:
     client.post("/api/start", json={"step": 1})
     after = client.post("/api/skip", json={"step": 1, "day": 1}).json()["today"]
-    assert (after["day"], after["date"]) == (6, "2020-01-22")  # A weekend is between.
+    assert (after["day"], after["date"]) == (4, "2020-01-20")  # A weekend is between.
 
 
 def test_the_history_has_every_price_up_to_today(client: TestClient) -> None:
@@ -155,7 +155,7 @@ def test_the_race_has_the_money_of_today_best_first(client: TestClient) -> None:
     race = client.post("/api/skip", json={"step": 1, "day": 1}).json()["today"]["race"]
     expected = {"You": 1_000_000}
     for slot, name in enumerate(("ChatGPT", "Claude", "Grok", "DeepSeek")):
-        expected[name] = 1_000_000 + 50 * (cents(1, slot, 6) - cents(1, slot, 1))
+        expected[name] = 1_000_000 + 50 * (cents(1, slot, 4) - cents(1, slot, 1))
     assert {racer["name"]: racer["total"] for racer in race} == expected
     totals = [racer["total"] for racer in race]
     assert totals == sorted(totals, reverse=True)

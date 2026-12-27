@@ -19,6 +19,7 @@ RISKS: tuple[Number, ...] = ("calm", "high", "busy")
 # What is asked on which day. If the first kind is not possible, then the next one.
 KINDS: dict[int, tuple[Kind, ...]] = {
     1: ("risk", "detective"),
+    4: ("risk", "detective"),
     11: ("detective", "risk"),
     21: ("portfolio", "detective", "risk"),
 }

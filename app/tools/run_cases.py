@@ -95,7 +95,9 @@ def ask(ai: Ai, pool: ConnectionPool, market: psycopg.Connection, case: Case, wa
     create_market(market)
     add_prices(market, "prices-1")
     add_ai_results(market, "ai-1")
-    games = Games(pool, lambda _: 0)  # Always the first set that is left: set 2 is level 2.
+    games = Games(
+        pool, lambda _: 0, rules=2
+    )  # Always the first set that is left: set 2 is level 2.
     games.create_tables()
     now = play_case(games, market, case, "me")
     fill_library(market, case, now.level)

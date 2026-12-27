@@ -20,7 +20,7 @@ from stock_app.web import create_app
 @pytest.fixture
 def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
     market.execute(CREATE)
-    games = Games(pool, in_order)
+    games = Games(pool, in_order, rules=2)
     games.create_tables()
     return games
 

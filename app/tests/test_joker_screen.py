@@ -30,7 +30,7 @@ FITS = """() => document.documentElement.scrollWidth <= innerWidth
 
 @pytest.fixture
 def site(games: Games, pool: ConnectionPool) -> Games:
-    return Games(pool, in_order)
+    return Games(pool, in_order, rules=2)
 
 
 def right(games: Games) -> str:
@@ -107,7 +107,7 @@ def test_a_wrong_answer_breaks_a_heart_and_shows_the_right_one(
 def test_the_question_about_my_stocks_shows_dollars(open_game: Open, games: Games) -> None:
     games.start("me", 1)
     games.play("me", 1, 1, [Order(slot, "buy", 9) for slot in "ACE"])
-    for day in (2, 7, 11):
+    for day in (2, 4, 9, 11):
         games.skip("me", 1, day)
     page = open_game(IPHONE)
     click(page, "Continue level 1") if page.get_by_role("button", name="Continue").count() else None

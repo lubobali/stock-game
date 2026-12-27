@@ -5,7 +5,11 @@ from typing import Literal, NamedTuple
 
 # The version of the rules. It is saved with every level, so new rules never judge an old one.
 # 1: hearts, without questions. 2: the Joker asks, and every level needs more bots.
-RULES = 2
+# 3: the player sees the stocks first, so the Joker comes on day 4 and not on day 1.
+RULES = 3
+# On which days the Joker asks, by rules. A game keeps the rules that it began with. Without days
+# it can only be read.
+JOKER_DAYS = {1: (), 2: (1, 11, 21), 3: (4, 11, 21)}
 HEARTS = 3
 # With less money than this on any day, the level ends at once and costs a heart.
 DANGER_LINE = 950_000

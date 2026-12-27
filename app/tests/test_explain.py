@@ -40,7 +40,7 @@ def says(text: object) -> Callable[[], Reply]:
 def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
     """The first question is answered right."""
     build(market)
-    games = Games(pool, in_order)
+    games = Games(pool, in_order, rules=2)
     games.create_tables()
     now = games.start("me", 1)
     games.answer("me", 1, 1, now.question.answer)

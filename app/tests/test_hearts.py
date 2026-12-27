@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import psycopg
 import pytest
-from clicks import app_in_order
+from clicks import SKIPS, app_in_order
 from fastapi.testclient import TestClient
 from psycopg_pool import ConnectionPool
 from stock_engine.play import Order
@@ -42,7 +42,7 @@ def bots(market: psycopg.Connection, *totals: int, day: int = 30, level: int = 1
 def wait(games: Games, level: int, player: str = "ana") -> None:
     """Do nothing for the whole level: it ends with exactly $10,000."""
     games.start(player, level)
-    for day in range(1, 30, 5):
+    for day in SKIPS:
         games.skip(player, level, day)
 
 

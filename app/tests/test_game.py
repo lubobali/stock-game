@@ -6,6 +6,7 @@ from threading import Barrier
 
 import psycopg
 import pytest
+from clicks import SKIPS
 from made_up_market import add_ai_results, add_prices, made_up_round
 from stock_engine.play import Order, play_round
 
@@ -28,7 +29,7 @@ def saved_days(settings: dict[str, str]) -> list[int]:
 
 def finish(games: Games, player: str, level: int) -> None:
     games.start(player, level)
-    for day in range(1, 30, 5):
+    for day in SKIPS:
         games.skip(player, level, day)
 
 
@@ -113,8 +114,9 @@ def test_nothing_can_be_played_before_the_start(games: Games) -> None:
 
 def test_skip_waits_5_days(games: Games, settings: dict[str, str]) -> None:
     games.start("ana", 1)
-    assert games.skip("ana", 1, 1).day == 6
-    assert saved_days(settings) == [1, 2, 3, 4, 5]
+    assert games.skip("ana", 1, 1).day == 4  # Here the Joker asks.
+    assert games.skip("ana", 1, 4).day == 9
+    assert saved_days(settings) == [1, 2, 3, 4, 5, 6, 7, 8]
 
 
 def test_skip_on_day_27_waits_three_days_and_finishes(
@@ -122,7 +124,7 @@ def test_skip_on_day_27_waits_three_days_and_finishes(
 ) -> None:
     games.start("ana", 1)
     games.play("ana", 1, 1, BUY)
-    for day in (2, 7, 11, 16, 21):
+    for day in (2, 4, 9, 11, 16, 21):
         games.skip("ana", 1, day)
     games.play("ana", 1, 26, [])
     now = games.skip("ana", 1, 27)
@@ -160,7 +162,7 @@ def test_a_level_can_not_be_skipped_or_played_twice(games: Games) -> None:
     games.start("ana", 1)
     with pytest.raises(MovedError):
         games.start("ana", 2)
-    for day in range(1, 30, 5):
+    for day in SKIPS:
         games.skip("ana", 1, day)
     assert games.start("ana", 1).finished
     assert games.start("ana", 2).day == 1
@@ -204,7 +206,7 @@ def test_a_trade_and_a_skip_at_the_same_moment(games: Games, settings: dict[str,
         assert sum(isinstance(answer, MovedError) for answer in answers) == 1
         now = games.position(player)
         assert now is not None
-        assert (now.day, now.portfolio.shares("A")) in [(2, 10), (6, 0)]
+        assert (now.day, now.portfolio.shares("A")) in [(2, 10), (4, 0)]
 
 
 def test_two_starts_at_the_same_moment(games: Games, settings: dict[str, str]) -> None:
@@ -224,7 +226,7 @@ def test_two_starts_of_the_next_level_at_the_same_moment(games: Games) -> None:
 def test_a_stop_before_the_result_saves_nothing(games: Games, settings: dict[str, str]) -> None:
     """The last days and the result are saved together, or not at all."""
     games.start("ana", 1)
-    for day in range(1, 26, 5):
+    for day in SKIPS[:-1]:
         games.skip("ana", 1, day)
     with psycopg.connect(
         host=settings["PGHOST"], user=settings["PGUSER"], dbname=settings["PGDATABASE"]

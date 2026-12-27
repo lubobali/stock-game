@@ -14,7 +14,7 @@ def test_it_counts_the_saved_days(games: Games, market: psycopg.Connection) -> N
     games.start("ana", 1)
     games.play("ana", 1, 1, [Order("A", "buy", 1)])
     games.skip("ana", 1, 2)
-    assert saved_days(market) == 6
+    assert saved_days(market) == 3
 
 
 @pytest.mark.parametrize(

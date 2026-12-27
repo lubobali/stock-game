@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS game.questions (
     player text NOT NULL,
     game integer NOT NULL,
     level integer NOT NULL,
-    day integer NOT NULL CHECK (day IN (1, 11, 21)),
+    day integer NOT NULL,
     kind text NOT NULL,
     -- [["week", "fell"], ["calm", "lowest"]]
     clues jsonb NOT NULL CHECK (jsonb_typeof(clues) = 'array'),
@@ -72,4 +72,8 @@ CREATE TABLE IF NOT EXISTS game.questions (
     FOREIGN KEY (player, game, level) REFERENCES game.level_starts,
     CHECK ((given IS NULL) = (answered_at IS NULL))
 );
+-- Day 1 by rules 2, day 4 by rules 3.
+ALTER TABLE game.questions
+    DROP CONSTRAINT IF EXISTS questions_day_check,
+    ADD CONSTRAINT questions_day_check CHECK (day IN (1, 4, 11, 21));
 """

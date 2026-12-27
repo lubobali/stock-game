@@ -15,6 +15,8 @@ from stock_app.web import create_app
 PHONE, SMALL_PHONE, COMPUTER = (390, 844), (320, 568), (1280, 800)
 # What is left of the screen of a real iPhone, between the bars of the browser
 IPHONE_LARGE, IPHONE = (428, 733), (390, 660)
+# On these days a player who only skips taps the button. It stops where the Joker asks.
+SKIPS = (1, 4, 9, 11, 16, 21, 26)
 Open = Callable[[tuple[int, int]], Page]
 
 

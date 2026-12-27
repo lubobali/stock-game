@@ -32,11 +32,13 @@ def saved(games: Games, market: psycopg.Connection, pool: ConnectionPool) -> psy
     to_the_end(games, "ana", 1)
     games.start("ana", 2)
     games.skip("ana", 2, 1)
+    games.skip("ana", 2, 4)
     plain = Games(pool, in_order)
-    now = plain.skip("ana", 2, 6)
+    now = plain.skip("ana", 2, 9)
     assert now.question
     plain.answer("ana", 2, 11, wrong(now.question.answer))
     plain.start("ana", 3)
+    plain.skip("ana", 3, 1)
     market.execute("UPDATE game.level_starts SET rows = 'DBEAC'")
     return market
 
@@ -61,7 +63,7 @@ def test_everything_comes_back(
     assert len(before["questions"]) == 6
     empty(pool)
     with connect(settings) as connection:
-        assert bring_back(connection, copy) == 29 + 10
+        assert bring_back(connection, copy) == 29 + 10 + 3
     assert rows(saved) == before
 
 
@@ -121,7 +123,7 @@ def test_the_danger_line_comes_before_the_question(copy: Path) -> None:
         tables["level_results"][1].update(why="danger", total=949_999)
 
     change(copy, fallen)
-    assert check_copy(copy) == 39
+    assert check_copy(copy) == 42
     change(copy, lambda tables: tables["level_results"][1].update(why="bots"))
     with pytest.raises(BadCopyError):
         check_copy(copy)
@@ -166,6 +168,11 @@ def two_kinds_of_rules_in_one_game(tables: Tables) -> None:
     tables["questions"].pop()  # Rules 1 have no questions.
 
 
+def rules_that_nobody_knows(tables: Tables) -> None:
+    for row in tables["level_starts"]:
+        row["rules"] = 9
+
+
 def a_question_too_much(tables: Tables) -> None:
     tables["questions"].append(tables["questions"][0] | {"level": 9})
 
@@ -199,6 +206,7 @@ def fallen_with_a_profit(tables: Tables) -> None:
         lost_by_a_question_that_was_right,
         finished_but_not_judged,
         two_kinds_of_rules_in_one_game,
+        rules_that_nobody_knows,
         a_question_too_much,
         open_after_a_wrong_answer,
         lost_by_a_question_but_all_were_right,

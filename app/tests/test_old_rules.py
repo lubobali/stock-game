@@ -17,10 +17,10 @@ ANA = {"X-Forwarded-User": "ana"}
 
 @pytest.fixture
 def old(games: Games, market: psycopg.Connection) -> psycopg.Connection:
-    """Two finished levels, and level 3 is on day 6."""
+    """Two finished levels, and level 3 is on day 4."""
     for level in (1, 2, 3):
         now = games.start("ana", level)
-        while not now.finished and (level, now.day) != (3, 6):
+        while not now.finished and (level, now.day) != (3, 4):
             now = games.skip("ana", level, now.day)
     market.execute("DELETE FROM game.questions")
     market.execute("UPDATE game.level_starts SET rules = 1")
@@ -39,7 +39,7 @@ def test_an_old_open_level_does_not_block_a_new_game(client: TestClient, games: 
     assert (state["today"], state["over"]) == (None, "old")
     assert (state["next_game"], state["next_level"], state["hearts"]) == (2, 1, 3)
     assert state["finished_step"] is None  # Level 3 was never finished.
-    for click in (lambda: games.skip("ana", 3, 6), lambda: games.play("ana", 3, 6, [])):
+    for click in (lambda: games.skip("ana", 3, 4), lambda: games.play("ana", 3, 4, [])):
         with pytest.raises(MovedError):
             click()
     with pytest.raises(MovedError):
@@ -80,7 +80,7 @@ def test_old_results_can_be_read_and_have_no_verdict(client: TestClient) -> None
     assert [one["level"] for one in scores["levels"]] == [1, 2]
     assert scores["playing"] is None
     assert [(one["game"], one["passed"], one["over"]) for one in scores["games"]] == [(1, 0, "old")]
-    assert client.get("/api/history?step=3&day=6&slot=A").status_code == 409
+    assert client.get("/api/history?step=3&day=4&slot=A").status_code == 409
 
 
 def test_a_level_that_fell_below_the_line_long_ago(

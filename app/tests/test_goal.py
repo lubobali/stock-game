@@ -174,7 +174,7 @@ def test_the_goal_line_of_today(games: Games, many: psycopg.Connection, get: Get
     games.start("ana", 1)
     today = get("state")["today"]
     assert (today["bots"], today["beaten"]) == (1, 0)  # On day 1 all have the same money.
-    bots(many, CASH + 1, CASH - 1, CASH, CASH - 1, day=6)
+    bots(many, CASH + 1, CASH - 1, CASH, CASH - 1, day=4)
     games.skip("ana", 1, 1)
     today = get("state")["today"]
     assert (today["bots"], today["beaten"]) == (1, 2)
@@ -199,17 +199,18 @@ CLOSE_BY = DANGER_LINE + 24_999
 
 @pytest.fixture
 def share(games: Games, market: psycopg.Connection) -> psycopg.Connection:
-    """One share of A for all the money. On day 4 it is close to the line, by one cent."""
+    """One share of A for all the money. On day 6 it is close to the line, by one cent."""
     price(market, 1, CASH)
-    price(market, 4, CLOSE_BY)
+    price(market, 6, CLOSE_BY)
     games.start("ana", 1)
     games.play("ana", 1, 1, ALL_IN)
+    games.skip("ana", 1, 2)
     return market
 
 
 def test_a_skip_stops_close_to_the_danger_line(games: Games, share: psycopg.Connection) -> None:
-    now = games.skip("ana", 1, 2)
-    assert (now.day, now.total, now.finished) == (4, CLOSE_BY, False)
+    now = games.skip("ana", 1, 4)
+    assert (now.day, now.total, now.finished) == (6, CLOSE_BY, False)
 
 
 def test_close_to_the_line_a_skip_is_one_day(
@@ -217,20 +218,20 @@ def test_close_to_the_line_a_skip_is_one_day(
 ) -> None:
     """Also if the next day is safe again. The page shows no skip button then."""
     assert get("state")["today"]["skip"] == 5
-    games.skip("ana", 1, 2)
+    games.skip("ana", 1, 4)
     assert (get("state")["today"]["skip"], get("state")["today"]["close"]) == (1, True)
-    price(share, 5, CASH)
+    price(share, 7, CASH)
     fresh = KnowsAll(games._pool, in_order)
-    assert fresh.skip("ana", 1, 4).day == 5
-    assert fresh.skip("ana", 1, 5).day == 10
+    assert fresh.skip("ana", 1, 6).day == 7
+    assert fresh.skip("ana", 1, 7).day == 11
 
 
 def test_not_that_close_is_no_stop(games: Games, share: psycopg.Connection) -> None:
-    price(share, 4, CLOSE_BY + 1)
+    price(share, 6, CLOSE_BY + 1)
     fresh = Games(games._pool, in_order)
-    assert fresh.skip("ana", 1, 2).day == 7
-    price(share, 7, CLOSE_BY + 1)  # Exactly $250 left: a skip goes on to the next question.
-    assert Games(games._pool, in_order).skip("ana", 1, 7).day == 11
+    assert fresh.skip("ana", 1, 4).day == 9
+    price(share, 9, CLOSE_BY + 1)  # Exactly $250 left: a skip goes on to the next question.
+    assert Games(games._pool, in_order).skip("ana", 1, 9).day == 11
 
 
 def test_a_skip_never_stops_on_the_way_when_the_level_is_over(

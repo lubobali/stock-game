@@ -12,7 +12,7 @@ from stock_app.game import Games
 
 @pytest.fixture
 def site(games: Games, pool: ConnectionPool) -> Games:
-    return Games(pool, in_order)
+    return Games(pool, in_order, rules=2)
 
 
 def lose(page: Page) -> None:

@@ -16,7 +16,7 @@ from stock_app.game import Games
 @pytest.fixture
 def site(games: Games, pool: ConnectionPool, market: psycopg.Connection) -> Games:
     build(market)
-    return Games(pool, in_order)
+    return Games(pool, in_order, rules=2)
 
 
 def solve(page: Page) -> None:

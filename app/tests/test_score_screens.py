@@ -42,7 +42,7 @@ def test_the_result_opens_by_itself(open_game: Open, games: Games, size: tuple[i
     start(page)
     order(page, NAMES[0], "Buy", 40)
     click(page, "Next day")
-    for day, days in ((2, 5), (7, 4), (11, 5), (16, 5), (21, 5), (26, 4)):
+    for day, days in ((2, 2), (4, 5), (9, 2), (11, 5), (16, 5), (21, 5), (26, 4)):
         on_day(page, day)
         click(page, f"Skip {days} days")
     expect(page.get_by_text("Level 1 passed!")).to_be_visible()
@@ -96,10 +96,10 @@ def test_my_scores_shows_the_open_level(open_game: Open, games: Games) -> None:
     profit = me(games).total - 1_000_000
     assert profit != 0
     assert money(page.locator("#all").inner_text()) == profit
-    expect(page.get_by_text("Total so far · Level 1, day 7 of 30")).to_be_visible()
+    expect(page.get_by_text("Total so far · Level 1, day 4 of 30")).to_be_visible()
     expect(page.get_by_text("Last day")).to_be_visible()
     prices = me(games).round.prices_on
-    last = 40 * (prices(7)["A"] - prices(6)["A"])
+    last = 40 * (prices(4)["A"] - prices(3)["A"])
     assert last != 0
     assert money(page.locator("#last-day").inner_text()) == last
     expect(page.get_by_text("of 5 against the AI bots")).to_be_visible()
@@ -224,7 +224,7 @@ def test_continue_shows_the_newest_day(open_game: Open, games: Games) -> None:
     page.get_by_role("button", name="My scores").click()
     games.skip("me", 1, 1)
     page.get_by_role("button", name="Continue level 1").click()
-    on_day(page, 6)
+    on_day(page, 4)
 
 
 def test_almost_perfect_is_not_100_percent(

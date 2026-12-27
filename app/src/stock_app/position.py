@@ -8,8 +8,8 @@ from stock_engine.play import DayResult, Order, Status, play_day
 from stock_engine.portfolio import Portfolio
 
 from stock_app.market import DAYS, SLOTS, Versions
-from stock_app.question import KINDS, Asked, Question
-from stock_app.rules import CLOSE, DANGER_LINE, RULES
+from stock_app.question import Asked, Question
+from stock_app.rules import CLOSE, DANGER_LINE, JOKER_DAYS, RULES
 
 SKIP = 5
 
@@ -49,8 +49,12 @@ class Position:
 
     @property
     def old(self) -> bool:
-        """From before today's rules. It can only be read, not played."""
-        return self.rules != RULES
+        """From before the Joker. It can only be read, not played."""
+        return not self.joker_days
+
+    @property
+    def joker_days(self) -> tuple[int, ...]:
+        return JOKER_DAYS[self.rules]
 
     @property
     def playing(self) -> bool:
@@ -93,7 +97,7 @@ def skip_days(now: Position) -> int:
     """At most 5, never over a day when the Joker asks, and only one if the danger line is close."""
     if now.total < DANGER_LINE + CLOSE:
         return 1
-    return min(SKIP, *(stop - now.day for stop in (*KINDS, DAYS) if stop > now.day))
+    return min(SKIP, *(stop - now.day for stop in (*now.joker_days, DAYS) if stop > now.day))
 
 
 def play_on(

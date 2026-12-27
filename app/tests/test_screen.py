@@ -36,7 +36,9 @@ def test_a_complete_level(open_game: Open, games: Games, size: tuple[int, int]) 
     on_day(page, 2)
     order(page, NAMES[0], "Sell", 15)
     click(page, "Next day")
-    for day, days in ((3, 5), (8, 3), (11, 5), (16, 5), (21, 5)):
+    on_day(page, 3)
+    click(page, "Next day")  # Tomorrow the Joker asks, so there is nothing to skip.
+    for day, days in ((4, 5), (9, 2), (11, 5), (16, 5), (21, 5)):
         on_day(page, day)
         assert page.evaluate(WIDER) <= 0
         expect(page.locator("#total")).to_have_text(f"${me(games).total / 100:,.2f}")
@@ -60,13 +62,13 @@ def test_orders_wait_until_next_day(open_game: Open, games: Games) -> None:
     order(page, NAMES[0], "Buy", 10)
     expect(page.locator("#draft")).to_have_text('1 order waits for "Next day". Not saved yet.')
     expect(page.locator(".row", has_text=NAMES[0])).to_contain_text("Buy 10 today")
-    expect(page.get_by_role("button", name="Skip 5 days")).to_be_disabled()
+    expect(page.get_by_role("button", name="Skip 3 days")).to_be_disabled()
     assert me(games).day == 1
     page.locator(".row", has_text=NAMES[0]).click()
     expect(page.get_by_label("How many shares")).to_have_value("10")
     click(page, "Take this order back")
     expect(page.locator("#draft")).to_have_count(0)
-    expect(page.get_by_role("button", name="Skip 5 days")).to_be_enabled()
+    expect(page.get_by_role("button", name="Skip 3 days")).to_be_enabled()
 
 
 def test_max_uses_the_money_of_todays_sells(open_game: Open, games: Games) -> None:
@@ -157,12 +159,12 @@ def test_an_old_tab_gets_the_real_day(open_game: Open, games: Games) -> None:
     old, new = open_game(), open_game()
     start(old)
     new.reload()
-    click(new, "Skip 5 days")
-    on_day(new, 6)
+    click(new, "Skip 3 days")
+    on_day(new, 4)
     click(old, "Next day")
-    on_day(old, 6)
+    on_day(old, 4)
     expect(old.locator("#message")).to_contain_text("maybe in another tab")
-    assert me(games).day == 6
+    assert me(games).day == 4
 
 
 def test_a_lost_answer_never_plays_a_day_twice(open_game: Open, games: Games) -> None:

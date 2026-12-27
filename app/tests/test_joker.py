@@ -30,7 +30,7 @@ ASKED = "SELECT level, day, given = answer FROM game.questions ORDER BY asked_at
 @pytest.fixture
 def plain(pool: ConnectionPool, games: Games) -> Games:
     """The real game. Nobody answers by himself here."""
-    return Games(pool, in_order)
+    return Games(pool, in_order, rules=2)
 
 
 @pytest.fixture
@@ -301,7 +301,7 @@ def test_the_questions_of_a_game_change(
         now = games.start("ana", level)
         while not now.finished:
             now = games.skip("ana", level, now.day)
-    for day, different in ((1, 3), (11, 3), (21, 3)):
+    for day, different in ((4, 3), (11, 3), (21, 3)):
         found = rows(settings, f"SELECT DISTINCT clues FROM game.questions WHERE day = {day}")
         assert len(found) == different
 
@@ -312,7 +312,8 @@ def test_a_real_game_has_a_good_backup(
     now = games.start("ana", 1)
     while not now.finished:
         now = games.skip("ana", 1, now.day)
-    plain.answer("ana", 2, 1, wrong(plain.start("ana", 2)))
+    plain.start("ana", 2)
+    plain.answer("ana", 2, 4, wrong(plain.skip("ana", 2, 1)))
     plain.start("ana", 3)
     with pool.connection() as connection:
         assert copy_progress(connection, tmp_path).exists()

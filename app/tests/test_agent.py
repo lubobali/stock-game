@@ -45,7 +45,7 @@ class Script:
 @pytest.fixture
 def setup(pool: ConnectionPool, market: psycopg.Connection) -> Setup:
     market.execute(CREATE)
-    games = Games(pool, in_order)
+    games = Games(pool, in_order, rules=2)
     games.create_tables()
 
     def play(number: int) -> tuple[Story, Callable[..., Tools], Callable[..., Written]]:

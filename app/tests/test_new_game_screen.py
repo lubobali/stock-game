@@ -3,7 +3,7 @@
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from clicks import COMPUTER, IPHONE, SMALL_PHONE, Open, click, me, on_day
+from clicks import COMPUTER, IPHONE, SKIPS, SMALL_PHONE, Open, click, me, on_day
 from playwright.sync_api import Browser, Page, expect
 from test_hearts import bots
 from test_new_game import five_levels, play
@@ -23,7 +23,7 @@ def almost(games: Games, last: int, game: int = 1) -> None:
     for step in range(1, last):
         play(games, step, game, "me")
     games.start("me", last, game)
-    for day in range(1, 25, 5):
+    for day in SKIPS[:-1]:
         games.skip("me", last, day, game)
 
 
@@ -54,8 +54,8 @@ def test_the_last_heart_brings_game_over_and_a_new_game(last_day: Page, games: G
     assert (me(games).game, me(games).step, me(games).level) == (2, 1, 4)
     click(page, "Next day")
     on_day(page, 2)
-    click(page, "Skip 5 days")
-    on_day(page, 7)
+    click(page, "Skip 2 days")
+    on_day(page, 4)
     page.locator(".row").first.click()
     expect(page.locator(".times button").first).to_be_visible()  # The chart knows the game too.
 

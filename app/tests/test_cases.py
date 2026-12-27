@@ -25,7 +25,7 @@ LOCKED = "025f0035c756ba8fbe9620bfff1ef40167ee4874404799c8d977d9ec01126a57"
 
 @pytest.fixture
 def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
-    games = Games(pool, in_order)
+    games = Games(pool, in_order, rules=2)
     games.create_tables()
     return games
 

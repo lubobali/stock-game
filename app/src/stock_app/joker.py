@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 
 from stock_app.facts import read_facts
 from stock_app.position import Position
-from stock_app.question import KINDS, Asked, Clue, Kind, Look, Mine, Number, ask
+from stock_app.question import Asked, Clue, Kind, Look, Mine, Number, ask
 from stock_app.strict import Strict
 
 SAVE = """
@@ -50,7 +50,7 @@ def ask_today(
     connection: psycopg.Connection, player: str, now: Position, pick: Callable[[int], int]
 ) -> Position:
     """If the Joker asks on this day, his question is made and saved. Not for a finished level."""
-    if now.day not in KINDS:
+    if now.day not in now.joker_days:
         return now
     facts = read_facts(connection, now.versions.prices, now.level, now.day)
     used: Counter[Clue] = Counter()
