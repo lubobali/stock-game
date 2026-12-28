@@ -13,7 +13,7 @@ const spoken = ([first, second, third]) =>
 
 export function formChart({ line, marks }) {
   const dots = marks.map(() => make("i", { class: "mark" }));
-  const labels = NAMES.map((name) => make("span", { class: "when" }, name));
+  const labels = NAMES.map((name) => make("span", { class: "chart-label" }, name));
   const box = make("div", { class: "form", role: "img", "aria-label": spoken(marks.map((at) => line[at])) });
 
   /** Beside each other, also on a small phone: the middle one makes room for the last one. */

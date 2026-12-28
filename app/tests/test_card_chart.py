@@ -47,7 +47,7 @@ def test_the_dots_stay_on_the_line(
                 break
             page.wait_for_timeout(100)
         assert on_the_line(page, chart), page.evaluate(DOTS)
-        last = page.locator(".when").last.bounding_box()
+        last = page.locator(".chart-label").last.bounding_box()
         box = page.locator(".form").bounding_box()
         assert last["x"] + last["width"] <= box["x"] + box["width"]
 

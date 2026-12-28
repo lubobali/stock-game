@@ -55,7 +55,7 @@ def name(slot: str) -> str:
 
 def chart_is_drawn(page: Page) -> None:
     """The first date is placed last. The page allows no code from outside, so we only look."""
-    expect(page.locator(".when").first).to_have_attribute("style", re.compile("left"))
+    expect(page.locator(".chart-label").first).to_have_attribute("style", re.compile("left"))
 
 
 def answer(page: Page, slot: str) -> None:
@@ -104,7 +104,7 @@ def test_the_chart_has_three_dots_and_no_price(
     expect(chart.locator(".mark")).to_have_count(3)
     expect(chart).not_to_contain_text("$")
     chart_is_drawn(page)
-    left, middle, right = (one.bounding_box() for one in chart.locator(".when").all())
+    left, middle, right = (one.bounding_box() for one in chart.locator(".chart-label").all())
     around = chart.bounding_box()
     assert around["x"] <= left["x"]
     assert left["x"] + left["width"] < middle["x"]
@@ -120,9 +120,9 @@ def test_the_chart_never_covers_the_button(
     chart_is_drawn(page)
     over = """() => {
         const button = document.querySelector("#buttons").getBoundingClientRect();
-        const label = document.querySelector(".when").getBoundingClientRect();
+        const label = document.querySelector(".chart-label").getBoundingClientRect();
         scrollBy(0, label.top - button.top - 20);
-        const at = document.querySelector(".when").getBoundingClientRect();
+        const at = document.querySelector(".chart-label").getBoundingClientRect();
         const top = document.elementFromPoint(at.x + 5, at.y + at.height / 2);
         return Boolean(top.closest("#buttons"));
     }"""

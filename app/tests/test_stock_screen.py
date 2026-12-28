@@ -232,3 +232,18 @@ def test_the_chart_names_its_maker(open_game: Open) -> None:
     open_stock(page)
     link = page.get_by_role("link", name="TradingView")
     expect(link).to_have_attribute("href", "https://www.tradingview.com/")
+
+
+@pytest.mark.parametrize("size", [SMALL_PHONE, IPHONE, COMPUTER])
+def test_the_day_and_the_money_are_above_the_stock(open_game: Open, size: tuple[int, int]) -> None:
+    """The labels of the Joker's chart had the same style name and moved this line down."""
+    page = open_game(size)
+    start(page)
+    open_stock(page)
+    line = page.locator("dialog > p").bounding_box()
+    stock = page.locator("dialog > section").bounding_box()
+    assert line
+    assert stock
+    assert line["y"] + line["height"] <= stock["y"]
+    chart = page.locator("dialog section > div").first
+    expect(chart).to_have_css("background-color", "rgba(0, 0, 0, 0)")

@@ -7,7 +7,7 @@ import { make } from "./page.js";
 
 const month = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
-const card = (...parts) => make("section", { class: "card past", "aria-label": "From the past" }, ...parts,
+const card = (...parts) => make("section", { class: "card similar", "aria-label": "From the past" }, ...parts,
   make("p", {}, make("b", {}, "This time it can go differently."), " You decide what to buy."));
 
 /** The text of the AI, or our own. While the AI writes, there is a short line. */
