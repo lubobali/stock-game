@@ -40,9 +40,9 @@ SAID: dict[Kind, tuple[str, str]] = {
         "Nike rose 2.0% in the last month, and rose 1.0% in the last week.",
     ),
     "uptrend": (
-        "Ford costs $13.00 today. It was $10.00 1 year ago, $11.00 1 month ago and $12.00 1 week"
-        " ago.",
-        "Nike costs $0.02 today. It was $0.01 1 year ago, $0.02 1 month ago and $0.03 1 week ago.",
+        "Ford costs $13.00 today. 1 year ago it was $10.00, 1 month ago $11.00 and 1 week ago"
+        " $12.00.",
+        "Nike costs $0.02 today. 1 year ago it was $0.01, 1 month ago $0.02 and 1 week ago $0.03.",
     ),
     "concentration": (
         "You have $2,504.44 in Ford. If it falls 10%, you lose $250.44.",
@@ -58,9 +58,9 @@ SAID: dict[Kind, tuple[str, str]] = {
     ),
     "weekly return": (
         "The last 5 days of Ford: +$0.10, +$0.20, +$0.05, +$0.04, \u2212\u2060$1.05."
-        " It cost $45.66 1 week ago, and $45.00 today.",
+        " 1 week ago it cost $45.66, and today $45.00.",
         "The last 5 days of Nike: +$0.01, +$0.01, +$0.01, +$0.01, +$0.01."
-        " It cost $1.00 1 week ago, and $1.05 today.",
+        " 1 week ago it cost $1.00, and today $1.05.",
     ),
 }
 

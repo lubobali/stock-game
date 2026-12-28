@@ -316,3 +316,21 @@ def test_everybody_can_use_the_new_pages(open_game: Open, games: Games) -> None:
     page.get_by_text("More about this level").click()
     check()
     expect(page.get_by_text("Not financial advice.")).to_be_visible()
+
+
+@pytest.mark.parametrize("size", [PHONE, SMALL_PHONE, COMPUTER])
+def test_every_text_of_a_try_is_on_one_line(
+    open_game: Open, games: Games, size: tuple[int, int]
+) -> None:
+    play_level(games, 1, Order("A", "buy", 40))
+    page = open_game(size)
+    click(page, "My scores")
+    parts = page.locator(".level").first.locator(":scope > *")
+    expect(parts).to_have_count(5)
+    for part in parts.all():
+        lines = part.evaluate(
+            "one => { const all = document.createRange(); all.selectNodeContents(one);"
+            " return new Set([...all.getClientRects()].map((r) => Math.round(r.bottom / 6))).size }"
+        )
+        assert lines == 1, part.inner_text()
+    assert page.evaluate(WIDER) <= 0

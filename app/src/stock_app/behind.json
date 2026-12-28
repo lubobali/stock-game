@@ -22,6 +22,7 @@
   "coach": [
     {"games": 20, "shown": 9, "untrue": 1},
     {"games": 20, "shown": 20, "untrue": 1},
-    {"games": 20, "shown": 13, "untrue": 0}
+    {"games": 20, "shown": 13, "untrue": 0},
+    {"games": 20, "shown": 18, "untrue": 0}
   ]
 }

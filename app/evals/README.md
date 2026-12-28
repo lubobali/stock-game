@@ -113,3 +113,20 @@ were written and locked before the AI saw any of them. The goals, also written b
 - Middle time: below 3 s.
 
 One run. Nothing is asked again, and every answer is saved in `teacher_answers.jsonl`.
+
+Run on December 28, 2026, with `databricks-gpt-oss-120b`:
+
+| Goal | Result |
+|---|---|
+| Shown texts that are not true: 0 | 0 |
+| The real reason is in every shown text | 18 of 18 |
+| The text of the AI is shown: at least 17 of 20 | 18 |
+| Middle time: below 3 s | 1.3 s |
+
+All four goals were met. Read by the builder (Claude), not only by the check:
+
+- **Not shown:** case 3 had a piece in the wrong place, and case 14 used a word that the check does
+  not know ("earned"). It was true, so the check was too strict there.
+- **True, but dry:** case 12 is only a list of numbers.
+- These cases are only wrong answers to the Joker, so the result can not be compared one to one with
+  the three runs above. They had all kinds of lost levels.

@@ -65,8 +65,8 @@ def _turn(card: Card, slot: str, name: str) -> str:
 def _trend(card: Card, slot: str, name: str) -> str:
     year, month, week, now = map(dollars, card.cells[slot])
     return (
-        f"{name} costs {now} today. It was {year} 1 year ago, {month} 1 month ago"
-        f" and {week} 1 week ago."
+        f"{name} costs {now} today. 1 year ago it was {year}, 1 month ago {month}"
+        f" and 1 week ago {week}."
     )
 
 
@@ -100,7 +100,7 @@ def _steps(card: Card, slot: str, name: str) -> str:
     )
     return (
         f"The last 5 days of {name}: {steps}."
-        f" It cost {dollars(week)} 1 week ago, and {dollars(now)} today."
+        f" 1 week ago it cost {dollars(week)}, and today {dollars(now)}."
     )
 
 

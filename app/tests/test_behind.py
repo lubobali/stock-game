@@ -13,6 +13,7 @@ from made_up_market import PIPELINE
 from playwright.sync_api import expect
 from psycopg_pool import ConnectionPool
 from run_coach_cases import ANSWERS, read_answers
+from run_teacher_cases import read_answers as read_teacher
 
 from stock_app.behind import SAVED, show_behind
 from stock_app.game import Games
@@ -33,7 +34,7 @@ ON_TOP = """(() => {
         .filter((b) => touch(place(a), place(b))).map((b) => [a.ariaLabel, b.ariaLabel]));
 })()"""
 # Read by hand after each run (evals/README.md).
-UNTRUE = {1: 1, 2: 1, 3: 0}
+UNTRUE = {1: 1, 2: 1, 3: 0, 4: 0}
 
 
 def names_of_the_checks() -> dict[int, list[str]]:
@@ -69,6 +70,9 @@ def test_the_tests_of_the_coach_are_the_saved_answers() -> None:
         mine = [one for one in read_answers(file) if one.way == "whole level"]
         shown = sum(one.wrong is None for one in mine)
         counted.append({"games": len(mine), "shown": shown, "untrue": UNTRUE[number]})
+    teacher = read_teacher()
+    shown = sum(one.wrong is None for one in teacher)
+    counted.append({"games": len(teacher), "shown": shown, "untrue": UNTRUE[4]})
     assert saved == counted
 
 
@@ -144,12 +148,14 @@ def test_the_page(open_game: Open, size: tuple[int, int]) -> None:
     expect(page.locator(".built-on")).to_have_text("Databricks · How I built it")
     evals = page.get_by_role("region", name="LLM evals")
     expect(evals).to_contain_text(
-        "60 held-out test cases for “Why did I lose?” All runs published."
+        "80 held-out test cases for “Why did I lose?” All runs published."
     )
     for text in (
         "9/20 passed guardrails1 hallucination",
         "20/20 passed guardrails1 hallucination",
         "13/20 passed guardrails0 hallucinations",
+        "18/20 passed guardrails0 hallucinations",
+        "Run 4 is a new version for wrong Joker answers.",
     ):
         expect(evals).to_contain_text(text)
     assert page.evaluate(CUT_OFF) == []

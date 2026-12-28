@@ -28,7 +28,7 @@ const bot = ({ name, won, tied }, count) => make("li", {}, chip(name), make("spa
 const END_OF_TRY = { true: "✓ passed", false: "life lost" };
 
 const row = ({ step, level, practice, passed, profit, place, beaten }, open) =>
-  make("li", {}, make("button", { type: "button", class: "level", onclick: () => open(step) },
+  make("li", {}, make("button", { type: "button", class: "level a-try", onclick: () => open(step) },
     make("b", {}, `Level ${level}`, practice ? make("small", { class: "quiet" }, " practice") : null), make("b", { class: direction(profit) }, change(profit)),
     make("span", {}, `${PLACES[place - 1]}, beat ${beaten} of 4`), make("span", { class: "quiet" }, END_OF_TRY[passed]), make("span", { "aria-hidden": "true" }, "›")));
 

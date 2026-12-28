@@ -94,7 +94,8 @@ function evalRun({ games, shown, untrue }, place) {
 const evals = ({ coach: runs }) => make("section", { class: "proof", "aria-label": "LLM evals" },
   make("h3", {}, "LLM evals"),
   make("p", {}, make("strong", {}, whole(runs.reduce((sum, { games }) => sum + games, 0))), " held-out test cases for “Why did I lose?” ", make("b", {}, "All runs published.")),
-  make("ul", { class: "runs" }, runs.map(evalRun)));
+  make("ul", { class: "runs" }, runs.map(evalRun)),
+  make("p", { class: "quiet" }, "Run 4 is a new version for wrong Joker answers."));
 
 export function behindScreen({ pipeline: saved, live }) {
   return [
