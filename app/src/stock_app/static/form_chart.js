@@ -35,7 +35,7 @@ export function formChart({ line, marks }) {
   function draw() {
     const { createChart, AreaSeries } = window.LightweightCharts;
     const chart = createChart(box, {
-      autoSize: true, handleScroll: false, handleScale: false,
+      width: box.clientWidth, height: box.clientHeight, handleScroll: false, handleScale: false,
       layout: { background: { color: "transparent" }, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: "#1e2a4588" } },
       rightPriceScale: { visible: false, scaleMargins: { top: 0.1, bottom: 0.24 } },
@@ -48,17 +48,20 @@ export function formChart({ line, marks }) {
     });
     series.setData(line.map((value, at) => ({ time: at * DAY, value })));
     box.append(...dots, ...labels);
-    chart.timeScale().subscribeSizeChange(() => { chart.timeScale().fitContent(); requestAnimationFrame(() => place(chart, series)); });
-    chart.timeScale().fitContent();
-    requestAnimationFrame(() => place(chart, series));
-    return chart;
+    /** First the line, then the dots on it. */
+    function fit() {
+      chart.resize(box.clientWidth, box.clientHeight, true);
+      chart.timeScale().fitContent();
+      requestAnimationFrame(() => box.isConnected && place(chart, series));
+    }
+    return { fit, remove: () => chart.remove() };
   }
 
   // It can only draw on the page. A new screen takes the box away, so the chart goes too.
   let chart = null;
   const waiting = new ResizeObserver(() => {
-    if (box.isConnected && chart === null) chart = draw();
-    if (!box.isConnected && chart !== null) { chart.remove(); waiting.disconnect(); }
+    if (box.isConnected) (chart ??= draw()).fit();
+    else if (chart !== null) { chart.remove(); waiting.disconnect(); }
   });
   waiting.observe(box);
   return make("div", { class: "form-box" }, box,

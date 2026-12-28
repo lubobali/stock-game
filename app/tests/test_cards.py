@@ -296,3 +296,36 @@ def test_a_question_is_a_card_or_has_clues(
     assert isinstance(on_day_4(plain).question, Question)
     with pytest.raises(psycopg.errors.CheckViolation):
         market.execute(broken)
+
+
+def test_no_stock_shows_its_prices_on_any_day_with_a_question(
+    plain: Games, client: TestClient
+) -> None:
+    now = on_day_4(plain)
+    for day in (4, 11, 21):
+        while now.day < day:
+            now = plain.skip("ana", 1, now.day)
+        for slot in "ABCDE":
+            history = f"/api/history?step=1&day={day}&slot={slot}"
+            assert client.get(history).status_code == 409
+        now = plain.answer("ana", 1, day, now.question.answer)
+
+
+def test_the_day_never_stops_without_the_older_question(
+    plain: Games, market: psycopg.Connection
+) -> None:
+    """Four stocks never move, so two hints always fit to more than one. A card is still fair."""
+    market.execute("UPDATE market.level_clues SET risk = 100, high = 10000, activity = 100")
+    market.execute("UPDATE market.price_history SET cents = 10000")
+    market.execute(
+        "UPDATE market.price_history AS price SET cents = 9000 FROM market.levels AS level"
+        " JOIN market.level_prices AS today USING (version, level, slot)"
+        " WHERE (level.level, level.slot, today.day) = (1, 'A', 1)"
+        " AND price.stock = level.stock AND price.date < today.date - 9"
+    )
+    now = on_day_4(plain)
+    for _ in range(2):
+        assert card_of(now).answer == "A"
+        now = plain.answer("ana", 1, now.day, "A")
+        while not now.question and now.day < 11:
+            now = plain.skip("ana", 1, now.day)

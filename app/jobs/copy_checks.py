@@ -3,6 +3,8 @@
 from collections import defaultdict
 from collections.abc import Iterable
 
+from copy_cards import wrong_card
+
 # In this order they can be filled again: a day needs its level, and a level needs its player.
 TABLES = ("players", "level_starts", "days", "questions", "level_results")
 DAYS = 29  # Day 30 has no orders, so it is not saved.
@@ -98,6 +100,8 @@ def _check_questions(
         if sorted(asked) != [day for day in days if day <= today]:
             raise BadCopyError(f"level {level[2]} has questions on the days {sorted(asked)}")
         for day, question in asked.items():
+            if problem := wrong_card(question):
+                raise BadCopyError(f"the card of level {level[2]}, day {day} {problem}")
             right = question["given"] == question["answer"]
             if not right and day <= played[level]:
                 raise BadCopyError(f"level {level[2]} went on without the answer of day {day}")

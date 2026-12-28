@@ -166,9 +166,10 @@ WORDS: dict[Kind, Words] = {
     # The company is written in later.
     "diversification": Words(
         "Diversification",
-        "Imagine you own only 1 stock: **{company}**. You want to put your money in a "
-        "**different kind of business** too. Which stock is **NOT a good choice** for that?",
-        "Companies in the same business often have good and bad days together.",
+        "You own only **{company}**. Bad news hits its **whole industry**. "
+        "Which other stock here is **most likely to be hit too**?",
+        "Bad news can hurt many companies in the same industry. "
+        "Example: when fuel gets expensive, most airlines feel it.",
         (),
     ),
     "weekly return": Words(

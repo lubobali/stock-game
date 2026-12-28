@@ -76,6 +76,9 @@ def test_volatility() -> None:
     assert answers("volatility", five(A=day(10_170, 10_000, 10))) == []  # Only 1.7 times.
     two = five(A=day(10_400, 10_000, 10), B=day(10_360, 10_000, 10))
     assert answers("volatility", two) == []  # 4 times and 3.6 times: not clear.
+    # A moved 1% more than usual, and that is twice as much. B moved 2% more than usual: 1.4 times.
+    other = five(A=day(10_200, 10_000, 10), B=day(10_700, 10_000, 50))
+    assert answers("volatility", other) == []  # Both could be the biggest surprise.
 
 
 def moved(month: int, week: int) -> Past:
@@ -241,3 +244,18 @@ def test_the_words_of_the_card() -> None:
             assert bad not in words
         for column in columns:
             assert column.title.lower() not in hint.lower().split(". ")
+
+
+def test_the_words_after_the_answer_never_say_the_opposite() -> None:
+    """A fall of 0.04% is "0.0%", and then the Joker would say "did not change"."""
+    fell = past(100_000, week=100_100, last=(100_100, 99_900, 99_930, 99_960, 99_980, 100_000))
+    rest = {
+        slot: past(9_500, last=(10_000, 9_900, 9_800, 9_700, 9_600, 9_500), week=10_000)
+        for slot in "BCDE"
+    }
+    assert answers("weekly return", {"A": fell} | rest) == ["A"]
+    tiny = fell._replace(week=100_040, last=(100_040, *fell.last[1:]))
+    assert answers("weekly return", {"A": tiny} | rest) == []
+    climbs = past(100_000, week=99_000, month=99_000, year=99_000)
+    assert answers("uptrend", five(A=climbs)) == ["A"]
+    assert answers("uptrend", five(A=climbs._replace(month=99_960))) == []

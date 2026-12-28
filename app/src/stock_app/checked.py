@@ -22,21 +22,37 @@ DOWN = re.compile(
     re.IGNORECASE,
 )
 TIMES = {"today": "day", "day": "day", "week": "week", "month": "month", "year": "year"}
-FORBIDDEN = re.compile(
-    "buy(ing)?|sell(ing)?|hold|invest|should|must|shall|will|would|recommend|predict|likely"
-    "|probably|expect(ed)?|guarantee|always|never|again|tomorrow|future|safe|promise|avoid|advice"
-    "|tip|more|less|higher|lower|bigger|smaller|better|worse|than|above|faster|slower|calmer"
-    "|stronger|weaker|not|no|.*n't|half|doubled?|twice|tripled|percent|two|three|four|five|six"
-    "|seven|eight|nine|ten|hundred|thousand|dozen",
-    re.IGNORECASE,
-)
 # A sentence may begin with one of these words, or with one of our names.
 FIRST = re.compile(
     "in|after|the|that|this|it|both|then|over|during|your|you|on|now|like|back|at|but|and|today"
     "|here|for|with|when|from|while|its|there|also|similarly|just|as|so|of",
     re.IGNORECASE,
 )
-TEN_DAYS = re.compile(r"\b(?:10|ten)(?: trading)? days\b", re.IGNORECASE)
+# Besides the words above and the ones for up and down, only these. Everything else is refused: a
+# list of forbidden words would always miss one, like "a sure winner".
+KNOWN = re.compile(
+    "an?|almost|answer|are|around|because|before|below|bots?|bought|business|by|chose|company"
+    "|days?|did|does|each|earlier|example|first|had|has|highest|is|kind|looks?|looked|lot|lowest"
+    "|money|months?|most|moved?|moves|moving|much|normal|old|or|past|picked|prices?|s|said|same"
+    "|similar|stocks?|times?|traded|trading|usual|usually|was|weeks?|were|which|years?",
+    re.IGNORECASE,
+)
+# "Right" and "moment" are words of advice too, so they are only allowed here. <1> is a name.
+FIXED = re.compile(
+    r"\b(the )?(right|correct) (answer|stock) was <\d+>|\b(a|the|this) similar moment was <\d+>",
+    re.IGNORECASE,
+)
+# Good words can still make advice, like "your money is in Ford". So every sentence has a number
+# that was checked, or it is one of these. "Then" is one of the phrases.
+NO_NUMBER = re.compile(
+    r"you (said|chose|picked) <\d+>( but)?|the old example is <\d+> in then|in then"
+    r"|<\d+> looked similar in then|you bought (it|<\d+>) (first )?(on )?then"
+    r"|(of your stocks )?you had the most money in <\d+>"
+    r"|<\d+> and <\d+> are in the same business"
+    r"|<\d+> was almost at its lowest price of a year|then",
+    re.IGNORECASE,
+)
+TEN_DAYS = re.compile(r"\b(?:next )?(?:10|ten)(?: trading)? days\b", re.IGNORECASE)
 ENDS = {".", "!", "?", ";"}
 TOKEN = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?|<\d+>|<T>|[A-Za-z]+(?:'[a-z]+)?|[.!?;](?=\s|$)")
 
@@ -84,6 +100,7 @@ def problem(
         _words(tokens)
         or _numbers(tokens, facts, owners, must_tell)
         or ("missing" if missing else None)
+        or ("empty words" if any(map(_says_nothing, _sentences(tokens))) else None)
     )
 
 
@@ -96,14 +113,25 @@ def _plain(text: str) -> str:
 
 def _words(tokens: Sequence[str]) -> str | None:
     begins = True
-    for token in tokens:
+    for token in TOKEN.findall(FIXED.sub("the answer", " ".join(tokens))):
         if token[0].isalpha():
-            if FORBIDDEN.fullmatch(token):
-                return "word"
             if token[0].isupper() and not (begins and FIRST.fullmatch(token)):
-                return "name"
+                return "word" if FIRST.fullmatch(token) else "name"
+            if not any(words.fullmatch(token) for words in (FIRST, KNOWN, UP, DOWN)):
+                return "word"
         begins = token in ENDS
     return None
+
+
+def _sentences(tokens: Sequence[str]) -> list[str]:
+    """Without the fixed words, which are always allowed."""
+    return re.split(r" ?[.!?;] ?", FIXED.sub("", " ".join(tokens)))
+
+
+def _says_nothing(sentence: str) -> bool:
+    """No number, and none of the sentences that need no number."""
+    words = sentence.strip()
+    return bool(words) and not re.search(r"(?<!<)\b\d", words) and not NO_NUMBER.fullmatch(words)
 
 
 def _numbers(

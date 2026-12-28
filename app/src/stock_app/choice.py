@@ -21,17 +21,21 @@ def choose(
     before: Mapping[str, int],
     stage: int,
     pick: Callable[[int], int],
+    older: bool = True,
 ) -> Card | None:
     """`here` and `before` count the questions of this game and of the older ones, by kind.
 
     `pick` chooses by chance: from 0 up to the number it gets. None: it is the turn of the older
-    question. If it was seen as often as a new one, the new one comes.
+    question. If it was seen as often as a new one, the new one comes. `older` is False if that
+    question is not possible today.
     """
-    cards: dict[str, list[Card]] = {TWO_HINTS: []}
+    cards: dict[str, list[Card]] = {TWO_HINTS: []} if older else {}
     for card in fair:
         if stage >= FROM_LEVEL.get(card.kind, 1) and not here.get(TWINS.get(card.kind, "")):
             cards.setdefault(_type(card.kind), []).append(card)
     now, old = _by_type(here), _by_type(before)
+    if not cards:
+        return None
     least = min((now[name], old[name]) for name in cards)
     turn = [name for name in cards if cards[name] and (now[name], old[name]) == least]
     if not turn:

@@ -43,7 +43,8 @@ def explain_example(
     page = Page(pool, player, now, day, "example")
     if not page.claim():
         saved = page.saved()
-        return Explained(text=saved[0] if saved else None)
+        # The check may be stricter now than on the day when this text was written.
+        return Explained(text=saved[0] if saved and check(saved[0], moment) is None else None)
     text, wrong, seconds = write(ai, moment)
     page.save(text, wrong, seconds)
     return Explained(text=None if wrong else text)

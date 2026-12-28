@@ -4,7 +4,7 @@ from itertools import pairwise
 
 import psycopg
 from clicks import IPHONE, SMALL_PHONE, Open
-from playwright.sync_api import expect
+from playwright.sync_api import Route, expect
 
 from stock_app.game import Games
 from stock_app.market import open_levels
@@ -66,4 +66,19 @@ def test_on_the_smallest_phone_nothing_overlaps(open_game: Open) -> None:
     flag, sign = (page.locator(x).bounding_box() for x in (".subtitle img", ".sign"))
     assert flag["x"] >= sign["x"] + 10
     for number in page.locator(".really li b").all():
+        assert number.evaluate("one => one.scrollWidth <= one.clientWidth")
+
+
+def test_the_scoreboard_has_place_for_30_sets(open_game: Open) -> None:
+    page = open_game(SMALL_PHONE)
+
+    def bigger(route: Route) -> None:
+        state = route.fetch().json()
+        route.fulfill(json=state | {"answers": 3_480, "bot_games": 120, "stocks": 75})
+
+    page.route("**/api/state", bigger)
+    page.reload()
+    numbers = page.locator(".really li b")
+    expect(numbers).to_have_text(["120", "3,480", "0"])
+    for number in numbers.all():
         assert number.evaluate("one => one.scrollWidth <= one.clientWidth")

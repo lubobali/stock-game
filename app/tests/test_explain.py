@@ -78,7 +78,7 @@ def test_a_good_text_is_shown_and_asked_once(
 @pytest.mark.parametrize(
     ("answer", "why"),
     [
-        (says("Buy it now."), "word"),
+        (says("Now buy it."), "word"),
         (says(None), "empty"),
         (says(["a list"]), "empty"),
         (lambda: Reply(None, "busy", 0), "busy"),
@@ -160,3 +160,12 @@ def test_the_ai_knows_only_the_example(moment: Moment) -> None:
     assert "2020" not in text
     assert "$" not in text
     assert len(text) < 450
+
+
+def test_an_old_text_must_pass_the_check_of_today(
+    client: Callable[[Ai], TestClient], moment: Moment, market: psycopg.Connection
+) -> None:
+    page = client(MadeUpAi(says(good(moment))))
+    page.post("/api/explain", json=ASKED)
+    market.execute("UPDATE game.ai_texts SET answer = answer || ' It is a sure winner.'")
+    assert page.post("/api/explain", json=ASKED).json() == {"text": None}

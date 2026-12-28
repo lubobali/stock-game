@@ -85,7 +85,10 @@ def coach(pool: ConnectionPool, ai: Ai, player: str, now: Position) -> Coached:
     page = Page(pool, player, now, now.day, "coach")
     if not page.claim():
         saved = page.saved()
-        return Coached(text=saved[0], ai=True, steps=saved[1]) if saved else _own(story)
+        # The check may be stricter now than on the day when this text was written.
+        if saved is None or check(saved[0], story):
+            return _own(story)
+        return Coached(text=saved[0], ai=True, steps=saved[1])
     text, wrong, seconds = write(ai, story)
     page.save(text, wrong, seconds)
     return _own(story) if wrong or text is None else Coached(text=text, ai=True, steps=[])

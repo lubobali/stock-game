@@ -67,6 +67,11 @@ def test_all_others_come_from_level_1() -> None:
     assert kinds_of(cards(*easy), {}, stage=1) == set(easy)
 
 
+@pytest.mark.parametrize("stage", [3, 4, 5])
+def test_every_kind_can_come_in_every_later_level(stage: int) -> None:
+    assert kinds_of(cards(*ALL), {}, stage=stage) == set(ALL)
+
+
 def test_the_bounce_and_the_pullback_are_one_type() -> None:
     fair = cards("bounce", "pullback", "uptrend")
     assert kinds_of(fair, {"bounce": 1, TWO_HINTS: 1}) == {"uptrend"}
@@ -120,3 +125,12 @@ def test_long_games_have_many_types() -> None:
         assert len(here) >= 7
         assert max(here.values()) <= 4
         assert not {"bounce", "pullback"} <= set(here)
+
+
+def test_without_the_older_question_a_new_one_comes_again() -> None:
+    fair = cards("uptrend")
+    assert choose(fair, {"uptrend": 1}, {}, 1, first) is None
+    card = choose(fair, {"uptrend": 1}, {}, 1, first, older=False)
+    assert card
+    assert card.kind == "uptrend"
+    assert choose([], {}, {}, 1, first, older=False) is None

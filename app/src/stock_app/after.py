@@ -23,7 +23,7 @@ TERMS: dict[Kind, str] = {
     "If this stock falls, it hurts the most.",
     "52-week low": "The **52-week low** is the lowest price of the last 12 months.",
     "diversification": "**Diversification** is money in different kinds of business. "
-    "Then one bad day does not hit all of it.",
+    "It can lower the risk, but all of them can still fall on the same day.",
     "weekly return": "**Weekly return** is how much a price changed in one week, "
     "all small and big steps together.",
 }

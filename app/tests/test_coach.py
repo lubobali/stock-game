@@ -177,3 +177,14 @@ def test_only_my_own_lost_try(
     assert client(ai).post("/api/coach", json={"step": 2}).status_code == 200
     other = {"Sec-Fetch-Site": "cross-site"}
     assert client(ai).post("/api/coach", json={"step": 2}, headers=other).status_code == 403
+
+
+def test_an_old_text_must_pass_the_check_of_today(
+    play: Play, client: Callable[..., TestClient], market: psycopg.Connection
+) -> None:
+    story = play(13)
+    page = client(MadeUpAi(good(story)))
+    assert page.post("/api/coach", json={"step": 1}).json()["ai"]
+    market.execute("UPDATE game.ai_texts SET answer = answer || ' You can count on a profit.'")
+    answer = page.post("/api/coach", json={"step": 1}).json()
+    assert answer == {"text": story.text, "ai": False, "steps": []}

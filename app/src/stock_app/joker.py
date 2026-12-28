@@ -77,7 +77,11 @@ def ask_today(
     if now.day not in now.joker_days:
         return now
     here, before, used = _asked(connection, player, now.game)
-    question = _card(connection, now, here, before, pick) or _two_hints(connection, now, used, pick)
+    question = (
+        _card(connection, now, here, before, pick)
+        or _two_hints(connection, now, used, pick)
+        or _card(connection, now, here, before, pick, older=False)
+    )
     if question is None:
         raise LookupError(f"level {now.level} has no question on day {now.day}")
     where = [player, now.game, now.level, now.day]
@@ -105,6 +109,7 @@ def _card(
     here: Counter[str],
     before: Counter[str],
     pick: Callable[[int], int],
+    older: bool = True,
 ) -> Question | None:
     if now.rules < CARDS:
         return None
@@ -112,7 +117,7 @@ def _card(
     mine = {slot: now.portfolio.shares(slot) for slot in now.rows}
     stocks = read_past(connection, prices, now.level, now.day)
     fair = possible(stocks, mine, read_names(connection, prices))
-    card = choose(fair, here, before, now.stage, pick)
+    card = choose(fair, here, before, now.stage, pick, older)
     return Question(card.kind, (), card.answer, card) if card else None
 
 

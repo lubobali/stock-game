@@ -67,7 +67,8 @@ def test_good_texts(text: str) -> None:
         (GOOD + " It will rise.", "word"),
         (GOOD + " It fell less than 3M.", "word"),
         (GOOD + " Now sell.", "word"),
-        (GOOD + " 3M looks ready to climb.", "direction"),
+        (GOOD + " 3M looks ready to climb.", "word"),
+        (GOOD + " 3M climbs.", "direction"),
         ("Old Mill fell 2.1% that week, and 3M fell 2.3% this week.", "missing"),
         (GOOD.replace(" in the 10 days after", ""), "number"),
         ("It rose 3.1% in the 10 days after.", "number"),  # Which stock?
@@ -120,3 +121,63 @@ def test_the_same_number_twice_needs_the_right_time() -> None:
     wrong = "Old Mill rose 2.0% that week. Old Mill fell 2.0% in the 10 days after."
     assert problem(good, facts) is None
     assert problem(wrong, facts) == "number"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "It is a sure winner.",
+        "You can count on a profit.",
+        "Your money is in good hands with it.",
+        "3M is a great stock.",
+        "Your turn to own it.",
+        "This stock is ready.",
+        "Now put all your money in 3M.",
+    ],
+)
+def test_only_words_that_we_know_are_allowed(bad: str) -> None:
+    """A list of bad words always misses one. So there is a list of the good ones."""
+    assert check(f"{GOOD} {bad}") == "word"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "This is the right stock for you.",
+        "Now is the right time.",
+        "3M is the correct stock.",
+        "Your money is in 3M.",
+        "The bots bought 3M.",
+        "That is a lot of money.",
+        "You said 3M, and the right answer is now 3M.",
+    ],
+)
+def test_a_sentence_without_a_checked_number_is_refused(bad: str) -> None:
+    """Good words can also make advice. Only a few fixed sentences need no number."""
+    assert check(f"{GOOD} {bad}") is not None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "3M fell 2.3% this week, so it is right for you.",
+        "3M fell 2.3% this week, so now is the right time.",
+        "3M fell 2.3% this week and it is the correct stock.",
+        "3M fell 2.3% this week, and next is your moment.",
+    ],
+)
+def test_a_number_does_not_make_advice_good(bad: str) -> None:
+    assert check(f"{GOOD} {bad}") is not None
+
+
+@pytest.mark.parametrize(
+    "fine",
+    [
+        "You said 3M, but the right answer was Old Mill.",
+        "You said 3M, right answer was Old Mill.",
+        "You chose 3M but the correct stock was Old Mill.",
+        "The old example is Old Mill in May 2018.",
+    ],
+)
+def test_the_fixed_sentences_need_no_number(fine: str) -> None:
+    assert check(f"{fine} {GOOD}") is None

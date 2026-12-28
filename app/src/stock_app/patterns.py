@@ -116,6 +116,10 @@ def _volatility(stocks: Stocks) -> Card | None:
     answer, best, second = _ahead(times)
     if best < SURPRISE or best - second < MORE:
         return None
+    # A player may also count the points above the usual move. Both ways must find the same stock.
+    points = {slot: abs(today) - calm for slot, (today, calm) in cells.items()}
+    if _only({slot: more == max(points.values()) for slot, more in points.items()}) != answer:
+        return None
     trap = not _is_highest(answer, {slot: abs(today) for slot, (today, _) in cells.items()})
     return _card("volatility", cells, answer, trap)
 
@@ -144,6 +148,8 @@ def _uptrend(stocks: Stocks) -> Card | None:
         return None
     cells = {slot: (one.year, one.month, one.week, one.now) for slot, one in stocks.items()}
     answer = _only({slot: now > max(before) for slot, (*before, now) in cells.items()})
+    if answer and not all(percent(before, cells[answer][-1]) for before in cells[answer][:-1]):
+        return None  # The words after the answer would say "did not change".
     trap = bool(answer) and not _is_highest(answer, {s: one.now for s, one in stocks.items()})
     return _card("uptrend", cells, answer, trap)
 
@@ -186,6 +192,8 @@ def _weekly_return(stocks: Stocks) -> Card | None:
     cells = {slot: (steps[slot], one.week, one.now) for slot, one in stocks.items()}
     most = {slot: sum(row) > 0 for slot, row in steps.items()}
     answer = _only({slot: most[slot] and one.now < one.week for slot, one in stocks.items()})
+    if answer and not percent(stocks[answer].week, stocks[answer].now):
+        return None  # The words after the answer would say "did not change".
     card = _card("weekly return", cells, answer, trap=sum(most.values()) > 1)
     return card and card._replace(moves=moves)
 
