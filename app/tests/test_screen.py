@@ -205,15 +205,18 @@ def test_every_ai_has_its_logo(open_game: Open) -> None:
 def test_no_two_light_bulbs_touch(open_game: Open, width: int) -> None:
     page = open_game()
     page.set_viewport_size({"width": width, "height": 1000})
-    page.wait_for_function(
-        """() => {
-          const line = document.querySelector(".bulbs rect");
-          const gap = parseFloat(getComputedStyle(line).strokeDasharray.split(",")[1]);
-          const bulbs = line.getTotalLength() / gap;
-          return gap > 15 && Math.abs(bulbs - Math.round(bulbs)) < 0.02;
-        }""",
-        timeout=3000,
-    )
+    fits = """() => {
+      const line = document.querySelector(".bulbs rect");
+      const gap = parseFloat(getComputedStyle(line).strokeDasharray.split(",")[1]);
+      const bulbs = line.getTotalLength() / gap;
+      return gap > 15 && Math.abs(bulbs - Math.round(bulbs)) < 0.02;
+    }"""
+    # Not wait_for_function: the page forbids code from outside, so it fails if it must look twice.
+    for _ in range(30):
+        if page.evaluate(fits):
+            break
+        page.wait_for_timeout(100)
+    assert page.evaluate(fits)
 
 
 @FONTS

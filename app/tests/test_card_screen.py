@@ -1,5 +1,7 @@
 """The ten new questions in a real browser, on phones and on a computer."""
 
+import re
+
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
@@ -51,6 +53,11 @@ def name(slot: str) -> str:
     return NAMES["ABCDE".index(slot)]
 
 
+def chart_is_drawn(page: Page) -> None:
+    """The first date is placed last. The page allows no code from outside, so we only look."""
+    expect(page.locator(".when").first).to_have_attribute("style", re.compile("left"))
+
+
 def answer(page: Page, slot: str) -> None:
     page.locator(".row.answer", has_text=name(slot)).click()
     click(page, f"Answer: {name(slot)}")
@@ -96,7 +103,7 @@ def test_the_chart_has_three_dots_and_no_price(
     )
     expect(chart.locator(".mark")).to_have_count(3)
     expect(chart).not_to_contain_text("$")
-    page.wait_for_function("document.querySelectorAll('.when')[2].style.left !== ''")
+    chart_is_drawn(page)
     left, middle, right = (one.bounding_box() for one in chart.locator(".when").all())
     around = chart.bounding_box()
     assert around["x"] <= left["x"]
@@ -110,7 +117,7 @@ def test_the_chart_never_covers_the_button(
 ) -> None:
     ask(site, market, "price chart")
     page = open_game(SMALL_PHONE)
-    page.wait_for_function("document.querySelectorAll('.when')[2].style.left !== ''")
+    chart_is_drawn(page)
     over = """() => {
         const button = document.querySelector("#buttons").getBoundingClientRect();
         const label = document.querySelector(".when").getBoundingClientRect();
