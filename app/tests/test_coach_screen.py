@@ -7,8 +7,7 @@ from playwright.sync_api import Page, Route, expect
 from psycopg_pool import ConnectionPool
 
 from stock_app.game import Games
-from stock_app.review import read_review
-from stock_app.talk import own_words
+from stock_app.why_wrong import read_why_wrong
 
 
 @pytest.fixture
@@ -36,10 +35,9 @@ def test_our_own_answer(
     lose(page)
     coach = page.get_by_role("region", name="The coach")
     click(page, "Why did I lose?")
-    review = read_review(market, me(games), "question", 1)
-    expect(coach).to_contain_text(own_words(review))
-    expect(coach).to_contain_text("The wrong answer cost you a life.")
-    expect(coach).to_contain_text("You said Harbor Coffee, but the right answer was")
+    why = read_why_wrong(market, me(games))
+    expect(coach).to_contain_text(why.text)
+    expect(coach).to_contain_text(f"Tip: {why.tip}")
     expect(coach).not_to_contain_text("Written by AI")
     expect(coach.get_by_role("button")).to_be_disabled()
     expect(coach.locator(".says-it")).to_be_in_viewport(ratio=0.5)
@@ -81,7 +79,8 @@ def test_after_an_error_i_can_ask_again(open_game: Open) -> None:
     expect(page.get_by_text("No answer now. Please ask again.")).to_be_visible()
     page.unroute("**/api/coach")
     click(page, "Why did I lose?")
-    expect(page.get_by_text("You said Harbor Coffee")).to_have_count(2)  # The page and the coach
+    expect(page.get_by_text("You said Harbor Coffee")).to_have_count(1)
+    expect(page.locator(".says-it")).to_contain_text("Tip: ")
     expect(page.locator("#message")).to_be_hidden()
 
 

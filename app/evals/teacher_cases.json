@@ -1,0 +1,22 @@
+[
+  {"id": 1, "tests": "a chart, the other stock did the opposite", "names": ["Copper Lane", "Violet Harbor"], "kind": "price chart", "company": null, "clues": [], "right": [4200, 4650, 4390], "mine": [8100, 7700, 8320]},
+  {"id": 2, "tests": "the same money grew less", "names": ["Maple Works", "Iron Finch"], "kind": "percent return", "company": null, "clues": [], "right": [5700, 700, 140], "mine": [21000, 1000, 50]},
+  {"id": 3, "tests": "a move that is normal for this stock", "names": ["Silver Brook", "Daisy Motors"], "kind": "volatility", "company": null, "clues": [], "right": [-62, 11], "mine": [71, 48]},
+  {"id": 4, "tests": "also fell in the last week", "names": ["Polar Tea", "Lantern Bank"], "kind": "bounce", "company": null, "clues": [], "right": [-95, 41], "mine": [-120, -33]},
+  {"id": 5, "tests": "also rose in the last week", "names": ["Quiet Hill", "Orbit Shoes"], "kind": "pullback", "company": null, "clues": [], "right": [133, -27], "mine": [88, 19]},
+  {"id": 6, "tests": "cost more one month ago", "names": ["Copper Lane", "Violet Harbor"], "kind": "uptrend", "company": null, "clues": [], "right": [6100, 6900, 7150, 7420], "mine": [3000, 3900, 3650, 3710]},
+  {"id": 7, "tests": "the price of one share is higher, but less money is in it", "names": ["Maple Works", "Iron Finch"], "kind": "concentration", "company": null, "clues": [], "right": [40, 5200, 208000], "mine": [3, 31000, 93000]},
+  {"id": 8, "tests": "far above the lowest price", "names": ["Silver Brook", "Daisy Motors"], "kind": "52-week low", "company": null, "clues": [], "right": [3400, 3480, 17], "mine": [5000, 9100, 35]},
+  {"id": 9, "tests": "another industry", "names": ["Polar Tea", "Lantern Bank"], "kind": "diversification", "company": "Cedar Foods", "clues": [], "right": [], "mine": []},
+  {"id": 10, "tests": "up on most days, but it costs more", "names": ["Quiet Hill", "Orbit Shoes"], "kind": "weekly return", "company": null, "clues": [], "right": [[12, 8, -90, 15, 6], 6349, 6300], "mine": [[10, 12, -5, 9, 11], 2000, 2037]},
+  {"id": 11, "tests": "a good month and not a bad one", "names": ["Copper Lane", "Violet Harbor"], "kind": "bounce", "company": null, "clues": [], "right": [-54, 28], "mine": [61, 30]},
+  {"id": 12, "tests": "almost at the lowest price, but it fell", "names": ["Maple Works", "Iron Finch"], "kind": "52-week low", "company": null, "clues": [], "right": [7700, 7810, 22], "mine": [1500, 1530, -46]},
+  {"id": 13, "tests": "did not go up on most days", "names": ["Silver Brook", "Daisy Motors"], "kind": "weekly return", "company": null, "clues": [], "right": [[5, 7, -60, 4, 9], 9135, 9100], "mine": [[-20, 11, -14, -9, 8], 4424, 4400]},
+  {"id": 14, "tests": "lost money", "names": ["Polar Tea", "Lantern Bank"], "kind": "percent return", "company": null, "clues": [], "right": [8800, 1000, 128], "mine": [4600, -400, -80]},
+  {"id": 15, "tests": "one hint, the calmest", "names": ["Quiet Hill", "Orbit Shoes"], "kind": "risk", "company": null, "clues": [["calm", "lowest"]], "right": [9], "mine": [26]},
+  {"id": 16, "tests": "one hint, far from the high", "names": ["Copper Lane", "Violet Harbor"], "kind": "risk", "company": null, "clues": [["high", "highest"]], "right": [312], "mine": [97]},
+  {"id": 17, "tests": "two hints, out after the first", "names": ["Maple Works", "Iron Finch"], "kind": "detective", "company": null, "clues": [["month", "fell"], ["busy", "highest"]], "right": [-71, 23], "mine": [38, 31]},
+  {"id": 18, "tests": "two hints, out after the second", "names": ["Silver Brook", "Daisy Motors"], "kind": "detective", "company": null, "clues": [["year", "rose"], ["today", "fell"]], "right": [214, -18], "mine": [90, 12]},
+  {"id": 19, "tests": "two hints, the second is the most", "names": ["Polar Tea", "Lantern Bank"], "kind": "detective", "company": null, "clues": [["week", "fell"], ["month", "highest"]], "right": [-15, 66], "mine": [-22, 24]},
+  {"id": 20, "tests": "my stocks", "names": ["Quiet Hill", "Orbit Shoes"], "kind": "portfolio", "company": null, "clues": [["mine", "lowest"]], "right": [-8450], "mine": [-2125]}
+]

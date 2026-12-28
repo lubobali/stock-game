@@ -22,6 +22,7 @@ export function coachBox(ask) {
       answer.replaceChildren(
         make("ul", { class: "steps quiet" }, found.steps.map((step) => make("li", {}, make("b", { class: "up" }, "✓ "), STEPS[step]))),
         make("div", { class: "says-it" }, joker(44), make("div", { class: "bubble" }, make("p", {}, found.text),
+          found.tip ? make("p", { class: "tip" }, make("b", {}, "Tip: "), found.tip) : null,
           found.ai ? make("p", { class: "quiet small" }, CHECKED) : null)));
       answer.scrollIntoView({ block: "center" });
     },

@@ -8,4 +8,4 @@
 .steps:empty { display: none; }
 .says-it { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: start; gap: 10px; }
 .says-it .bubble { background: #1b1508; border: 1.5px solid var(--gold); border-top-left-radius: 4px; line-height: 1.4; }
-.says-it .small { margin-top: 6px; }
+.says-it .small, .says-it .tip { margin-top: 6px; }

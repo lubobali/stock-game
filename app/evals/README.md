@@ -98,3 +98,18 @@ Read by the builder (Claude), not only by the check:
 goals were missed. The owner decided it knowing this: if there is no good text of the AI, the player
 reads our own sentences. They come from the same facts of the real game, and `tests/test_talk.py`
 checks them for all 60 cases.
+
+# The teacher: why was the answer to the Joker wrong?
+
+After a wrong answer the AI now hears the question and the real reason. It writes keys, and our code
+writes the true pieces with their numbers in. A check reads every word between them.
+
+20 new cases (`teacher_cases.json`), all made up: 14 questions with a card and 6 with hints. They
+were written and locked before the AI saw any of them. The goals, also written before the run:
+
+- Shown texts that are not true: 0. With one, the AI stays off here.
+- The real reason is in every shown text.
+- The text of the AI is shown: at least 17 of 20.
+- Middle time: below 3 s.
+
+One run. Nothing is asked again, and every answer is saved in `teacher_answers.jsonl`.

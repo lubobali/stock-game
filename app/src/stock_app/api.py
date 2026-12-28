@@ -21,6 +21,7 @@ from stock_app.saves import all_ended, ended_levels
 from stock_app.scores import Scores, show_scores
 from stock_app.state import State, show_state
 from stock_app.talk import Coached, explain_loss
+from stock_app.why_lost import explain_answer
 
 # False: the player always reads our own sentences, from the same facts of the whole level.
 # On since run 3, where none of the shown texts of the AI was untrue (evals/README.md).
@@ -137,7 +138,7 @@ def game_requests(
                     return show_result(connection, done, ended)
         raise HTTPException(404, "This level is not finished.")
 
-    @router.post("/coach", dependencies=ours)
+    @router.post("/coach", dependencies=ours, response_model_exclude_none=True)
     def why_did_i_lose(asked: Start, player: Player) -> Coached:
         """Only for an own try that is over and cost a life."""
         for done in games.levels(player, asked.game):
@@ -145,7 +146,10 @@ def game_requests(
                 with pool.connection() as connection:
                     ended = ended_levels(connection, player, asked.game, asked.step)
                 if ended[-1].passed is False:
-                    return explain_loss(pool, ai if COACH_AI else None, player, done, ended[-1].why)
+                    coach, why = ai if COACH_AI else None, ended[-1].why
+                    if why == "question":
+                        return explain_answer(pool, coach, player, done)
+                    return explain_loss(pool, coach, player, done, why)
         raise HTTPException(404, "No life was lost here.")
 
     @router.get("/behind")

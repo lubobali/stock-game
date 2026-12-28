@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 
 from stock_app.joker import Missed, OneClue
-from stock_app.why_parts import Number, WhyWrong
+from stock_app.why_parts import Fact, WhyWrong
 from stock_app.why_tips import HINT_TIPS, MOVE_TIP, TWO_TIP
 from stock_app.words import dollars, percent
 
@@ -33,9 +33,9 @@ MOST = {
 }
 # These never fall or rise.
 SIZES = {
-    "calm": "how much {} moved on a normal day",
-    "high": "how far {} was below its yearly high",
-    "busy": "how many times as much as usual {} was traded today",
+    "calm": "moved {} on a normal day",
+    "high": "was {} below its yearly high",
+    "busy": "was traded {} times as much as usual",
 }
 
 
@@ -50,25 +50,20 @@ def why_hints(missed: Missed, names: Mapping[str, str]) -> WhyWrong:
     ]
     at = misses[0] if misses else len(clues) - 1
     clue = clues[at]
-    values = [missed.numbers[slot][at] for slot in slots]
-    lead = [f"Both {_did(one)}." for one in clues[:at]]
-    numbers = [
-        _number(key, clue.number, value, name)
-        for key, value, name in zip(("A1", "B1"), values, (right, given), strict=True)
-        if value or (value == 0 and clue.number in SIZES)
+    facts = [
+        _fact(key, clue.number, missed.numbers[slot][at])
+        for key, slot in zip(("A1", "B1"), slots, strict=True)
     ]
+    because = [f"Both {_did(one)}." for one in clues[:at]]
+    own = [*because]
     if misses:
-        no = f"{given} does not fit, because it"
-        end = f"{no} {_said(clue.number, values[1], '{B1}')}."
-        because = [*lead, f"{right} {_did(clue)}, but {given} did not."]
-        own = [*lead, f"{right} {_said(clue.number, values[0], '{A1}')}.", end]
+        because.append(f"{right} {_did(clue)}, but {given} did not.")
+        own.append(f"{right} {{A1}}. {given} does not fit, because it {{B1}}.")
     else:
-        because = [*lead, f"Of the possible stocks, {right} {_did(clue)}."]
-        own = [*lead, _both(clue, values, right, given)]
-        if values[1] is not None:
-            own.append(f"So {right} {_did(clue)}.")
+        because.append(f"Of the possible stocks, {right} {_did(clue)}.")
+        own.append(f"{right} {{A1}}, and {given} {{B1}}. So {right} {_did(clue)}.")
     tip = TWO_TIP if len(clues) > 1 else HINT_TIPS.get(clue.number, MOVE_TIP)
-    return WhyWrong(_question(missed), right, given, numbers, because, " ".join(own), tip)
+    return WhyWrong(_question(missed), right, given, facts, because, " ".join(own), tip)
 
 
 def _is_most(clue: OneClue) -> bool:
@@ -110,40 +105,16 @@ def _way(clue: OneClue, time: str) -> str:
     return f"{clue.look} {time}"
 
 
-def _number(key: str, kind: str, value: int, name: str) -> Number:
-    way = (value > 0) - (value < 0)
-    if kind == "mine":
-        verb = "made" if way > 0 else "cost"
-        return Number(key, dollars(value), f"how much {name} {verb} you today", way, True)
-    if kind in SPAN:
-        verb = "rose" if way > 0 else "fell"
-        return Number(key, percent(value), f"how much {name} {verb} {SPAN[kind]}", way, True)
-    size = f"{value / 10:.1f}" if kind == "busy" else percent(value)
-    return Number(key, size, SIZES[kind].format(name), 0, True)
-
-
-def _said(kind: str, value: int | None, key: str) -> str:
-    """What one stock did, with the key of its number."""
-    if kind == "mine":
-        return f"{'cost' if value < 0 else 'made'} you {key} today"
+def _fact(key: str, kind: str, value: int | None) -> Fact:
+    if value is None:
+        return Fact(key, "was not one of your stocks", (), True)
+    if kind in SIZES:
+        size = f"{value / 10:.1f}" if kind == "busy" else percent(value)
+        return Fact(key, SIZES[kind], (size,), True)
     if value == 0:
-        return f"did not change {SPAN[kind]}"
-    return f"{'fell' if value < 0 else 'rose'} {key} {SPAN[kind]}"
-
-
-def _both(clue: OneClue, values: list[int | None], right: str, given: str) -> str:
-    """Both stocks in one sentence, so that the player can compare them."""
-    kind = clue.number
-    if kind == "calm":
-        return f"{right} moved {{A1}} on a normal day, and {given} {{B1}}."
-    if kind == "high":
-        return f"{right} was {{A1}} below its yearly high, and {given} {{B1}}."
-    if kind == "busy":
-        return f"{right} was traded {{A1}} times as much as usual, and {given} {{B1}} times."
-    mine = _said(kind, values[0], "{A1}")
-    if values[1] is None:
-        return f"{right} {mine}. You had no shares of {given}."
-    if values[1] == 0:
-        return f"{right} {mine}, and {given} did not change."
-    other = _said(kind, values[1], "{B1}").removesuffix(f" {SPAN.get(kind, 'today')}")
-    return f"{right} {mine}, and {given} {other}."
+        return Fact(key, f"did not change {SPAN.get(kind, 'today')}", (), True)
+    if kind == "mine":
+        verb = "made" if value > 0 else "cost"
+        return Fact(key, f"{verb} you {{}} today", (dollars(value),), True)
+    verb = "rose" if value > 0 else "fell"
+    return Fact(key, f"{verb} {{}} {SPAN[kind]}", (percent(value),), True)

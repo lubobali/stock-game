@@ -67,6 +67,7 @@ class Coached(Strict):
     text: str
     ai: bool
     steps: list[str]
+    tip: str | None = None
 
 
 def told(review: Review) -> str:
