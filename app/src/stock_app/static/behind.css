@@ -1,0 +1,99 @@
+/* Behind the game: the architecture as one picture. A phone shows it from top to bottom. */
+.built-on { text-align: center; font-weight: 700; color: #cbd5e1; }
+.built-on img { width: 24px; height: 24px; margin-right: 6px; vertical-align: -5px; }
+.map { display: grid; gap: 14px; margin-top: 14px; }
+.zone { --tone: var(--light); padding: 12px; background: #0d1530cc; border: 1.5px solid color-mix(in srgb, var(--tone) 55%, transparent); border-radius: 18px; }
+.zone h3 { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; line-height: 24px; font-size: 17px; font-weight: 900; }
+.zone-name { display: flex; flex: 1; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; min-width: 0; }
+.zone h3 small { font-size: 12px; font-weight: 700; color: var(--tone); }
+.zone-number { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; font-size: 13px; color: #0a0e1a; background: var(--tone); }
+.zone-bots { --tone: #d79bff; }
+.zone-serve { --tone: #5fd4ff; }
+.zone-rag { --tone: var(--gold); }
+.zone-coach { --tone: var(--up); }
+.box-of { --ink: var(--tone); }
+.bronze { --ink: #e39a5c; }
+.silver { --ink: #cfd8e6; }
+.gold { --ink: var(--gold); }
+.gate { --ink: var(--up); }
+.box { display: grid; grid-template-columns: 44px 1fr; align-items: center; column-gap: 10px; padding: 8px 10px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--ink) 60%, transparent); border-radius: 12px; }
+.box b { font-size: 15px; line-height: 1.15; }
+.box-text { font-size: 12.5px; line-height: 1.25; color: #b6c2d6; }
+.icon, .logos { grid-row: span 2; justify-self: center; }
+.icon { width: 32px; height: 32px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.logos { display: grid; grid-template-columns: repeat(2, 19px); gap: 3px; }
+.logos img { width: 19px; height: 19px; padding: 2px; border-radius: 50%; background: #fff; }
+/* A wire: the dots run to its arrow */
+.wire, .link { position: relative; display: block; height: 26px; }
+.wire::before, .link::before { content: ""; position: absolute; left: 31px; top: 2px; bottom: 7px; width: 2px; background: repeating-linear-gradient(var(--run, var(--light)) 0 5px, transparent 5px 9px); animation: run-down 0.7s linear infinite; }
+.wire::after, .link::after { content: ""; position: absolute; left: 27px; bottom: 1px; border: 5px solid transparent; border-top: 7px solid var(--run, var(--light)); border-bottom: 0; }
+.wire span, .link span { position: absolute; left: 46px; top: 4px; font-size: 12px; font-weight: 700; line-height: 18px; color: #b9cbff; }
+.link { height: 30px; margin: -10px 0; }
+.link-publish { display: none; }
+.ai { display: grid; gap: 14px; }
+@keyframes run-down { to { background-position: 0 9px; } }
+@keyframes run-right { to { background-position: 9px 0; } }
+@media (prefers-reduced-motion: reduce) { .wire::before, .link::before { animation: none !important; } }
+.under { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.under li { display: grid; align-content: start; padding: 8px 10px; background: #1c2f66; border-radius: 12px; }
+.under b { font-size: 14px; }
+.under span { font-size: 12.5px; line-height: 1.25; color: #cbd5e1; }
+.proofs { display: grid; gap: 14px; margin-top: 14px; }
+.proof { --tone: var(--light); padding: 14px; background: var(--card); border: 1.5px solid var(--line); border-radius: 18px; }
+.proof h3 { font-size: 17px; font-weight: 900; }
+.proof p { margin: 2px 0 10px; }
+.proof strong { font-size: 24px; color: var(--gold); }
+.shields { margin: 8px 0 16px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 700; }
+.shields li { --ink: var(--up); display: flex; align-items: center; gap: 5px; padding: 5px 10px 5px 7px; color: #fff; background: #0f3d30; border-radius: 10px; }
+.shields .icon { width: 20px; height: 20px; }
+.bad { --ink: var(--down); }
+.from-bad .wire { --run: var(--down); }
+.cut .wire { --run: var(--down); }
+.cut .wire::before { animation: none; opacity: 0.5; }
+.cut .wire::after { content: "✕"; left: 23px; bottom: 2px; border: 0 !important; font-size: 18px; font-weight: 900; line-height: 20px; color: var(--down); }
+.shields:last-child { margin-bottom: 0; }
+.runs { display: grid; gap: 10px; font-size: 13px; }
+.runs li { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 4px 8px; }
+.runs li > :first-child { grid-column: 1 / -1; }
+.runs .meter { grid-column: 1 / -1; }
+.meter { height: 12px; background: var(--back); border-radius: 6px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--light); border-radius: 6px; }
+
+/* A computer has room for the whole picture at once */
+@media (min-width: 1000px) {
+  .at-behind { max-width: 1280px; }
+  .at-behind .sign, .at-behind .buttons > * { width: 100%; max-width: 452px; margin-inline: auto; }
+  .map { grid-template: "data data data data data" auto ". . publish . ." 34px "bots scores serve ask ai" 1fr "under under under under under" auto / 232px 74px 232px 74px minmax(0, 1fr); gap: 0; }
+  .zone-data { grid-area: data; }
+  .zone-bots { grid-area: bots; }
+  .zone-serve { grid-area: serve; }
+  .ai { grid-area: ai; }
+  .link-publish { grid-area: publish; display: block; }
+  .link-scores { grid-area: scores; }
+  .link-ask { grid-area: ask; }
+  .zone-under { grid-area: under; margin-top: 16px; }
+  .under { grid-template-columns: repeat(4, 1fr); }
+  .link { height: auto; margin: 0; }
+  .link-publish::before, .link-publish::after { left: calc(50% - 1px); }
+  .link-publish::after { left: calc(50% - 5px); }
+  .link-publish span { left: calc(50% + 12px); top: 7px; }
+  .zone-serve, .zone-bots, .ai .zone { display: flex; flex-direction: column; }
+  .zone-serve .flow, .zone-bots .flow { display: flex; flex: 1; flex-direction: column; }
+  .zone-serve .box-of, .zone-bots .box-of { display: flex; flex-direction: column; }
+  .zone-serve .box-of + .box-of, .zone-bots .box-of + .box-of { flex: 1; }
+  .zone-serve .wire, .zone-bots .wire { flex: 1; min-height: 26px; }
+  .zone-serve .wire span, .zone-bots .wire span { top: calc(50% - 12px); }
+  .ai .flow { flex: 1; }
+  .zone-data .flow, .ai .flow, .proof .flow { display: flex; }
+  .zone-data .box-of, .ai .box-of, .proof .box-of { display: flex; flex: 1 1 0; min-width: 0; }
+  .zone-data .box-of + .box-of { flex-grow: 1.55; }
+  .ai .box-of + .box-of { flex-grow: 1.7; }
+  .zone-data .box, .ai .box, .proof .box { flex: 1; grid-template-columns: 1fr; align-content: center; justify-items: center; row-gap: 3px; min-width: 0; padding: 10px 6px; text-align: center; }
+  .zone-data .icon, .ai .icon, .proof .icon { grid-row: auto; }
+  .zone-data .wire, .ai .wire, .proof .wire { flex: none; width: 62px; height: auto; }
+  .zone-data .wire::before, .ai .wire::before, .link-scores::before, .link-ask::before, .proof .wire::before { left: 4px; right: 9px; top: 50%; bottom: auto; width: auto; height: 2px; background: repeating-linear-gradient(90deg, var(--run, var(--light)) 0 5px, transparent 5px 9px); animation-name: run-right; }
+  .zone-data .wire::after, .ai .wire::after, .link-scores::after, .link-ask::after, .proof .wire::after { left: auto; right: 3px; top: calc(50% - 4px); bottom: auto; border: 5px solid transparent; border-left: 7px solid var(--run, var(--light)); border-right: 0; }
+  .zone-data .wire span, .ai .wire span, .link-scores span, .link-ask span, .proof .wire span { left: 0; right: 0; top: calc(50% - 21px); text-align: center; }
+  .proofs { grid-template-columns: 1.3fr 1fr; }
+  .cut .wire::after { right: 20px !important; top: calc(50% - 10px) !important; }
+}

@@ -1,0 +1,27 @@
+{
+  "measured": "December 28, 2026",
+  "last_run": "December 28, 2026",
+  "tasks": 5,
+  "minutes": 13,
+  "files": 100,
+  "years": 10,
+  "lines": 251200,
+  "clean": 251200,
+  "broken_on": "December 28, 2026",
+  "checks": [
+    {"gate": 1, "short": "Columns", "name": "every line fits the columns", "real": 0, "broken": 1},
+    {"gate": 1, "short": "Missing days", "name": "every stock has every trading day once", "real": 0, "broken": 2},
+    {"gate": 1, "short": "Price limits", "name": "price is between 1 cent and $10,000", "real": 0, "broken": 1},
+    {"gate": 1, "short": "Daily range", "name": "price is inside the range of the day", "real": 0, "broken": 1},
+    {"gate": 1, "short": "Volume", "name": "volume is over 0", "real": 0, "broken": 2},
+    {"gate": 1, "short": "Splits", "name": "splits are already in the prices", "real": 0, "broken": 1},
+    {"gate": 2, "short": "Level setup", "name": "every level has 5 different stocks and the right dates", "real": 0, "broken": 1},
+    {"gate": 2, "short": "Level prices", "name": "every level has the right price on every day", "real": 0, "broken": 281},
+    {"gate": 2, "short": "Clues", "name": "clues are complete", "real": 0, "broken": 30}
+  ],
+  "coach": [
+    {"games": 20, "shown": 9, "untrue": 1},
+    {"games": 20, "shown": 20, "untrue": 1},
+    {"games": 20, "shown": 13, "untrue": 0}
+  ]
+}

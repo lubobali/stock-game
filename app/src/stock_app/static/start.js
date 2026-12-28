@@ -47,7 +47,7 @@ const reallyPlayed = ({ bot_games: games, answers }) => make("section", { class:
   make("ul", {}, fact(games, "full 30-day games"), fact(answers, "real AI answers"), fact(0, "made-up scores")),
   make("p", {}, "Every answer is saved. Now it is your turn."));
 
-export function startScreen(state, { start, goOn, scores }) {
+export function startScreen(state, { start, goOn, scores, behind }) {
   const ending = endingCard(state);
   return [
     ending ?? (state.over || state.scores === null || state.today !== null ? null : make("p", { class: "done" }, `${state.scores.passed} of ${state.rules.bots.length} levels passed.`)),
@@ -61,6 +61,7 @@ export function startScreen(state, { start, goOn, scores }) {
     ending ? null : bigButton(state, { start, goOn }),
     state.answers ? reallyPlayed(state) : null,
     state.scores === null && state.game === 1 ? null : scoresButton(state.scores, scores),
+    make("button", { type: "button", class: "ghost wide", onclick: behind }, "Behind the game"),
     make("details", { class: "how" }, make("summary", {}, "How it works"), make("ul", {}, how(state.rules).filter(Boolean).map((text) => make("li", {}, text)))),
     make("p", { class: "small-print" }, "Just a game. No real money. ", make("br"),
       "Past prices only. Not financial advice. ", make("br"), "Not connected to the AI companies."),

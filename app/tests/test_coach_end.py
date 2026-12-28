@@ -180,3 +180,13 @@ def test_the_ai_knows_what_comes_after_its_text(play: Play) -> None:
     review = play(6)
     line = f'The page itself says after your text: "{about_the_end(review)}"'
     assert line in told(review)
+
+
+def test_our_own_end_is_right_by_the_old_rule_too(play: Play) -> None:
+    """There a wrong answer cost a life that was not the last one, and it ended the level."""
+    review = play(19)._replace(last_life=False)
+    cause = find_causes(review)[0]
+    text, _, wrong = answer(review, "joker", cause.text)
+    assert (text, wrong) == (f"{cause.text} The wrong answer cost you a life.", None)
+    lost = f"{cause.text} The loss of $408.87 cost you a life."
+    assert problem(lost, review, cause) == "life"

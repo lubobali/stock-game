@@ -14,7 +14,10 @@ NEVER = re.compile(
     r"\bnever bought|\b(did not|didn't) (buy|invest)(?! enough)|\bno stocks?\b", re.IGNORECASE
 )
 # Only a wrong answer can take the last life there, never an amount of money.
-LIFE_FOR_MONEY = re.compile(r"(\$|\b(loss|cost|drop)\b).*\b(life|lives)\b", re.IGNORECASE)
+LIFE_FOR_MONEY = re.compile(
+    r"^(?!.*wrong answer cost you a life$).*(\$|\b(loss|cost|drop)\b).*\b(life|lives)\b",
+    re.IGNORECASE,
+)
 MADE_A_STOCK = re.compile(r"\b(made|earned|gave) <\d+>|\bhad <\d+> (rose|fell)", re.IGNORECASE)
 # A lost level costs about 5% of the money, never a big part of it.
 BIG_PART = re.compile(

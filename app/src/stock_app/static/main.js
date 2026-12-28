@@ -2,6 +2,7 @@
 
 import { breakHeart, closeWarning, warnings } from "./alerts.js";
 import { extra, post } from "./asking.js";
+import { behindScreen } from "./behind.js";
 import { endingCard } from "./ending.js";
 import { cashAfter } from "./money.js";
 import { make } from "./page.js";
@@ -17,7 +18,7 @@ const at = (id) => document.getElementById(id);
 const [screen, buttons, message, dialog] = ["screen", "buttons", "message", "stock"].map(at);
 
 let state = null;
-let view = "game"; // Or "home", "result" and "scores". Only the server knows where the player is.
+let view = "game"; // Or "home", "result", "scores" and "behind". Only the server knows where the player is.
 let draft = new Map(); // The orders of today. The server gets them with "Next day".
 let chosen = null; // The stock that was tapped as the answer to the Joker.
 let solved = null; // The question that was just answered, until "Now trade".
@@ -61,7 +62,7 @@ const goOn = async () => { await send("state"); window.scrollTo(0, 0); };
 function show() {
   const { today } = state;
   if (today === null || view !== "game") {
-    put("home", "at-start", startScreen(state, { start, goOn, scores: () => openScores() }), []);
+    put("home", "at-start", startScreen(state, { start, goOn, scores: () => openScores(), behind: openBehind }), []);
     return;
   }
   const { game, step, day } = today;
@@ -119,6 +120,8 @@ async function read(path, draw) {
 
 const openScores = (game = null) => read(game === null ? "scores" : `scores?game=${game}`, (scores) => put("scores", "at-scores",
   scoresScreen(scores, { open: (step) => openResult(scores.game, step), openGame: openScores, goOn }), [make("div", { class: "pair" }, onward()), smallPrint()]));
+
+const openBehind = () => read("behind", (all) => put("behind", "at-behind", behindScreen(all), [make("div", { class: "pair" }, onward()), smallPrint()]));
 
 /** `now`: this try has just ended, so a heart breaks, and the game may be over. */
 const openResult = (game, step, now = false) => read(`result?${new URLSearchParams({ game, step })}`, (result) => {

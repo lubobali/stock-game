@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stock_engine.play import Order
 
 from stock_app.ai import Ai
+from stock_app.behind import Behind, show_behind
 from stock_app.example import Example, show_example
 from stock_app.explain import Explained, explain_example
 from stock_app.game import Games, MovedError
@@ -146,6 +147,12 @@ def game_requests(
                 if ended[-1].passed is False:
                     return explain_loss(pool, ai if COACH_AI else None, player, done, ended[-1].why)
         raise HTTPException(404, "No life was lost here.")
+
+    @router.get("/behind")
+    def behind(player: Player) -> Behind:
+        """The data pipeline behind the game, with real numbers."""
+        with pool.connection() as connection:
+            return show_behind(connection)
 
     @router.get("/scores")
     def scores(player: Player, game: int | None = None) -> Scores:
