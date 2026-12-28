@@ -1,4 +1,4 @@
-"""Every check that must pass before the game may see new data.
+"""The two gates: the stock data must be right before gold is built, and the levels before the game.
 
 The result has only the names of the checks and how many rows are bad. It never shows a price.
 """
@@ -20,7 +20,9 @@ SPLITS = "splits are already in the prices"
 LEVELS = "every level has 5 different stocks and the right dates"
 SAME = "every level has the right price on every day"
 CLUES = "clues are complete"
-CHECKS = (FITS, COMPLETE, PRICE, RANGE, VOLUME, SPLITS, LEVELS, SAME, CLUES)
+STOCK_CHECKS = (FITS, COMPLETE, PRICE, RANGE, VOLUME, SPLITS)
+LEVEL_CHECKS = (LEVELS, SAME, CLUES)
+CHECKS = STOCK_CHECKS + LEVEL_CHECKS
 
 
 def _bad(name: str, rows: DataFrame) -> DataFrame:
@@ -90,8 +92,26 @@ def _wrong_levels(
     )
 
 
-def checks(
-    bronze: DataFrame,
+def stock_checks(
+    bronze: DataFrame, silver: DataFrame, stocks: DataFrame, trading_days: DataFrame
+) -> DataFrame:
+    """Gate 1, one row per check. `stocks` and `trading_days` are the approved lists."""
+    ranges = bronze.select(
+        cents("Low").alias("low"), cents("Close").alias("close"), cents("High").alias("high")
+    )
+    every_date = stocks.select("stock").crossJoin(trading_days.select("date"))
+    results = [
+        _bad(FITS, bronze.where("_rescued_data IS NOT NULL")),
+        _bad(COMPLETE, _differences(silver.select("stock", "date"), every_date)),
+        _bad(PRICE, _not_good(silver, f"cents BETWEEN 1 AND {HIGHEST_PRICE}")),
+        _bad(RANGE, _not_good(ranges, "close BETWEEN low AND high")),
+        _bad(VOLUME, _not_good(silver, "volume > 0")),
+        _bad(SPLITS, _broken_splits(bronze)),
+    ]
+    return reduce(DataFrame.unionByName, results)
+
+
+def level_checks(
     silver: DataFrame,
     levels: DataFrame,
     level_prices: DataFrame,
@@ -100,30 +120,15 @@ def checks(
     trading_days: DataFrame,
     level_count: int,
 ) -> DataFrame:
-    """One row per check. `stocks` and `trading_days` are the approved lists."""
-    spark = bronze.sparkSession
+    """Gate 2, one row per check. `stocks` and `trading_days` are the approved lists."""
+    spark = silver.sparkSession
     slots = spark.sql("SELECT explode(array('A', 'B', 'C', 'D', 'E')) AS slot")
     every_slot = spark.range(1, level_count + 1).selectExpr("int(id) AS level").crossJoin(slots)
     every_day = spark.range(-DAYS_BEFORE + 1, DAYS_PLAYED + 1).selectExpr("int(id) AS day")
-    ranges = bronze.select(
-        cents("Low").alias("low"), cents("Close").alias("close"), cents("High").alias("high")
-    )
     filled = " AND ".join(f"{column} IS NOT NULL" for column in level_clues.columns)
     keys = ["level", "slot", "day"]
     broken_clues = _not_good(level_clues, f"{filled} AND risk_word IN ('low', 'medium', 'high')")
     results = [
-        _bad(FITS, bronze.where("_rescued_data IS NOT NULL")),
-        _bad(
-            COMPLETE,
-            _differences(
-                silver.select("stock", "date"),
-                stocks.select("stock").crossJoin(trading_days.select("date")),
-            ),
-        ),
-        _bad(PRICE, _not_good(silver, f"cents BETWEEN 1 AND {HIGHEST_PRICE}")),
-        _bad(RANGE, _not_good(ranges, "close BETWEEN low AND high")),
-        _bad(VOLUME, _not_good(silver, "volume > 0")),
-        _bad(SPLITS, _broken_splits(bronze)),
         _bad(LEVELS, _wrong_levels(levels, stocks, trading_days, every_slot)),
         _bad(
             SAME,

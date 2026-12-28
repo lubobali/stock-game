@@ -5,184 +5,22 @@ Only Databricks itself is replaced: it opens the database, and saves what pipeli
 
 import json
 import re
-import runpy
 import shutil
-import sys
 from collections.abc import Callable, Iterator
-from functools import cache
-from hashlib import sha256
 from pathlib import Path
 
-import lakebase
 import psycopg
 import pytest
 import run_step
-import yaml
+from job_copy import APP, BUNDLE, JOB, PIPELINE, ROOT, SCHEMA, Job, in_order, remembered
 from local_postgres import local_postgres
-from market import Market
+from market import DAYS
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import expr
-from stock_engine.best import best_play
 
-from stock_pipeline.fingerprint import HISTORY
-from stock_pipeline.publish import COLUMNS, Live, live, set_up, version_of
-from stock_pipeline.release import fingerprints
+from stock_pipeline import gold
+from stock_pipeline.publish import COLUMNS, Live, set_up, version_of
 from stock_pipeline.tasks import ANSWERS, ORDERS
-
-SCHEMA = "test_prices"
-APP = "0a1b-the-app"  # Its login has a name like this, which needs quotes.
-ROOT = Path(__file__).parents[2]
-BUNDLE = yaml.safe_load((ROOT / "databricks.yml").read_text())
-JOB = BUNDLE["resources"]["jobs"]["price_job"]
-PIPELINE = BUNDLE["resources"]["pipelines"]["price_pipeline"]
-
-
-@cache
-def right_rows(engine: str) -> dict[str, list[tuple]]:
-    """What the other program makes of the made-up market. Slow, so only once."""
-    return Market(None).answer_key(engine)
-
-
-# The engine needs 10 seconds for a level. The first test calculates everything for real, the
-# others remember an answer for exactly the same level.
-remembered = cache(best_play)
-
-
-def in_order(tasks: list[dict]) -> list[dict]:
-    """The order in which Databricks starts them. Every task waits for exactly one other."""
-    after = {task.get("depends_on", [{"task_key": None}])[0]["task_key"]: task for task in tasks}
-    order, last = [], None
-    while last in after:
-        order.append(after[last])
-        last = after[last]["task_key"]
-    assert len(order) == len(tasks)
-    return order
-
-
-class Job:
-    """A made-up market, a copy of the code, and an empty game."""
-
-    def __init__(
-        self, spark: SparkSession, folder: Path, game: dict[str, str], patch: pytest.MonkeyPatch
-    ) -> None:
-        self.spark, self.folder, self.patch = spark, folder, patch
-        self.market = Market(spark)
-        self.code = folder / "code"
-        for name in ("engine/src", "engine/tools", "app/jobs", "pipeline/src"):
-            shutil.copytree(ROOT / name, self.code / name)
-        self.settings = {**game, "autocommit": True}
-        patch.setattr(run_step, "WorkspaceClient", lambda: None)
-        patch.setattr(lakebase, "open_database", lambda *_: psycopg.connect(**game))
-        patch.setattr(sys, "path", [*sys.path])
-        self.engine = run_step_engine(self.code)
-        self.release = self.make_release()
-        self.approve(self.release)
-
-    def make_release(self) -> Path:
-        draft = self.folder / "draft"
-        self.market.write(draft)
-        manifest = json.dumps({"engine": self.engine, "files": fingerprints(draft)}).encode()
-        (draft / "manifest.json").write_bytes(manifest)
-        return draft.rename(self.folder / sha256(manifest).hexdigest())
-
-    def approve(self, release: Path) -> None:
-        self.rows = {name: list(rows) for name, rows in right_rows(self.engine).items()}
-        self.history = sorted(self.market.history())
-        approved = {
-            "release": release.name,
-            "rows": {"2": version_of(self.rows)},
-            "history": version_of({"silver": self.history}, HISTORY),
-        }
-        (self.code / "pipeline" / "approved.json").write_text(json.dumps(approved))
-
-    def fill_in(self, text: str, run: str) -> str:
-        values = {
-            "workspace.${resources.schemas.price_tables.name}": SCHEMA,
-            "/Volumes/workspace/${resources.schemas.price_tables.name}/"
-            "${resources.volumes.price_files.name}/${var.release}": str(self.release),
-            "${workspace.file_path}": str(self.code),
-            "${var.level_count}": "2",
-            "{{job.run_id}}": run,
-            "${resources.postgres_projects.game_database.id}": "database",
-            "${resources.apps.stock_game.service_principal_client_id}": APP,
-        }
-        for name, value in values.items():
-            text = text.replace(name, value)
-        assert "$" not in text
-        assert "{" not in text
-        return text
-
-    def run(self, run: str, after: dict[str, Callable[[], object]] | None = None) -> None:
-        """`after` does something right after a step, like a mistake or another job."""
-        for task in in_order(JOB["tasks"]):
-            if "pipeline_task" in task:
-                assert task["pipeline_task"] == {
-                    "pipeline_id": "${resources.pipelines.price_pipeline.id}"
-                }
-                self.build(run)
-            else:
-                step = task["spark_python_task"]
-                assert (ROOT / step["python_file"]).samefile(run_step.__file__)
-                run_step.main(*(self.fill_in(value, run) for value in step["parameters"]))
-            (after or {}).get(task["task_key"], lambda: None)()
-
-    def build(self, run: str) -> None:
-        for name, value in PIPELINE["configuration"].items():
-            self.spark.conf.set(name, self.fill_in(value, run))
-        tables: list[Callable[[], DataFrame]] = []
-
-        def materialized_view(comment: str) -> Callable:
-            return tables.append
-
-        self.patch.setattr("pyspark.pipelines.materialized_view", materialized_view)
-        runpy.run_path(str(ROOT / PIPELINE["libraries"][0]["file"]["path"]))
-        self.spark.catalog.setCurrentDatabase(SCHEMA)
-        for table in tables:
-            self.save(table.__name__, table())
-        self.spark.catalog.setCurrentDatabase("default")
-
-    def save(self, name: str, table: DataFrame) -> None:
-        assert not [column for column in table.columns if " " in column]
-        table.write.mode("overwrite").saveAsTable(f"{SCHEMA}.{name}")
-
-    def change(self, name: str, change: Callable[[DataFrame], DataFrame]) -> None:
-        rows = change(self.spark.table(f"{SCHEMA}.{name}"))
-        self.save(name, self.spark.createDataFrame(rows.collect(), rows.schema))
-
-    def game(self) -> psycopg.Connection:
-        return psycopg.connect(**self.settings)
-
-    def live(self) -> Live:
-        with self.game() as game:
-            return live(game)
-
-    def published(self) -> dict[str, list[tuple]]:
-        with self.game() as game:
-            question = "SELECT {} FROM market.{} WHERE version = (SELECT version FROM market.live)"
-            return {
-                name: game.execute(
-                    question.format(", ".join(f'"{column}"' for column in columns), name)
-                ).fetchall()
-                for name, columns in COLUMNS.items()
-            }
-
-    def published_history(self) -> list[tuple]:
-        """Found like the game finds it: from the live prices to their history."""
-        question = """
-            SELECT stock, date::text, cents, volume FROM market.price_history
-            JOIN market.history_of ON history = version
-            WHERE prices = (SELECT version FROM market.live) ORDER BY stock, date
-        """
-        with self.game() as game:
-            return game.execute(question).fetchall()
-
-
-def run_step_engine(code: Path) -> str:
-    from fingerprint import fingerprint
-
-    engine = fingerprint(code / "engine")
-    (code / "ENGINE_FINGERPRINT").write_text(engine)
-    return engine
 
 
 @pytest.fixture(scope="module")
@@ -247,6 +85,7 @@ def without(table: str, rows: str) -> Callable[[Job], None]:
 @pytest.mark.parametrize(
     ("step", "damage"),
     [
+        ("clean", without("silver", f"stock = 'AAA' AND date = '{DAYS[260]}'")),
         ("build", without("level_prices", "day = 9")),
         ("solve", without("level_prices", "level = 2 AND slot = 'A' AND day = 9")),
         ("solve", without("level_clues", "level = 2 AND day = 9")),
@@ -254,7 +93,10 @@ def without(table: str, rows: str) -> Callable[[Job], None]:
         ("solve", lambda job: job.change("level_prices", day_2_on_day_1)),
         ("solve", low_answers),
         ("start", low_answers),  # The next step finds and uses them again.
-        ("build", lambda job: job.change("checks", lambda t: t.unionByName(t))),
+        ("build", lambda job: job.change("stock_checks", lambda t: t.unionByName(t))),
+        ("build", lambda job: job.change("level_checks", lambda t: t.unionByName(t))),
+        ("build", without("stock_checks", "name = 'volume is over 0'")),
+        ("build", without("level_checks", "name = 'clues are complete'")),
         # No level uses this day, but the long chart does.
         ("solve", without("silver", "stock = 'FFF' AND date = '2017-01-03'")),
     ],
@@ -283,16 +125,64 @@ def test_a_stop_between_the_answers_and_the_orders_is_repaired(job: Job) -> None
     assert job.live() == Live(version_of(job.rows), 1)
 
 
-def test_bad_prices_stop_before_the_perfect_answers(job: Job) -> None:
+def approve_bad_prices(job: Job) -> None:
     job.market.files["DDD"][5]["Volume"] = "0"  # A day that no level uses
-    release = job.release
-    shutil.rmtree(release)
+    shutil.rmtree(job.release)
     job.release = job.make_release()
     rows = {"2": version_of(job.rows)}
     text = json.dumps({"release": job.release.name, "rows": rows, "history": "not used"})
     (job.code / "pipeline" / "approved.json").write_text(text)
+
+
+def test_bad_prices_stop_at_the_first_gate(job: Job) -> None:
+    approve_bad_prices(job)
     job.patch.setattr("stock_pipeline.perfect.best_play", None)
-    with pytest.raises(SystemExit, match=r"solve failed.*volume is over 0"):
+    with pytest.raises(SystemExit, match=r"stock_gate failed.*volume is over 0"):
+        job.run("run-1")
+    assert job.live() == Live(None, 0)
+    # The counts stay, so I can see what was wrong. Gold is not even built.
+    counted = {
+        row["name"]: row["bad"] for row in job.spark.table(f"{SCHEMA}.stock_checks").collect()
+    }
+    assert counted["volume is over 0"] == 1
+    for table in ("levels", "level_prices", "level_clues"):
+        assert not job.spark.catalog.tableExists(f"{SCHEMA}.{table}")
+
+
+def test_bad_prices_leave_the_good_levels_and_the_game_alone(job: Job) -> None:
+    job.patch.setattr("stock_pipeline.perfect.best_play", remembered)
+
+    def gold_rows() -> list[list]:
+        names = ("levels", "level_prices", "level_clues", "level_checks")
+        return [sorted(job.spark.table(f"{SCHEMA}.{name}").collect()) for name in names]
+
+    job.run("run-1")
+    before = (job.live(), gold_rows())
+    approve_bad_prices(job)
+    with pytest.raises(SystemExit, match="stock_gate failed"):
+        job.run("run-2")
+    assert (job.live(), gold_rows()) == before
+
+
+def test_every_table_belongs_to_one_step_and_gold_waits_for_the_first_gate(job: Job) -> None:
+    clean, build = (
+        task["pipeline_task"]["refresh_selection"]
+        for task in in_order(JOB["tasks"])
+        if "pipeline_task" in task
+    )
+    assert clean == ["bronze", "silver", "stock_checks", "stock_gate"]
+    assert build == ["levels", "level_prices", "level_clues", "level_checks", "level_gate"]
+    start = in_order(JOB["tasks"])[0]["spark_python_task"]["parameters"]
+    run_step.main(*(job.fill_in(value, "run-1") for value in start))
+    job.build("run-1", [])
+    assert [table.__name__ for table in job.tables] == [*clean, *build]
+
+
+def test_wrong_levels_stop_at_the_second_gate(job: Job) -> None:
+    job.patch.setattr("stock_pipeline.perfect.best_play", None)
+    right = gold.level_clues
+    job.patch.setattr(gold, "level_clues", lambda prices: right(prices).where("day <> 9"))
+    with pytest.raises(SystemExit, match=r"level_gate failed.*clues are complete"):
         job.run("run-1")
     assert job.live() == Live(None, 0)
 
@@ -365,6 +255,8 @@ def test_the_tables_of_the_job_do_not_know_the_approval(job: Job) -> None:
 
 def test_the_job_is_safe_to_start() -> None:
     assert JOB["max_concurrent_runs"] == 1
+    # Databricks tries 6 times without this, and bad prices are still bad the sixth time.
+    assert PIPELINE["configuration"]["pipelines.numUpdateRetryAttempts"] == "1"
     assert JOB["schedule"]["pause_status"] == "PAUSED"
     assert all(task["timeout_seconds"] for task in JOB["tasks"])
     assert JOB["email_notifications"]["on_failure"] == ["${workspace.current_user.userName}"]

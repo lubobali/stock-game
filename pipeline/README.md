@@ -6,10 +6,11 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 |---|---|
 | Bronze | Every line of the price files, unchanged, as text |
 | Silver | Whole cents and real dates. Nothing is repaired: wrong text becomes empty, and a check finds it |
+| **Gate 1** | 6 checks of the stock data. One bad row stops the run, and gold is not built |
 | Gold | For each level: 5 stocks, 281 days of prices, and 4 clues for each of the 30 played days |
-| Checks | 9 checks. They report only names and counts, never a price |
+| **Gate 2** | 3 checks of the levels. One bad row stops the run before the game gets anything |
 | Perfect answers | The game's own engine finds the most money anyone could have made in each level. Saved answers are used again only for the same prices, limit and engine, and are always played again. If their orders don't fit, the level is calculated again |
-| Gate | Everything goes to the game's database in one step, or not at all. It accepts only the approved rows: `approved.json` has the fingerprint of the answer key. If a check failed or is missing, the game keeps the old version |
+| Publish | Everything goes to the game's database in one step, or not at all. It accepts only the approved rows: `approved.json` has the fingerprint of the answer key. If a check failed or is missing, the game keeps the old version |
 
 **Two programs must agree.** `../prices` calculates the same tables with plain Python and exact fractions. On December 23, 2026, all 251,200 clean prices, 140,500 level prices and 15,000 clue rows were equal.
 
@@ -25,18 +26,28 @@ Turns the price files into checked levels for the game, with Spark on Databricks
 
 ## The job
 
-`start` checks that the uploaded files and the engine are exactly the approved ones. `build` is the pipeline: it makes the tables and runs the checks. `solve` finds the perfect answers. `send` is the gate. Only one run at a time is possible, and every step has a time limit.
+`start` checks that the uploaded files and the engine are exactly the approved ones. `clean` and `build` are two steps of one pipeline: `clean` makes bronze and silver and ends with gate 1, `build` makes gold and ends with gate 2. The gates are Databricks expectations (`expect_or_fail`), and a step starts only if the one before it passed. The checks report only names and counts, never a price. `solve` finds the perfect answers. `send` publishes: all or nothing. Only one run at a time is possible, and every step has a time limit.
 
 - Upload the approved files. It never overwrites, and reads every file back:
   `uvx uv@0.13.15 run python tools/upload_release.py PROFILE ../data/releases APPROVED_NAME VOLUME_FOLDER`
 - `databricks.yml` builds all 100 levels. The weekly schedule is paused until the first runs are checked by hand.
 
 - **The game may only read the prices.** `start` gives its login the right to read, and no other right.
-- **Try the job on Databricks with made-up prices:** `PYTHONPATH=tests uvx uv@0.13.15 run python tools/trial.py NEW_FOLDER RELEASES_FOLDER APP_LOGIN` makes a complete copy of the job with its own tables and files. It sends to a copy of the game's database, so the real game is never touched. Make that copy first; it deletes itself after a day: `databricks postgres create-branch projects/stock-game trial --ttl 1d`. With `bad` at the end, the files have planted mistakes.
+- **Try the job on Databricks with made-up prices:** `PYTHONPATH=tests uvx uv@0.13.15 run python tools/trial.py NEW_FOLDER RELEASES_FOLDER APP_LOGIN` makes a complete copy of the job with its own tables and files. It sends to a copy of the game's database, so the real game is never touched. Make that copy first; it deletes itself after a day: `databricks postgres create-branch projects/stock-game trial --ttl 1d`. With `bad-prices` or `bad-levels` at the end, the files have a planted mistake for every check of gate 1 or gate 2.
 
 **A change from the plan:** every run reads the complete release again, without Auto Loader. Auto Loader adds only new files, so a second release would mix with the first one.
 
 **Tried on Databricks on December 23, 2026, with 3 made-up levels:** the game's test copy got exactly the approved rows, in 10 minutes. Files with planted mistakes were stopped by 5 of the 9 checks, one changed file was stopped before the build, and the test copy kept the good version both times.
+
+**Two gates, tried on Databricks on December 28, 2026, with the same made-up levels.** Before, all checks ran after gold. Now every check had its own planted mistake:
+
+| Files | Result |
+|---|---|
+| Good | All 5 steps passed, and the test copy got exactly the approved rows |
+| A mistake for every check of gate 1 | 6 of 6 checks found it. `build` never started, and gold and the test copy stayed the same |
+| A level with a stock that doesn't exist | Gate 1 passed, 3 of 3 checks of gate 2 found it. `solve` never started, and the test copy stayed the same |
+
+Databricks tried the bad prices 6 times, which took 16 minutes. Now it tries only once more.
 
 **The first 3 real levels, the same evening:** all 9 checks found 0 bad rows, and the rows in the game's database have the approved fingerprint. A second run changed nothing. One run takes about 10 minutes, and about 5 of them are waiting for Databricks to start.
 

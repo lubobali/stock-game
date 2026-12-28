@@ -5,7 +5,13 @@ from market import DAYS, STOCKS, Market
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import expr, lit
 
-from stock_pipeline.checks import CHECKS, checks
+from stock_pipeline.checks import (
+    CHECKS,
+    LEVEL_CHECKS,
+    STOCK_CHECKS,
+    level_checks,
+    stock_checks,
+)
 from stock_pipeline.gold import level_clues, level_prices
 from stock_pipeline.silver import silver
 
@@ -26,13 +32,23 @@ def problems(
         [(stock, stock.title()) for stock in STOCKS], "stock string, name string"
     )
     days = market.spark.createDataFrame([(day,) for day in DAYS], "date date")
-    result = checks(
-        bronze, clean, levels, prices, change_clues(level_clues(prices)), stocks, days, 2
-    )
-    assert result.columns == ["name", "bad"]
-    rows = result.collect()
-    assert sorted(row["name"] for row in rows) == sorted(CHECKS)
-    return {row["name"] for row in rows if row["bad"] != 0}
+    clues = change_clues(level_clues(prices))
+    first = stock_checks(bronze, clean, stocks, days)
+    second = level_checks(clean, levels, prices, clues, stocks, days, 2)
+    found = set()
+    for result, names in ((first, STOCK_CHECKS), (second, LEVEL_CHECKS)):
+        assert result.columns == ["name", "bad"]
+        rows = result.collect()
+        assert sorted(row["name"] for row in rows) == sorted(names)
+        found |= {row["name"] for row in rows if row["bad"] != 0}
+    return found
+
+
+def test_every_check_is_in_one_gate() -> None:
+    """6 look at the stock data before gold is built, and 3 at the levels."""
+    assert (len(STOCK_CHECKS), len(LEVEL_CHECKS)) == (6, 3)
+    assert STOCK_CHECKS + LEVEL_CHECKS == CHECKS
+    assert len(set(CHECKS)) == 9
 
 
 def test_good_data_has_no_problems(spark: SparkSession) -> None:
@@ -103,6 +119,7 @@ def test_every_planted_mistake_is_found(
     market = Market(spark)
     damage(market)
     assert found_by in problems(market)
+    assert found_by in STOCK_CHECKS
 
 
 def test_a_line_that_does_not_fit_the_columns_is_found(spark: SparkSession) -> None:

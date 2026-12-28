@@ -12,8 +12,7 @@ from pyspark.sql import DataFrame, SparkSession
 spark = SparkSession.getActiveSession()
 sys.path.append(spark.conf.get("stock_game.code"))
 
-from stock_pipeline import checks as all_checks  # noqa: E402
-from stock_pipeline import gold  # noqa: E402
+from stock_pipeline import checks, gold  # noqa: E402
 from stock_pipeline import silver as cleaning  # noqa: E402
 
 RELEASE = spark.conf.get("stock_game.release")
@@ -34,6 +33,27 @@ def silver() -> DataFrame:
     return cleaning.silver(spark.read.table("bronze"))
 
 
+def _stocks() -> DataFrame:
+    return _list("stocks", "stock STRING, name STRING")
+
+
+def _trading_days() -> DataFrame:
+    return _list("trading_days", "date DATE")
+
+
+@dp.materialized_view(comment="How many bad rows every check of the stock data found.")
+def stock_checks() -> DataFrame:
+    return checks.stock_checks(
+        spark.read.table("bronze"), spark.read.table("silver"), _stocks(), _trading_days()
+    )
+
+
+@dp.materialized_view(comment="Gate 1. One bad row stops the run before gold is built.")
+@dp.expect_or_fail("the stock data is good", "bad = 0")
+def stock_gate() -> DataFrame:
+    return spark.read.table("stock_checks")
+
+
 @dp.materialized_view(comment="The 5 stocks of every level, in the fixed order.")
 def levels() -> DataFrame:
     columns = "level INT, slot STRING, stock STRING, name STRING, first_date DATE, last_date DATE"
@@ -50,12 +70,17 @@ def level_clues() -> DataFrame:
     return gold.level_clues(spark.read.table("level_prices"))
 
 
-@dp.materialized_view(comment="How many bad rows every check found. The gate reads this.")
-def checks() -> DataFrame:
-    return all_checks.checks(
-        *(spark.read.table(n) for n in ("bronze", "silver", "levels", "level_prices")),
-        level_clues=spark.read.table("level_clues"),
-        stocks=_list("stocks", "stock STRING, name STRING"),
-        trading_days=_list("trading_days", "date DATE"),
+@dp.materialized_view(comment="How many bad rows every check of the levels found.")
+def level_checks() -> DataFrame:
+    return checks.level_checks(
+        *(spark.read.table(n) for n in ("silver", "levels", "level_prices", "level_clues")),
+        stocks=_stocks(),
+        trading_days=_trading_days(),
         level_count=LEVEL_COUNT,
     )
+
+
+@dp.materialized_view(comment="Gate 2. One bad row stops the run before the game gets anything.")
+@dp.expect_or_fail("the levels are good", "bad = 0")
+def level_gate() -> DataFrame:
+    return spark.read.table("level_checks")

@@ -56,7 +56,9 @@ def _started(spark: SparkSession, schema: str, run: str) -> Start:
 
 
 def _results(spark: SparkSession, schema: str) -> list[tuple[str, int]]:
-    return [(row["name"], row["bad"]) for row in spark.table(f"{schema}.checks").collect()]
+    """The checks of both gates. They are read again here, so a missing one stops the job too."""
+    tables = (spark.table(f"{schema}.{name}") for name in ("stock_checks", "level_checks"))
+    return [(row["name"], row["bad"]) for table in tables for row in table.collect()]
 
 
 def solve(spark: SparkSession, schema: str, run: str) -> None:

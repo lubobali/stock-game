@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
 
-from stock_pipeline.checks import checks
+from stock_pipeline.checks import level_checks, stock_checks
 from stock_pipeline.gold import level_clues, level_prices
 from stock_pipeline.silver import bronze as read_bronze
 from stock_pipeline.silver import silver
@@ -44,8 +44,9 @@ def main(release: str, key: str) -> None:
         f"{release}/stocks.csv", schema="stock string, name string", header=True
     )
     days = spark.read.csv(f"{release}/trading_days.csv", schema="date date", header=True)
-    result = checks(bronze, clean, levels, prices, tables["level_clues"], stocks, days, 100)
-    for name, bad in result.collect():
+    first = stock_checks(bronze, clean, stocks, days)
+    second = level_checks(clean, levels, prices, tables["level_clues"], stocks, days, 100)
+    for name, bad in [*first.collect(), *second.collect()]:
         wrong += bad
         print(f"{name}: {bad} bad")
     sys.exit(1 if wrong else 0)

@@ -110,6 +110,8 @@ resources:
         stock_game.code: ${workspace.file_path}/pipeline/src
         stock_game.release: &release /Volumes/workspace/${resources.schemas.price_tables.name}/${resources.volumes.price_files.name}/${var.release}
         stock_game.level_count: ${var.level_count}
+        # One more try for a short problem at Databricks. Bad prices stay bad.
+        pipelines.numUpdateRetryAttempts: "1"
 
   jobs:
     price_job:
@@ -133,12 +135,21 @@ resources:
             python_file: ./pipeline/jobs/run_step.py
             parameters: ["${workspace.file_path}", start, "workspace.${resources.schemas.price_tables.name}", "{{job.run_id}}", "${resources.postgres_projects.game_database.id}/branches/production/endpoints/primary", *release, "${var.level_count}", "${resources.apps.stock_game.service_principal_client_id}"]
           environment_key: small
-        - task_key: build
+        # Gate 1 is at the end of `clean`. Without it, `build` never starts.
+        - task_key: clean
           depends_on:
             - task_key: start
           timeout_seconds: 2400
           pipeline_task:
             pipeline_id: ${resources.pipelines.price_pipeline.id}
+            refresh_selection: [bronze, silver, stock_checks, stock_gate]
+        - task_key: build
+          depends_on:
+            - task_key: clean
+          timeout_seconds: 2400
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.price_pipeline.id}
+            refresh_selection: [levels, level_prices, level_clues, level_checks, level_gate]
         - task_key: solve
           depends_on:
             - task_key: build
