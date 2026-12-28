@@ -33,7 +33,11 @@ from stock_app.review import read_review
 from stock_app.rules import bots_to_beat
 from stock_app.saves import ended_levels
 
-ANSWERS = {1: FOLDER / "coach_answers.jsonl", 2: FOLDER / "coach_answers_2.jsonl"}
+ANSWERS = {
+    1: FOLDER / "coach_answers.jsonl",
+    2: FOLDER / "coach_answers_2.jsonl",
+    3: FOLDER / "coach_answers_3.jsonl",
+}
 WAYS = ("first", "whole level")
 FIRST = {"wrong_answer": "joker"}  # The other reasons have the same name in both.
 

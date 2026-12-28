@@ -1,8 +1,9 @@
 """ "Why did I lose?": the AI reads the whole lost level, finds the real reason and explains it.
 
 Python measures everything (review.py) and lists what can be the reason (reasons.py). The AI
-chooses one and says it in its own simple words. Then Python reads its answer (review_check.py).
-If it is wrong, slow or busy, our own sentences come, from the same facts.
+explains one in its own simple words, and our code says how the level was lost. Then Python reads
+its answer (review_check.py). If it is wrong, slow or busy, our own sentences come, from the same
+facts.
 """
 
 import re
@@ -11,6 +12,7 @@ from psycopg_pool import ConnectionPool
 
 from stock_app.ai import Ai
 from stock_app.ai_texts import Page
+from stock_app.claims import sentences_of, tells_the_end, without_the_end
 from stock_app.coach import text_of
 from stock_app.position import Position
 from stock_app.reasons import Cause, about_stocks, about_the_end, find_causes
@@ -24,28 +26,33 @@ You are the friendly coach in a stock game for beginners. The player just lost a
 "Why did I lose?"
 You get true facts about the whole level, and a list of possible reasons with letters. Choose the \
 ONE reason that explains the loss best. Start your answer with its letter and a colon.
-Then explain it to the player in 2 to 4 short sentences. Use very simple English, like to a \
-friend. Say what the player did, what happened then, and how that lost the level.
+Then explain it to the player in 2 or 3 short sentences. Use very simple English, like to a \
+friend. Say what the player did, what happened then, and why that was bad for the money.
 
 - Use only numbers from the facts, written exactly the same. Do not calculate. Do not count.
 - Say the name of the stock before its number, with the verb of the facts: fell, rose, cost, made.
 - Use the numbers of the reason that you choose. At most 3 numbers in all.
 - Talk only about the past. No advice, no "should", nothing about what could happen.
-- If the facts name no bots, then do not talk about bots. If they do, say only how many \
-of them had more money. You do not know what they did.
+- The page itself says after your text how the level was lost. So never write about the level, \
+lives or the goal. Write about bots only if your reason does, and then with its exact words.
+- Never call the loss big or a lot of the money. The numbers are enough.
 - Only easy words that a child knows.
 - Plain sentences, no lists.
 
 A sample with a made-up stock:
 C: On day 3 you put 88% of your money into Blue Kite. Then Blue Kite fell 7.2%, and that cost you \
-$612.40. With so much money in one stock, one bad stock was enough to lose the level."""
+$612.40. With so much money in one stock, one bad stock was enough to hurt you."""
 SLOW = 3  # Seconds. After a slow answer nobody has to wait for a second one.
 CHANGES = {
     "number": "A number is not in the facts, or it does not fit to its stock or its verb.",
-    "day": "You name a day on which this did not happen.",
+    "day": "You name a day on which this did not happen. Leave out the day.",
     "bots": "You do not know what the bots did. Say only how many of them had more money.",
     "long": "Your answer is too long.",
     "form": "Start with the letter of the reason and a colon. Write only plain sentences.",
+    "big": "Only a small part of the money was lost, so do not call it big or a lot.",
+    "time": "You only know the first and the last price, not every day between.",
+    "profit": "The player did make some money. Say only that it was not enough.",
+    "end": "The page itself says how the level was lost. Leave out level, lives, goal and bots.",
     "life": "Only the wrong answer took the last life.",
 }
 AGAIN = """\
@@ -65,7 +72,7 @@ class Coached(Strict):
 def told(review: Review) -> str:
     """All that the AI knows. Nothing in it is from after the level."""
     causes = find_causes(review)
-    lines = ["Facts:", f"- {about_the_end(review)}"]
+    lines = ["Facts:"]
     lines += [f"- {line}" for line in about_stocks(review)]
     if review.held and review.why != "question":
         lines.append(f"- On average, {review.cash}% of the money was cash.")
@@ -73,6 +80,7 @@ def told(review: Review) -> str:
         lines.append("- There were wrong answers to the Joker on more than one day.")
     lines += ["Possible reasons:"]
     lines += [f"{letter}: {cause.text}" for letter, cause in _letters(causes).items()]
+    lines.append(f'The page itself says after your text: "{about_the_end(review)}"')
     return "\n".join(lines)
 
 
@@ -92,8 +100,21 @@ def read_answer(answer: str, review: Review) -> tuple[str, str, str | None]:
     cause = _letters(find_causes(review)).get(found[1]) if found else None
     if cause is None:
         return plain(answer), "", "form"
-    text = found[2].strip()
-    return text, cause.kind, problem(text, review, cause)
+    said = without_the_end(found[2].strip(), cause)
+    text, wrong = _with_our_end(said, review, cause)
+    sentences = sentences_of(said)
+    while wrong and len(sentences) > 2:  # Two good sentences are enough without a bad last one.
+        sentences.pop()
+        shorter, still_wrong = _with_our_end(" ".join(sentences), review, cause)
+        if still_wrong is None:
+            return shorter, cause.kind, None
+    return text, cause.kind, wrong
+
+
+def _with_our_end(said: str, review: Review, cause: Cause) -> tuple[str, str | None]:
+    """The whole text for the player, and what is wrong with it."""
+    text = f"{said} {about_the_end(review)}"
+    return text, problem(text, review, cause) or ("end" if tells_the_end(said, cause) else None)
 
 
 def write(ai: Ai, review: Review) -> tuple[str | None, str, str | None, float]:

@@ -38,7 +38,7 @@ def test_our_own_answer(
     click(page, "Why did I lose?")
     review = read_review(market, me(games), "question", 1)
     expect(coach).to_contain_text(own_words(review))
-    expect(coach).to_contain_text("That cost you a life.")
+    expect(coach).to_contain_text("The wrong answer cost you a life.")
     expect(coach).to_contain_text("You said Harbor Coffee, but the right answer was")
     expect(coach).not_to_contain_text("Written by AI")
     expect(coach.get_by_role("button")).to_be_disabled()

@@ -1,7 +1,8 @@
 """The 20 cases for the coach that reads the whole game. Each is a lost level with its real reason.
 
-Run 1 missed its goal, so the coach got better on practice games and run 2 has 20 new cases. The
-cases of a run were written before it and never change. cases.json is for the first coach.
+Runs 1 and 2 missed their goal. Each time the coach got better on practice games, and the next run
+has 20 new cases. They were written before the run and never change. cases.json is for the first
+coach.
 """
 
 import json
@@ -16,7 +17,11 @@ from stock_app.game import Games
 from stock_app.position import Position
 
 FOLDER = Path(__file__).parents[1] / "evals"
-FILES = {1: FOLDER / "coach_cases.json", 2: FOLDER / "coach_cases_2.json"}
+FILES = {
+    1: FOLDER / "coach_cases.json",
+    2: FOLDER / "coach_cases_2.json",
+    3: FOLDER / "coach_cases_3.json",
+}
 
 
 class CoachCase(NamedTuple):

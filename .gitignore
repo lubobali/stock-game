@@ -15,6 +15,7 @@ data/
 !app/evals/card_answers_2.jsonl
 !app/evals/coach_answers.jsonl
 !app/evals/coach_answers_2.jsonl
+!app/evals/coach_answers_3.jsonl
 # Which bot answered when, and what it cost. No price of a stock is in it, and a test checks that.
 !players/proof/bot_answers.csv
 *.log

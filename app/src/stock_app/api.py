@@ -21,9 +21,9 @@ from stock_app.scores import Scores, show_scores
 from stock_app.state import State, show_state
 from stock_app.talk import Coached, explain_loss
 
-# In the last test one of 20 texts of the AI was not true (evals/README.md). The rule was: then the
-# player reads our own sentences. They come from the same facts of the whole level.
-COACH_AI = False
+# False: the player always reads our own sentences, from the same facts of the whole level.
+# On since run 3, where none of the shown texts of the AI was untrue (evals/README.md).
+COACH_AI = True
 
 Slot = Literal["A", "B", "C", "D", "E"]
 

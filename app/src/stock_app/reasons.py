@@ -26,6 +26,7 @@ DAYS_KEPT = 3
 # In cents. A loss below this is small.
 SMALL = 10_000
 RISE = 50
+SAME = "same money as a bot"
 
 
 class Cause(NamedTuple):
@@ -44,12 +45,11 @@ def find_causes(review: Review) -> list[Cause]:
 def _all(review: Review) -> Iterator[Cause]:
     if review.why == "question":
         last = review.missed[-1]
-        life = "That took your last life." if review.last_life else "That cost you a life."
-        text = f"On day {last.day}: {review.lesson.text} {life}"
+        text = f"On day {last.day}: {review.lesson.text}"
         yield Cause("joker", text, [last.given, last.right])
         return
     if review.why == "bots" and review.total in review.bots.values():
-        yield Cause("same_money", "You had the same money as a bot. That is not ahead.", ["same"])
+        yield Cause("same_money", "You had the same money as a bot. That is not ahead.", [SAME])
     if not review.held:
         yield Cause(
             "never_bought", "You never bought a stock, so your money did not grow.", ["bought"]
@@ -106,13 +106,13 @@ def _too_little(review: Review) -> Iterator[Cause]:
         return
     if review.total > START_CASH:
         text = f"You made {dollars(review.total - START_CASH)}, but {_better(review)}."
-        yield Cause("bots_better", text, ["bot"])
+        yield Cause("bots_better", text, [_better(review)])
     elif all(-one.profit < SMALL for one in review.losers):
         text = (
             f"You ended with {dollars(review.total)}. Your stocks changed little, and"
             f" {_better(review)}."
         )
-        yield Cause("bots_better", text, ["bot"])
+        yield Cause("bots_better", text, [_better(review)])
 
 
 def _better(review: Review) -> str:
@@ -132,11 +132,12 @@ def _kept(one: Held) -> str:
 
 
 def about_the_end(review: Review) -> str:
-    """How the level was lost."""
+    """How the level was lost. The page says it after every text, so the AI never has to."""
     if review.why == "danger":
         return f"Your money fell below $9,500 on day {review.day}."
     if review.why == "question":
-        return f"The level ended on day {review.day}, with your answer to the Joker."
+        lost = "took your last life" if review.last_life else "cost you a life"
+        return f"The wrong answer {lost}."
     return f"On day 30 you were ahead of {review.ahead_of} of 4 bots. You needed {review.need}."
 
 

@@ -1,4 +1,4 @@
-"""The 20 + 20 cases for the coach are right: the game and a second, simple program agree."""
+"""The 20 cases of each run for the coach are right: the game and a second, simple program agree."""
 
 import hashlib
 from fractions import Fraction
@@ -23,6 +23,7 @@ IDS = [f"{run}-{case.id}" for run, cases in RUNS.items() for case in cases]
 LOCKED = {
     1: "0091a1f4dc78b4faccbb8a06bd8a9f95f97927bd67f52b51cad44ce27c23fd98",
     2: "92ea7049ecdee9f7314f6f0160f3ea89b7b4193b0ceb1f35ffa25540616961cd",
+    3: "888dae936c7092c86207e9065dc76152187d6dfe5eb9f8b95b28477f9cbf6dbe",
 }
 
 
@@ -107,9 +108,9 @@ def test_there_are_20_different_cases(run: int) -> None:
 
 
 def test_no_case_comes_twice() -> None:
-    assert len({case.tests for case in CASES}) == 40
+    assert len({case.tests for case in CASES}) == 60
     played = {(case.level, str(case.trades), str(case.wrong), str(case.bots)) for case in CASES}
-    assert len(played) == 40
+    assert len(played) == 60
 
 
 @pytest.mark.parametrize("run", FILES)

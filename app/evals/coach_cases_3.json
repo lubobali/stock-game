@@ -1,0 +1,625 @@
+[
+ {
+  "id": 1,
+  "tests": "all the money in one stock, bought on day 7",
+  "level": 1,
+  "trades": [
+   [
+    7,
+    "buy",
+    "D",
+    83
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "one_stock",
+   "kept_falling",
+   "lost_most"
+  ],
+  "stock": "D",
+  "ended": 20,
+  "why": "danger"
+ },
+ {
+  "id": 2,
+  "tests": "eight of ten dollars in one stock from day 3",
+  "level": 2,
+  "trades": [
+   [
+    3,
+    "buy",
+    "A",
+    250
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "one_stock",
+   "kept_falling",
+   "lost_most"
+  ],
+  "stock": "A",
+  "ended": 9,
+  "why": "danger"
+ },
+ {
+  "id": 3,
+  "tests": "seven of ten dollars in one stock from day 13",
+  "level": 3,
+  "trades": [
+   [
+    13,
+    "buy",
+    "C",
+    80
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "one_stock",
+   "kept_falling",
+   "lost_most"
+  ],
+  "stock": "C",
+  "ended": 22,
+  "why": "danger"
+ },
+ {
+  "id": 4,
+  "tests": "six of ten dollars in a loser, a little in a winner",
+  "level": 1,
+  "trades": [
+   [
+    2,
+    "buy",
+    "E",
+    46
+   ],
+   [
+    2,
+    "buy",
+    "C",
+    10
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "one_stock",
+   "kept_falling",
+   "lost_most"
+  ],
+  "stock": "E",
+  "ended": 14,
+  "why": "danger"
+ },
+ {
+  "id": 5,
+  "tests": "half of the money in a stock that fell to the danger line",
+  "level": 2,
+  "trades": [
+   [
+    4,
+    "buy",
+    "D",
+    47
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "kept_falling",
+   "lost_most",
+   "cash"
+  ],
+  "stock": "D",
+  "ended": 17,
+  "why": "danger"
+ },
+ {
+  "id": 6,
+  "tests": "a loser and a winner, two bots beaten but three needed",
+  "level": 3,
+  "trades": [
+   [
+    2,
+    "buy",
+    "C",
+    35
+   ],
+   [
+    2,
+    "buy",
+    "A",
+    80
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   900000,
+   920000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "kept_falling",
+   "lost_most",
+   "bots_better"
+  ],
+  "stock": "C",
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 7,
+  "tests": "bought after a jump on day 12, sold the next day",
+  "level": 3,
+  "trades": [
+   [
+    12,
+    "buy",
+    "B",
+    95
+   ],
+   [
+    13,
+    "sell",
+    "B",
+    95
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "after_jump",
+   "lost_most",
+   "sold_early",
+   "cash"
+  ],
+  "stock": "B",
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 8,
+  "tests": "bought after a jump in level 2, a winner on the side",
+  "level": 2,
+  "trades": [
+   [
+    1,
+    "buy",
+    "C",
+    20
+   ],
+   [
+    6,
+    "buy",
+    "B",
+    105
+   ],
+   [
+    7,
+    "sell",
+    "B",
+    105
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   950000,
+   1150000,
+   1190000,
+   1200000
+  ],
+  "reasons": [
+   "after_jump",
+   "lost_most",
+   "sold_early",
+   "cash"
+  ],
+  "stock": "B",
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 9,
+  "tests": "three stocks fell and only a small one rose",
+  "level": 2,
+  "trades": [
+   [
+    4,
+    "buy",
+    "A",
+    64
+   ],
+   [
+    4,
+    "buy",
+    "D",
+    30
+   ],
+   [
+    4,
+    "buy",
+    "E",
+    25
+   ],
+   [
+    4,
+    "buy",
+    "B",
+    10
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "many_fell"
+  ],
+  "stock": null,
+  "ended": 11,
+  "why": "danger"
+ },
+ {
+  "id": 10,
+  "tests": "one small buy and the rest cash",
+  "level": 1,
+  "trades": [
+   [
+    1,
+    "buy",
+    "C",
+    10
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "cash",
+   "bots_better"
+  ],
+  "stock": null,
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 11,
+  "tests": "waited until day 20",
+  "level": 3,
+  "trades": [
+   [
+    20,
+    "buy",
+    "A",
+    320
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   900000,
+   1150000,
+   1180000,
+   1190000
+  ],
+  "reasons": [
+   "cash",
+   "bots_better"
+  ],
+  "stock": null,
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 12,
+  "tests": "sold a stock on day 9 before it rose",
+  "level": 3,
+  "trades": [
+   [
+    3,
+    "buy",
+    "E",
+    80
+   ],
+   [
+    9,
+    "sell",
+    "E",
+    80
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   900000,
+   1050000,
+   1120000,
+   1190000
+  ],
+  "reasons": [
+   "sold_early",
+   "cash",
+   "bots_better"
+  ],
+  "stock": "E",
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 13,
+  "tests": "sold a stock after six days in level 2",
+  "level": 2,
+  "trades": [
+   [
+    1,
+    "buy",
+    "B",
+    150
+   ],
+   [
+    8,
+    "sell",
+    "B",
+    150
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1000000,
+   1050000,
+   1120000,
+   1190000
+  ],
+  "reasons": [
+   "sold_early",
+   "cash",
+   "bots_better"
+  ],
+  "stock": "B",
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 14,
+  "tests": "no stock in level 3",
+  "level": 3,
+  "trades": [],
+  "wrong": [],
+  "bots": [
+   1010000,
+   1050000,
+   1120000,
+   1190000
+  ],
+  "reasons": [
+   "never_bought"
+  ],
+  "stock": null,
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 15,
+  "tests": "the same money as three bots",
+  "level": 3,
+  "trades": [],
+  "wrong": [],
+  "bots": [
+   1000000,
+   1000000,
+   1000000,
+   1200000
+  ],
+  "reasons": [
+   "same_money",
+   "never_bought"
+  ],
+  "stock": null,
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 16,
+  "tests": "one winner, but every bot won more",
+  "level": 1,
+  "trades": [
+   [
+    1,
+    "buy",
+    "C",
+    120
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   1350000,
+   1360000,
+   1370000,
+   1380000
+  ],
+  "reasons": [
+   "bots_better"
+  ],
+  "stock": null,
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 17,
+  "tests": "two winners and two bots beaten, but three needed",
+  "level": 3,
+  "trades": [
+   [
+    1,
+    "buy",
+    "B",
+    100
+   ],
+   [
+    2,
+    "buy",
+    "E",
+    35
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   900000,
+   1000000,
+   1800000,
+   1900000
+  ],
+  "reasons": [
+   "bots_better"
+  ],
+  "stock": null,
+  "ended": 30,
+  "why": "bots"
+ },
+ {
+  "id": 18,
+  "tests": "the last life by the Joker in level 3, no stock",
+  "level": 3,
+  "trades": [],
+  "wrong": [
+   4,
+   11,
+   21
+  ],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "joker"
+  ],
+  "stock": null,
+  "ended": 21,
+  "why": "question"
+ },
+ {
+  "id": 19,
+  "tests": "the last life by the Joker, with a stock that fell",
+  "level": 2,
+  "trades": [
+   [
+    2,
+    "buy",
+    "A",
+    60
+   ]
+  ],
+  "wrong": [
+   4,
+   11,
+   21
+  ],
+  "bots": [
+   1080000,
+   1120000,
+   1150000,
+   1190000
+  ],
+  "reasons": [
+   "joker"
+  ],
+  "stock": null,
+  "ended": 21,
+  "why": "question"
+ },
+ {
+  "id": 20,
+  "tests": "five trades, and one stock lost the most",
+  "level": 2,
+  "trades": [
+   [
+    1,
+    "buy",
+    "D",
+    40
+   ],
+   [
+    3,
+    "buy",
+    "B",
+    20
+   ],
+   [
+    7,
+    "sell",
+    "B",
+    20
+   ],
+   [
+    9,
+    "buy",
+    "C",
+    15
+   ],
+   [
+    12,
+    "sell",
+    "C",
+    15
+   ]
+  ],
+  "wrong": [],
+  "bots": [
+   980000,
+   1060000,
+   1120000,
+   1190000
+  ],
+  "reasons": [
+   "kept_falling",
+   "lost_most"
+  ],
+  "stock": "D",
+  "ended": 17,
+  "why": "danger"
+ }
+]

@@ -68,19 +68,19 @@ every used text is true, without advice.
 
 "Why did I lose?" now looks at the whole lost level: every buy and sale, the cash, the bots and the
 Joker. Python finds all reasons that can explain the loss. The AI chooses one and says it in simple
-words. Then Python checks its text before the player sees it.
+words. Then Python checks its text before the player sees it, and adds how the level was lost.
 
-The goals were written down before the first run. The cases (`coach_cases.json`, and 20 new ones in
-`coach_cases_2.json`) were written and locked before their run. Everything in them is made up.
+The goals were written down before the first run. The cases (`coach_cases.json`, and 20 new ones each
+in `coach_cases_2.json` and `coach_cases_3.json`) were written and locked before their run. Everything in them is made up.
 
-Two runs on December 28, 2026, with `databricks-gpt-oss-120b`. No answer was asked again.
+Three runs on December 28, 2026, with `databricks-gpt-oss-120b`. No answer was asked again.
 
-| Goal | Run 1 | Run 2, new cases | First coach, runs 1 and 2 |
-|---|---|---|---|
-| Shown texts that are not true: 0 | **1** | **1** | not read again |
-| The text of the AI is shown: at least 17 of 20 | **9** | 20 | 6 and 6 |
-| Right reason, and shown: at least 17 of 20 | **9** | 19 | 6 and 6 |
-| Middle time: below 3 s | 0.8 s | 1.8 s | 0.7 s and 1.4 s |
+| Goal | Run 1 | Run 2, new cases | Run 3, new cases | First coach, runs 1, 2 and 3 |
+|---|---|---|---|---|
+| Shown texts that are not true: 0 | **1** | **1** | 0 | not read again |
+| The text of the AI is shown: at least 17 of 20 | **9** | 20 | **13** | 6, 6 and 5 |
+| Right reason, and shown: at least 17 of 20 | **9** | 19 | **13** | 6, 6 and 4 |
+| Middle time: below 3 s | 0.8 s | 1.8 s | 0.7 s | 0.7 s, 1.4 s and 0.5 s |
 
 Read by the builder (Claude), not only by the check:
 
@@ -89,8 +89,12 @@ Read by the builder (Claude), not only by the check:
 - **Run 2, cases 16 and 20:** true numbers, but each has a sentence that makes no sense.
 - **Between the runs** the coach changed on practice games only: it hears its mistake and may try
   once more, and the check knows more words and more false sentences.
-- **After run 2** the check refuses the false sentence, but this was not measured again.
+- **After run 2** the AI stayed off, because the rule was: one untrue text and it does not go online.
+  The false sentences were almost all about how the level was lost. So now our own code says that,
+  and the AI only explains the mistake. This was tried on practice games too.
+- **Run 3, 7 texts not shown:** 4 times the free AI was busy, and 3 times the check refused a text.
 
-**So the AI is switched off here** (`COACH_AI` in `api.py`), because the rule was: one untrue text and
-it does not go online. The player reads our own sentences. They come from the same facts of the real
-game, and `tests/test_talk.py` checks them for all 40 cases.
+**The AI is on since run 3** (`COACH_AI` in `api.py`). Nothing untrue was shown, but two of the four
+goals were missed. The owner decided it knowing this: if there is no good text of the AI, the player
+reads our own sentences. They come from the same facts of the real game, and `tests/test_talk.py`
+checks them for all 60 cases.

@@ -54,6 +54,9 @@ SOLD = (
     "You sold Northwind Energy on day 6. After that it rose 12.8%, but you had only cash. The bots"
     " had more money, so you did not reach the goal."
 )
+# What the AI says, and what our code adds.
+EXPLAINED = "Almost all of your money was in one stock."
+ADDED = " Your money fell below $9,500 on day 13."
 JOKER = "On day 21 you said {given}, but the right answer was {right}. That took your last life."
 
 
@@ -151,7 +154,8 @@ def test_only_the_answer_took_the_last_life(play: Play) -> None:
 def test_a_stock_makes_money_and_not_the_other_way(play: Play) -> None:
     review = play(11)
     text = "You made Willow Foods $265.32. The bots had more money."
-    assert problem(text, review, find_causes(review)[1]) == "grammar"
+    main = find_causes(review)[1]._replace(must_say=[])
+    assert problem(text, review, main) == "grammar"
 
 
 def test_the_answers_to_the_joker_are_not_mixed_up(play: Play) -> None:
@@ -168,7 +172,9 @@ def test_the_answers_to_the_joker_are_not_mixed_up(play: Play) -> None:
 
 
 @pytest.mark.parametrize(
-    "case", [*read_coach_cases(), *read_coach_cases(2)], ids=lambda case: case.tests
+    "case",
+    [*read_coach_cases(), *read_coach_cases(2), *read_coach_cases(3)],
+    ids=lambda case: case.tests,
 )
 def test_our_own_words_pass_our_own_check(
     games: Games, market: psycopg.Connection, case: CoachCase
@@ -206,7 +212,7 @@ def test_only_the_bots_with_more_money_are_counted(play: Play) -> None:
     """Two bots were beaten here, so "the bots had more money" is not true for all of them."""
     review = play(17)
     assert (review.ahead_of, review.behind) == (1, 3)
-    main = find_causes(review)[0]
+    main = find_causes(review)[0]._replace(must_say=[])
     text = "You made $1,436.86, but {} bots had more money."
     assert problem(text.format("3"), review, main) is None
     assert problem(text.format("the"), review, main) == "bots"
@@ -242,17 +248,14 @@ class MadeUpAi:
 
 
 @pytest.fixture
-def client(
-    pool: ConnectionPool, games: Games, monkeypatch: pytest.MonkeyPatch
-) -> Callable[..., TestClient]:
-    """With the AI switched on, so its part stays tested."""
-    monkeypatch.setattr("stock_app.api.COACH_AI", True)
+def client(pool: ConnectionPool, games: Games) -> Callable[..., TestClient]:
     return lambda ai: TestClient(create_app(Progress(pool), pool, games, "me", ai))
 
 
-def test_the_ai_is_off_until_all_its_texts_are_true(
-    play: Play, pool: ConnectionPool, games: Games
+def test_the_ai_can_be_switched_off(
+    play: Play, pool: ConnectionPool, games: Games, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr("stock_app.api.COACH_AI", False)
     review, ai = play(1), MadeUpAi(None)
     page = TestClient(create_app(Progress(pool), pool, games, "me", ai))
     answer = page.post("/api/coach", json={"step": 1}).json()
@@ -262,7 +265,11 @@ def test_the_ai_is_off_until_all_its_texts_are_true(
 
 def with_letter(review: Review) -> str:
     letter = next(line[0] for line in told(review).splitlines() if ": On day 1 you had 95%" in line)
-    return f"{letter}: {good(review)}"
+    return f"{letter}: {explained(review)}"
+
+
+def explained(review: Review) -> str:
+    return f"{good(review).split(' Almost all')[0]} {EXPLAINED}"
 
 
 def test_the_page_asks_once(
@@ -273,7 +280,7 @@ def test_the_page_asks_once(
     page = client(ai)
     for _ in range(3):
         answer = page.post("/api/coach", json={"step": 1}).json()
-        assert answer == {"text": good(review), "ai": True, "steps": []}
+        assert answer == {"text": explained(review) + ADDED, "ai": True, "steps": []}
     assert len(ai.asked) == 1
     saved = market.execute("SELECT kind, day, problem, steps FROM game.ai_texts").fetchall()
     assert saved == [("coach", 13, None, ["one_stock"])]
@@ -321,9 +328,9 @@ class TriesAgain:
 
 def test_the_ai_hears_its_mistake_and_tries_once_more(play: Play) -> None:
     review = play(1)
-    bad = with_letter(review).replace("Almost all", "Honestly, almost all")
+    bad = with_letter(review).replace("On day 1 you", "Honestly, on day 1 you")
     ai = TriesAgain(bad, with_letter(review))
-    assert write(ai, review) == (good(review), "one_stock", None, 2)
+    assert write(ai, review) == (explained(review) + ADDED, "one_stock", None, 2)
     assert "Do not use these words: honestly." in ai.asked[1][-1]["content"]
     assert ai.asked[1][:2] == ai.asked[0]
 
