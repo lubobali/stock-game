@@ -7,7 +7,7 @@ const STEPS = { look_at_trades: "Looked at your game", find_similar_example: "Se
 export const CHECKED = "Written by AI. Our code checked every number.";
 
 /** `ask` brings the answer, or null. Everything else on the page works while the Joker thinks. */
-export function coachBox(ask) {
+export function coachBox(ask, question = "Why did I lose?") {
   const answer = make("div", { class: "answered", "aria-live": "polite" });
   const button = make("button", {
     type: "button", class: "bubble mine", onclick: async () => {
@@ -26,6 +26,6 @@ export function coachBox(ask) {
           found.ai ? make("p", { class: "quiet small" }, CHECKED) : null)));
       answer.scrollIntoView({ block: "center" });
     },
-  }, "Why did I lose?");
+  }, question);
   return make("section", { class: "coach", "aria-label": "The coach" }, button, answer);
 }

@@ -1,5 +1,5 @@
 /* "Why did I lose?": my question is on the right, the answer of the Joker on the left */
-.coach { display: grid; margin-top: 12px; }
+.coach { display: grid; margin-block: 12px; }
 .bubble { padding: 10px 16px; border-radius: 18px; font-size: 15px; overflow-wrap: anywhere; }
 .bubble.mine { justify-self: end; min-height: 44px; border-bottom-right-radius: 4px; background: var(--button); color: #fff; font-weight: 800; }
 .bubble.mine:disabled { opacity: 1; }

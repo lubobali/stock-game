@@ -1,4 +1,4 @@
-""" "Why did I lose?" after a wrong answer to the Joker: one question to the AI for each lost try.
+"""Why was the answer to the Joker wrong? One question to the AI for each wrong answer.
 
 The text is saved with its keys, so today's check reads it again before anybody sees it.
 """

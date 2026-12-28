@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from clicks import in_order
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from play_card_case import CardCase, ask_case, read_card_cases
 from psycopg_pool import ConnectionPool
 from test_teacher import MadeUpAi
@@ -100,3 +101,86 @@ def test_every_question_can_be_explained(
     ask_case(games, market, case, "me")
     games.answer("me", 1, case.day, case.given)
     assert ask(None)["text"]
+
+
+@pytest.fixture
+def goes_on(pool: ConnectionPool) -> Games:
+    """The rules of today: a wrong answer costs a life, and the level goes on."""
+    games = Games(pool, in_order)
+    games.create_tables()
+    return games
+
+
+Post = Callable[..., Response]
+
+
+@pytest.fixture
+def post(pool: ConnectionPool, goes_on: Games) -> Post:
+    def send(
+        ai: Ai | None = None, step: int = 1, day: int = 4, site: str = "same-origin"
+    ) -> Response:
+        page = TestClient(create_app(Progress(pool), pool, goes_on, "me", ai))
+        asked = {"game": 1, "step": step, "day": day}
+        return page.post("/api/why", json=asked, headers={"sec-fetch-site": site})
+
+    return send
+
+
+def answer_today(games: Games, right: bool) -> int:
+    """Skips to the next question and answers it. The day of it."""
+    now = games.position("me") or games.start("me", 1)
+    while not now.question:
+        now = games.skip("me", 1, now.day)
+    question = now.question
+    rows = question.card.cells if question.card else now.rows
+    other = next(slot for slot in rows if slot != question.answer)
+    games.answer("me", 1, now.day, question.answer if right else other)
+    return now.day
+
+
+def test_every_wrong_answer_is_explained_once(
+    market: psycopg.Connection, goes_on: Games, post: Post
+) -> None:
+    days = []
+    for left in (2, 1):
+        day = answer_today(goes_on, right=False)
+        days.append(day)
+        now = goes_on.position("me")
+        assert (now.finished, now.hearts - now.mistakes) == (False, left)
+        why = read_why_wrong(market, now)
+        ai = MadeUpAi(good(why))
+        for _ in range(2):
+            shown = post(ai, day=day).json()
+            assert (shown["text"], shown["ai"]) == (f"Nice try! {why.text}", True)
+        assert len(ai.asked) == 1
+        goes_on.skip("me", 1, day)
+    saved = market.execute("SELECT day FROM game.ai_texts ORDER BY day").fetchall()
+    assert [day for (day,) in saved] == days
+
+
+def test_nobody_learns_an_open_answer(
+    market: psycopg.Connection, goes_on: Games, post: Post
+) -> None:
+    assert post().status_code == 409  # No game at all
+    now = goes_on.start("me", 1)
+    while not now.question:
+        now = goes_on.skip("me", 1, now.day)
+    ai = MadeUpAi()
+    assert post(ai, day=now.day).status_code == 404  # The question still waits
+    answer_today(goes_on, right=True)
+    assert post(ai, day=now.day).status_code == 404  # Nothing was wrong
+    assert ai.asked == []
+
+
+def test_only_the_wrong_answer_of_today(
+    market: psycopg.Connection, goes_on: Games, post: Post
+) -> None:
+    day = answer_today(goes_on, right=False)
+    ai = MadeUpAi()
+    assert post(ai, day=day + 1).status_code == 409
+    assert post(ai, day=day, step=2).status_code == 409
+    assert post(ai, day=day, site="cross-site").status_code == 403
+    now = goes_on.skip("me", 1, day)
+    assert post(ai, day=day).status_code == 409
+    assert post(ai, day=now.day).status_code == 404
+    assert ai.asked == []

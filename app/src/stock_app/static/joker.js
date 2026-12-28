@@ -1,6 +1,7 @@
 // The Joker's question, and what he says after the answer.
 
 import { cardAnswers, cardQuestion, explained } from "./card.js";
+import { coachBox } from "./coach.js";
 import { joker } from "./ending.js";
 import { exampleCard } from "./example.js";
 import { helpBox } from "./help.js";
@@ -64,9 +65,10 @@ export const wrongAnswer = (missed, names) => jokerSays(`It was ${names[missed.a
   make("p", {}, `You said ${names[missed.given]}.`),
   missed.lines ? explained(missed) : mistake(missed, names).map((line) => make("p", {}, line)));
 
-/** After a wrong answer, if there is still a life. `left`: so many. */
-export const wrongScreen = ({ missed, names }, left) => [
+/** After a wrong answer, if there is still a life. `left`: so many. `ask` brings the coach. */
+export const wrongScreen = ({ missed, names }, left, ask) => [
   make("p", { class: "life-gone center" }, make("b", {}, `You lost a life. ${left === 1 ? "This is your last one!" : `You have ${left} left.`}`),
     make("br"), "You keep your stocks, and the level goes on."),
   wrongAnswer(missed, names),
+  coachBox(ask, "Why was it wrong?"),
 ];

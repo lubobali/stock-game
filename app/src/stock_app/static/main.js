@@ -71,7 +71,8 @@ function show() {
   const open = (stock) => openStock(dialog, today, draft, stock, (order) => change(stock.slot, order));
   if (solved) {
     const trade = () => { solved = null; show(); window.scrollTo(0, 0); };
-    put("game", "at-play", withMoney(state, draft, solved.missed ? wrongScreen(solved, state.hearts) : rightScreen(solved)),
+    const ask = () => extra(post("why", { game, step, day }));
+    put("game", "at-play", withMoney(state, draft, solved.missed ? wrongScreen(solved, state.hearts, ask) : rightScreen(solved)),
       [make("div", { class: "pair" }, make("button", { type: "button", class: "go", onclick: trade }, "Now trade")), smallPrint()]);
     return;
   }

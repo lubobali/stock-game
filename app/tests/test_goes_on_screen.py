@@ -4,10 +4,11 @@ import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from clicks import COMPUTER, IPHONE, SMALL_PHONE, Open, click, me, on_day, reload
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 from test_card_screen import FITS, answer, ask, name, site
 
 from stock_app.game import Games
+from stock_app.why_wrong import read_why_wrong
 
 __all__ = ["site"]
 
@@ -110,3 +111,54 @@ def test_a_game_can_be_over_in_the_first_try(
     page.locator(".breaking").click()
     end = page.get_by_role("region", name="The end of this game")
     expect(end).to_contain_text("Your one try:")
+
+
+@pytest.mark.parametrize("size", [SMALL_PHONE, IPHONE, COMPUTER])
+def test_the_joker_explains_it_while_the_level_goes_on(
+    open_game: Open, site: Games, market: psycopg.Connection, size: tuple[int, int]
+) -> None:
+    ask(site, market, "bounce")
+    day = me(site).day
+    page = open_game(size)
+    answer(page, "A")
+    page.locator(".breaking").click()
+    click(page, "Why was it wrong?")
+    why = read_why_wrong(market, me(site))
+    coach = page.get_by_role("region", name="The coach")
+    expect(coach).to_contain_text(why.text)
+    expect(coach).to_contain_text(f"Tip: {why.tip}")
+    expect(coach.locator(".says-it")).to_be_in_viewport(ratio=0.5)
+    assert page.evaluate(FITS)
+    found = Axe().run(page).response["violations"]
+    assert not found, found
+    click(page, "Now trade")
+    on_day(page, day)
+    expect(coach).to_have_count(0)
+
+
+def test_nobody_waits_for_the_joker(
+    open_game: Open, site: Games, market: psycopg.Connection
+) -> None:
+    ask(site, market, "bounce")
+    day = me(site).day
+    waiting: list[Route] = []
+    page = open_game(IPHONE)
+    page.route("**/api/why", waiting.append)
+    answer(page, "A")
+    page.locator(".breaking").click()
+    click(page, "Why was it wrong?")
+    expect(page.get_by_text("The Joker looks at your game...")).to_be_visible()
+    click(page, "Now trade")
+    on_day(page, day)
+    waiting[0].fulfill(json={"text": "Too late", "ai": True, "steps": []})
+    expect(page.get_by_text("Too late")).to_have_count(0)
+
+
+def test_after_a_right_answer_there_is_no_such_button(
+    open_game: Open, site: Games, market: psycopg.Connection
+) -> None:
+    case = ask(site, market, "bounce")
+    page = open_game(IPHONE)
+    answer(page, case.answer)
+    expect(page.get_by_role("button", name="Now trade")).to_be_visible()
+    expect(page.get_by_text("Why was it wrong?")).to_have_count(0)

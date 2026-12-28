@@ -152,6 +152,17 @@ def game_requests(
                     return explain_loss(pool, coach, player, done, why)
         raise HTTPException(404, "No life was lost here.")
 
+    @router.post("/why", dependencies=ours, response_model_exclude_none=True)
+    def why_was_it_wrong(asked: Skip, player: Player) -> Coached:
+        """Only for a wrong answer of today, while the level goes on."""
+        now = games.position(player)
+        if not (now and (now.game, now.step, now.day) == (asked.game, asked.step, asked.day)):
+            raise HTTPException(409, "The game is on another day.")
+        try:
+            return explain_answer(pool, ai if COACH_AI else None, player, now)
+        except LookupError:
+            raise HTTPException(404, "There is no wrong answer today.") from None
+
     @router.get("/behind")
     def behind(player: Player) -> Behind:
         """The data pipeline behind the game, with real numbers."""
