@@ -99,7 +99,7 @@ const evals = ({ coach: runs }) => make("section", { class: "proof", "aria-label
 export function behindScreen({ pipeline: saved, live }) {
   return [
     make("h2", { class: "ask-you" }, "Behind the game"),
-    make("p", { class: "built-on" }, "How I built it on ", make("img", { src: "static/ai/databricks.svg", alt: "", width: 48, height: 48 }), "Databricks"),
+    make("p", { class: "built-on" }, make("img", { src: "static/ai/databricks.svg", alt: "", width: 48, height: 48 }), make("b", {}, "Databricks"), " · How I built it"),
     make("div", { class: "map" },
       pipeline(saved, live), link("publish", "publish"),
       bots(live), link("scores", "publish"), serving(), link("ask", "context"),

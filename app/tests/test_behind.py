@@ -141,7 +141,7 @@ def test_the_page(open_game: Open, size: tuple[int, int]) -> None:
     logo = page.locator(".built-on img")
     expect(logo).to_be_visible()
     assert logo.evaluate("one => one.complete && one.naturalWidth > 0")
-    expect(page.locator(".built-on")).to_have_text("How I built it on Databricks")
+    expect(page.locator(".built-on")).to_have_text("Databricks · How I built it")
     evals = page.get_by_role("region", name="LLM evals")
     expect(evals).to_contain_text(
         "60 held-out test cases for “Why did I lose?” All runs published."
