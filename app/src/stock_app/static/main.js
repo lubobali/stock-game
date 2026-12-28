@@ -18,7 +18,8 @@ const at = (id) => document.getElementById(id);
 const [screen, buttons, message, dialog] = ["screen", "buttons", "message", "stock"].map(at);
 
 let state = null;
-let view = "game"; // Or "home", "result", "scores" and "behind". Only the server knows where the player is.
+let view = "home"; // Or "game", "result", "scores" and "behind". Only the server knows where the player is.
+let seen = null; // The state that the player last saw in the level, for the warnings.
 let draft = new Map(); // The orders of today. The server gets them with "Next day".
 let chosen = null; // The stock that was tapped as the answer to the Joker.
 let solved = null; // The question that was just answered, until "Now trade".
@@ -165,14 +166,17 @@ async function send(path, body = null) {
         question: before.question, name: nameOf(before, body.slot), told: state.today.solved,
         missed: state.today.missed, names: Object.fromEntries(before.stocks.map(({ slot, name }) => [slot, name])),
       } : null;
-      view = "game";
+      view = old === null ? "home" : "game"; // The link opens the home page.
       show();
+      if (old === null) return tell(null);
+      const last = seen;
+      seen = state;
       if (solved && !solved.missed) findExample(solved, before);
       if (before?.day !== state.today?.day || path === "answer") window.scrollTo(0, 0);
       tell(answer.ok ? null : "The game already moved on, maybe in another tab. This is where you are now.");
       if (before && state.game === before.game && state.finished_step === before.step) await openResult(before.game, before.step, true);
       else if (solved?.missed) breakHeart("Your answer to the Joker was wrong.", null);
-      else warnings(old, state);
+      else warnings(last, state);
     } else if (answer.status === 422) {
       const { message: why } = await answer.json();
       tell(why ?? "This is not possible. Nothing was saved.");

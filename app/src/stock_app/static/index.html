@@ -17,7 +17,7 @@
     <script defer src="static/lib/lightweight-charts.js"></script>
     <script type="module" src="static/main.js"></script>
   </head>
-  <body>
+  <body class="at-start">
     <header id="sign" class="sign">
       <svg class="bulbs" aria-hidden="true"><rect rx="18"></rect></svg>
       <img src="static/logo.webp" alt="Lubo Bali" width="229" height="240">
@@ -27,7 +27,9 @@
           <img src="static/flag.svg" alt="" width="247" height="130">The US stock market game
         </p>
       </div>
-      <button id="home" class="home" type="button" aria-label="Home screen"></button>
+      <button id="home" class="home" type="button" aria-label="Home screen">
+        <span class="home-sign"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"></path></svg>Home</span>
+      </button>
     </header>
     <main id="screen"><p class="quiet center">Loading...</p></main>
     <p id="message" class="message" role="alert" hidden></p>

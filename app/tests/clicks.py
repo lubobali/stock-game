@@ -17,11 +17,25 @@ PHONE, SMALL_PHONE, COMPUTER = (390, 844), (320, 568), (1280, 800)
 IPHONE_LARGE, IPHONE = (428, 733), (390, 660)
 # On these days a player who only skips taps the button. It stops where the Joker asks.
 SKIPS = (1, 4, 9, 11, 16, 21, 26)
-Open = Callable[[tuple[int, int]], Page]
+Open = Callable[..., Page]
 
 
 def click(page: Page, name: str) -> None:
     page.get_by_role("button", name=name).click()
+
+
+def go_on(page: Page) -> None:
+    """The home page comes first. With an open level, one tap leads back to it."""
+    expect(page.get_by_text("Loading...")).to_have_count(0, timeout=30_000)
+    button = page.get_by_role("button", name="Continue level")
+    if button.count():
+        button.click()
+        expect(button).to_have_count(0)
+
+
+def reload(page: Page) -> None:
+    page.reload()
+    go_on(page)
 
 
 def on_day(page: Page, day: int) -> None:

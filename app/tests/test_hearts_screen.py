@@ -304,6 +304,7 @@ def test_without_movement_the_words_are_the_same(
 ) -> None:
     page = browser.new_context(reduced_motion="reduce").new_page()
     page.goto(address)
+    click(page, "Continue level")
     click(page, "Next day")
     expect(page.locator(".pop")).to_contain_text("Danger!")
     assert page.evaluate("document.getAnimations().length") == 0

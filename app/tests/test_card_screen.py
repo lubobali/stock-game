@@ -5,7 +5,7 @@ import re
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from clicks import COMPUTER, IPHONE, PHONE, SMALL_PHONE, Open, click, in_order, me
+from clicks import COMPUTER, IPHONE, PHONE, SMALL_PHONE, Open, click, in_order, me, reload
 from made_up_market import NAMES
 from play_card_case import CardCase, ask_case, read_card_cases
 from playwright.sync_api import Page, expect
@@ -164,6 +164,6 @@ def test_a_reload_keeps_the_question(
     ask(site, market, "pullback")
     page = open_game(IPHONE)
     expect(page.get_by_role("heading", name="Pullback")).to_be_visible()
-    page.reload()
+    reload(page)
     expect(page.get_by_role("heading", name="Pullback")).to_be_visible()
     expect(page.get_by_role("button", name="Next day")).to_have_count(0)

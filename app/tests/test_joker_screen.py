@@ -15,6 +15,7 @@ from clicks import (
     me,
     on_day,
     order,
+    reload,
 )
 from made_up_market import NAMES
 from playwright.sync_api import Page, expect
@@ -64,7 +65,7 @@ def test_the_question_comes_first_and_then_the_level_goes_on(open_game: Open, ga
     expect(page.locator(".goalline")).to_contain_text("be ahead of 1 bot on day 30")
     for name in ("Next day", "Skip"):
         expect(page.get_by_role("button", name=name)).to_have_count(0)
-    page.reload()
+    reload(page)
     expect(box(page)).to_be_visible()
     good = right(games)
     answer(page, good)
@@ -114,7 +115,6 @@ def test_the_question_about_my_stocks_shows_dollars(
     while now.day < 16:
         now = older.skip("me", 1, now.day)
     page = open_game(IPHONE)
-    click(page, "Continue level 1") if page.get_by_role("button", name="Continue").count() else None
     click(page, "Skip 5 days")
     on_day(page, 21)
     expect(box(page)).to_contain_text("Which of your stocks")
@@ -135,7 +135,7 @@ def test_the_first_tap_only_chooses(open_game: Open, games: Games) -> None:
         expect(page.get_by_role("button", name=f"Answer: {name}")).to_be_enabled()
     question = me(games).question
     assert question  # Nothing was sent.
-    page.reload()
+    reload(page)
     expect(waiting).to_be_disabled()
 
 
@@ -157,7 +157,7 @@ def test_after_a_reload_the_player_can_trade(open_game: Open, games: Games) -> N
     expect(box(page)).to_be_visible()
     answer(page, right(games))
     expect(page.get_by_role("button", name="Now trade")).to_be_visible()
-    page.reload()
+    reload(page)
     expect(page.get_by_role("button", name="Next day")).to_be_visible()
 
 
@@ -221,7 +221,7 @@ def test_an_answer_in_another_window_wins(open_game: Open, games: Games) -> None
     one, two = open_game(IPHONE), open_game(IPHONE)
     click(one, "Play level 1")
     expect(box(one)).to_be_visible()
-    two.reload()
+    reload(two)
     expect(box(two)).to_be_visible()
     good = right(games)
     answer(one, good)

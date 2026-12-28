@@ -3,7 +3,7 @@
 import psycopg
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from clicks import COMPUTER, IPHONE, SMALL_PHONE, Open, click, me, on_day
+from clicks import COMPUTER, IPHONE, SMALL_PHONE, Open, click, me, on_day, reload
 from playwright.sync_api import Page, expect
 from test_card_screen import FITS, answer, ask, name, site
 
@@ -57,8 +57,7 @@ def test_a_reload_does_not_give_the_life_back(
     page = open_game(IPHONE)
     answer(page, "A")
     expect(page.locator(".life-gone")).to_be_visible()
-    page.reload()
-    click(page, "Continue level 1") if page.get_by_role("button", name="Continue").count() else None
+    reload(page)
     lives(page, 2)
     expect(page.get_by_role("button", name="Next day")).to_be_visible()
 
@@ -72,7 +71,7 @@ def test_the_last_life_is_named_and_then_the_game_is_over(
     while True:
         now = me(site)
         if now.question:
-            page.reload()
+            reload(page)
             bad = next(slot for slot in now.question.card.cells if slot != now.question.answer)
             answer(page, bad)
             page.locator(".breaking").click()
@@ -106,7 +105,6 @@ def test_a_game_can_be_over_in_the_first_try(
             site.answer("me", 1, now.day, bad)
         site.skip("me", 1, now.day)
     page = open_game(IPHONE)
-    click(page, "Continue level 1") if page.get_by_role("button", name="Continue").count() else None
     card = me(site).question.card
     answer(page, next(slot for slot in card.cells if slot != card.answer))
     page.locator(".breaking").click()

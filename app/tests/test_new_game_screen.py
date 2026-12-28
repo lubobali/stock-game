@@ -164,6 +164,7 @@ def test_without_movement_the_words_are_there(
     almost(games, 3)
     page = browser.new_context(reduced_motion="reduce").new_page()
     page.goto(address)
+    click(page, "Continue level")
     click(page, "Skip 4 days")
     page.locator(".breaking").click()
     expect(page.locator(".over")).to_be_visible()

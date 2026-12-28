@@ -6,7 +6,7 @@ from time import sleep
 import psycopg
 import pytest
 import uvicorn
-from clicks import PHONE, KnowsAll, Open, in_order
+from clicks import PHONE, KnowsAll, Open, go_on, in_order
 from local_postgres import local_postgres
 from made_up_market import add_ai_results, add_prices, create_market
 from playwright.sync_api import Browser, Page, expect, sync_playwright
@@ -102,7 +102,7 @@ def open_game(browser: Browser, address: str) -> Iterator[Open]:
     """Opens the page in this size. At the end there must be no error in the browser."""
     pages, errors = [], []
 
-    def open_page(size: tuple[int, int] = PHONE) -> Page:
+    def open_page(size: tuple[int, int] = PHONE, at_home: bool = False) -> Page:
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
         page.set_default_timeout(5_000)
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -112,6 +112,8 @@ def open_game(browser: Browser, address: str) -> Iterator[Open]:
         page.goto(address)
         # A fresh Chrome on a slow computer needs time for its first page. That is not a slow tap.
         expect(page.get_by_text("Loading...")).to_have_count(0, timeout=30_000)
+        if not at_home:
+            go_on(page)
         return page
 
     yield open_page

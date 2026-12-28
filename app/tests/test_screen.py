@@ -15,6 +15,7 @@ from clicks import (
     on_day,
     open_stock,
     order,
+    reload,
     start,
 )
 from made_up_market import NAMES, made_up_round
@@ -158,7 +159,7 @@ def test_long_names_and_five_orders_fit_on_a_small_phone(
 def test_an_old_tab_gets_the_real_day(open_game: Open, games: Games) -> None:
     old, new = open_game(), open_game()
     start(old)
-    new.reload()
+    reload(new)
     click(new, "Skip 3 days")
     on_day(new, 4)
     click(old, "Next day")
