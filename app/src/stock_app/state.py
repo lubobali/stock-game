@@ -36,7 +36,8 @@ class Rules(Strict):
 
 class State(Strict):
     """The try `next_step` of `next_game` can be started now. It is on `next_level`, or None if no
-    level is open. `again`: this level was just lost. `finished_step` was played last.
+    level is open. `again`: this level was just lost. `hearts` are left now. `finished_step` was
+    played last.
 
     `stocks`: how many different stocks a new level can have, and
     `answers` and `bot_games` what the bots did in all of them. None while a level is played.
@@ -78,7 +79,7 @@ def show_state(connection: psycopg.Connection, now: Position | None, ended: list
         again=over is None and not playing and bool(ended) and ended[-1].passed is False,
         finished_step=step if now and now.finished else None,
         scores=finished(ended) if ended else None,
-        hearts=hearts_after(ended),
+        hearts=hearts_after(ended) - (now.mistakes if playing else 0),
         rules=Rules(),
     )
 

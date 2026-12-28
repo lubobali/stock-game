@@ -87,7 +87,7 @@ def test_after_game_over_come_the_new_rules(
     for step in (1, 2, 3):
         answer(before, before.start("ana", step), right=False)
     assert new.start("ana", 1, 2).question is None
-    assert rows(settings, RULES) == [(1, 1, 2), (1, 2, 2), (1, 3, 2), (2, 1, 3)]
+    assert rows(settings, RULES) == [(1, 1, 2), (1, 2, 2), (1, 3, 2), (2, 1, 4)]
 
 
 def test_a_backup_knows_the_days_of_both_rules(

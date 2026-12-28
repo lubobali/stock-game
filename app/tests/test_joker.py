@@ -307,9 +307,8 @@ def test_the_questions_of_a_game_change(
         assert len(found) == different
 
 
-def test_a_real_game_has_a_good_backup(
-    games: Games, plain: Games, pool: ConnectionPool, tmp_path: str
-) -> None:
+def test_a_real_game_has_a_good_backup(plain: Games, pool: ConnectionPool, tmp_path: str) -> None:
+    games = KnowsAll(pool, in_order, rules=3)
     now = games.start("ana", 1)
     while not now.finished:
         now = games.skip("ana", 1, now.day)

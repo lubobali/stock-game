@@ -9,7 +9,7 @@ from stock_engine.portfolio import Portfolio
 
 from stock_app.market import DAYS, SLOTS, Versions
 from stock_app.question import Asked, Question
-from stock_app.rules import CLOSE, DANGER_LINE, JOKER_DAYS, RULES
+from stock_app.rules import CLOSE, DANGER_LINE, GOES_ON, HEARTS, JOKER_DAYS, RULES
 
 SKIP = 5
 
@@ -27,6 +27,7 @@ class Position:
     `level` says which prices. `step` is the number of the try in this `game`, and `stage` the level
     on the page: after a lost heart the same stage comes again.
     `rules` is the version that it was started with, and `asked` has the questions of the Joker.
+    `hearts`: so many were left when it was started.
     `stopped`: the level ended before its last day, because the money fell below the danger line.
     """
 
@@ -41,6 +42,7 @@ class Position:
     practice: bool = False
     rules: int = RULES
     asked: tuple[Asked, ...] = ()
+    hearts: int = HEARTS
     stopped: bool = False
 
     @property
@@ -67,10 +69,14 @@ class Position:
         return self.asked[-1].question if waits else None
 
     @property
+    def mistakes(self) -> int:
+        """Each wrong answer costs a heart."""
+        return sum(one.given not in (None, one.question.answer) for one in self.asked)
+
+    @property
     def wrong(self) -> bool:
         """Did a wrong answer end it?"""
-        last = self.asked[-1] if self.asked else None
-        return last is not None and last.given not in (None, last.question.answer)
+        return self.mistakes >= (self.hearts if self.rules >= GOES_ON else 1)
 
     @property
     def day(self) -> int:

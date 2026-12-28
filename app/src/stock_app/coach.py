@@ -1,4 +1,4 @@
-"""The Joker answers "Why did I lose?" after a lost life.
+"""The first coach, only for the cases in evals/. The game uses talk.py now.
 
 Our own code finds the mistake (lesson.py) and a similar moment from the past (example.py). The AI
 says it in simple words, and every word is checked. Without the AI our own sentences come.
@@ -7,16 +7,13 @@ says it in simple words, and every word is checked. Without the AI our own sente
 from typing import NamedTuple
 
 import psycopg
-from psycopg_pool import ConnectionPool
 
 from stock_app.ai import Ai, Message
-from stock_app.ai_texts import Page
 from stock_app.checked import Fact, problem
 from stock_app.example import Moment, find, name_of
 from stock_app.facts import read_facts
 from stock_app.lesson import Lesson, find_lesson
 from stock_app.position import Position
-from stock_app.strict import Strict
 from stock_app.words import all_of, checkable, moved
 
 LONGEST = 420
@@ -38,14 +35,6 @@ Owl looked similar in June 2012: it moved 0.5% on a normal day. In the 10 days a
 fell 2.2%."""
 # The AI may say these without a number.
 LOST = ["you lost because", "so you lost", "you lost a life", "why you lost"]
-
-
-class Coached(Strict):
-    """`ai`: the text is from the AI. `steps` is what it did to find the answer."""
-
-    text: str
-    ai: bool
-    steps: list[str]
 
 
 class Story(NamedTuple):
@@ -76,26 +65,6 @@ def read_story(connection: psycopg.Connection, now: Position) -> Story:
         return Story(lesson, None)
     asked = read_facts(connection, now.versions.prices, now.level, day)[slot]
     return Story(lesson, Moment(found, name_of(connection, now, slot), asked, numbers))
-
-
-def coach(pool: ConnectionPool, ai: Ai, player: str, now: Position) -> Coached:
-    """One question to the AI for each lost try. No connection is held while it thinks."""
-    with pool.connection() as connection:
-        story = read_story(connection, now)
-    page = Page(pool, player, now, now.day, "coach")
-    if not page.claim():
-        saved = page.saved()
-        # The check may be stricter now than on the day when this text was written.
-        if saved is None or check(saved[0], story):
-            return _own(story)
-        return Coached(text=saved[0], ai=True, steps=saved[1])
-    text, wrong, seconds = write(ai, story)
-    page.save(text, wrong, seconds)
-    return _own(story) if wrong or text is None else Coached(text=text, ai=True, steps=[])
-
-
-def _own(story: Story) -> Coached:
-    return Coached(text=story.text, ai=False, steps=[])
 
 
 def write(ai: Ai, story: Story) -> tuple[str | None, str | None, float]:

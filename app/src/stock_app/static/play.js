@@ -30,7 +30,7 @@ export const raceTiles = (race) => make("ol", { class: "race", "aria-label": "Th
 
 function race(today, scores) {
   const [ask, line] = tip("The race",
-    "Everybody's money at today's prices. The AI bots played this level before. They got the same clues, but no names and no dates, and they never saw anybody else's money.");
+    "Everybody's money at today's prices. The scores of the AI bots are real: they played this level before, and every answer is saved. They got the same clues, but no names and no dates, and they never saw anybody else's money.");
   return make("section", { "aria-label": "The race" },
     make("p", { class: "race-title quiet" }, make("span", {}, "You against the AI bots"), ask,
       make("button", { type: "button", class: "to-scores", onclick: scores }, make("span", {}, "My scores ›"))), line,

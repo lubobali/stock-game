@@ -89,7 +89,7 @@ def test_a_stop_costs_one_heart_even_if_the_bots_are_worse(
     assert state()["hearts"] == 2
     bots(market, *[1_100_000] * 4, day=30)
     ended = ended_levels(market, "ana", 1, 1)
-    assert ended == [Ended(DANGER_LINE - 1, 4, passed=False, why="danger")]
+    assert ended == [Ended(DANGER_LINE - 1, 4, passed=False, why="danger", lost=1)]
 
 
 def test_hearts_are_never_below_0(games: Games, market: psycopg.Connection, state: Ask) -> None:

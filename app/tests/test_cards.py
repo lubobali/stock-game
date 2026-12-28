@@ -220,8 +220,8 @@ def test_every_card_of_the_market_explains_every_stock(
 def test_a_wrong_answer_shows_both_stocks(plain: Games, client: TestClient) -> None:
     card = card_of(on_day_4(plain))
     given = next(slot for slot in card.cells if slot != card.answer)
-    client.post("/api/answer", json={"step": 1, "day": 4, "slot": given})
-    missed = client.get("/api/result?step=1").json()["question"]
+    after = client.post("/api/answer", json={"step": 1, "day": 4, "slot": given})
+    missed = after.json()["today"]["missed"]
     assert (missed["answer"], missed["given"], len(missed["lines"])) == (card.answer, given, 2)
 
 
@@ -245,11 +245,13 @@ def test_a_game_has_different_kinds(plain: Games, settings: dict[str, str]) -> N
 def test_older_games_count_too(plain: Games, settings: dict[str, str]) -> None:
     """What came in game 1 does not come first in game 2."""
     first = on_day_4(plain).question.kind
-    for step in (1, 2, 3):
-        now = plain.start("ana", step) if step > 1 else plain.position("ana")
-        now = now if now.question else plain.skip("ana", step, 1)
-        wrong = next(slot for slot in card_or_all(now) if slot != now.question.answer)
-        plain.answer("ana", step, 4, wrong)
+    now = plain.position("ana")
+    while not now.finished:
+        if now.question:
+            wrong = next(slot for slot in card_or_all(now) if slot != now.question.answer)
+            now = plain.answer("ana", 1, now.day, wrong)
+        else:
+            now = plain.skip("ana", 1, now.day)
     seen = {kind for (kind,) in rows(settings, "SELECT kind FROM game.questions")}
     plain.start("ana", 1, 2)
     assert first in seen

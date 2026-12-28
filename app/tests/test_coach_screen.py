@@ -6,8 +6,9 @@ from clicks import COMPUTER, PHONE, SMALL_PHONE, Open, click, in_order, me
 from playwright.sync_api import Page, Route, expect
 from psycopg_pool import ConnectionPool
 
-from stock_app.coach import read_story
 from stock_app.game import Games
+from stock_app.review import read_review
+from stock_app.talk import own_words
 
 
 @pytest.fixture
@@ -35,7 +36,9 @@ def test_our_own_answer(
     lose(page)
     coach = page.get_by_role("region", name="The coach")
     click(page, "Why did I lose?")
-    expect(coach).to_contain_text(read_story(market, me(games)).text)
+    review = read_review(market, me(games), "question", 1)
+    expect(coach).to_contain_text(own_words(review))
+    expect(coach).to_contain_text("That cost you a life.")
     expect(coach).to_contain_text("You said Harbor Coffee, but the right answer was")
     expect(coach).not_to_contain_text("Written by AI")
     expect(coach.get_by_role("button")).to_be_disabled()

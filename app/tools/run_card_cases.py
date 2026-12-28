@@ -59,7 +59,7 @@ def ask(
     create_market(market)
     add_prices(market, "prices-1")
     add_ai_results(market, "ai-1")
-    games = Games(pool, lambda _: 0)
+    games = Games(pool, lambda _: 0, rules=3)  # A wrong answer ends the level.
     games.create_tables()
     ask_case(games, market, case, "me")
     if of == "coach":

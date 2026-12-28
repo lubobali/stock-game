@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from stock_engine.play import Order
 
 from stock_app.ai import Ai
-from stock_app.coach import Coached, coach
 from stock_app.example import Example, show_example
 from stock_app.explain import Explained, explain_example
 from stock_app.game import Games, MovedError
@@ -20,6 +19,11 @@ from stock_app.results import Result, show_result
 from stock_app.saves import all_ended, ended_levels
 from stock_app.scores import Scores, show_scores
 from stock_app.state import State, show_state
+from stock_app.talk import Coached, explain_loss
+
+# In the last test one of 20 texts of the AI was not true (evals/README.md). The rule was: then the
+# player reads our own sentences. They come from the same facts of the whole level.
+COACH_AI = False
 
 Slot = Literal["A", "B", "C", "D", "E"]
 
@@ -140,7 +144,7 @@ def game_requests(
                 with pool.connection() as connection:
                     ended = ended_levels(connection, player, asked.game, asked.step)
                 if ended[-1].passed is False:
-                    return coach(pool, ai, player, done)
+                    return explain_loss(pool, ai if COACH_AI else None, player, done, ended[-1].why)
         raise HTTPException(404, "No life was lost here.")
 
     @router.get("/scores")

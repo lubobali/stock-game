@@ -10,7 +10,7 @@ from stock_engine.play import Order
 from stock_app.cards import load
 from stock_app.market import AIS, Versions
 from stock_app.question import Asked, Clue, Question
-from stock_app.rules import Ended, Why
+from stock_app.rules import HEARTS, Ended, Why
 
 # One question, so a click in another tab can't change half of the answer.
 LEVELS = """
@@ -33,6 +33,16 @@ SELECT start.game, start.step, start.level, start.prices, start.ai, start.rules,
 ), EXISTS (
     SELECT FROM game.level_starts AS old
     WHERE (old.player, old.level) = (start.player, start.level) AND old.game < start.game
+), (
+    SELECT count(*) FROM game.level_starts AS old
+    JOIN game.questions AS asked USING (player, game, level)
+    WHERE (old.player, old.game) = (start.player, start.game)
+        AND old.step < start.step AND asked.given <> asked.answer
+) + (
+    SELECT count(*) FROM game.level_starts AS old
+    JOIN game.level_results AS lost USING (player, game, level)
+    WHERE (old.player, old.game) = (start.player, start.game)
+        AND old.step < start.step AND lost.why IN ('danger', 'bots')
 )
 FROM game.level_starts AS start
 LEFT JOIN game.level_results AS result USING (player, game, level)
@@ -46,7 +56,11 @@ SELECT result.game, result.total, result.passed, result.why, (
     SELECT count(*) FROM market.ai_days AS bot
     WHERE (bot.version, bot.level, bot.day) = (start.ai, start.level, played.days + 1)
         AND bot.player = ANY(%s) AND bot.total < result.total
-)
+), (
+    SELECT count(*) FROM game.questions AS asked
+    WHERE (asked.player, asked.game, asked.level) = (start.player, start.game, start.level)
+        AND asked.given <> asked.answer
+) + CASE WHEN result.why IN ('danger', 'bots') THEN 1 ELSE 0 END
 FROM game.level_results AS result
 JOIN game.level_starts AS start USING (player, game, level)
 CROSS JOIN LATERAL (
@@ -79,7 +93,8 @@ class SavedLevel(NamedTuple):
     """`practice`: the player has seen these prices in an older game.
 
     `rows` is the order of the stocks on the page. `stage` is the level on the page, and `step` the
-    number of the try: after a lost heart comes the same stage again.
+    number of the try: after a lost level comes the same stage again. `hearts` were
+    left at its start.
     """
 
     game: int
@@ -93,6 +108,7 @@ class SavedLevel(NamedTuple):
     moves: list[list[Order]]
     asked: tuple[Asked, ...]
     practice: bool
+    hearts: int
 
 
 def add_player(connection: psycopg.Connection, player: str) -> None:
@@ -136,8 +152,8 @@ def all_ended(connection: psycopg.Connection, player: str) -> dict[int, list[End
     return games
 
 
-def _ended(total: int, passed: bool | None, why: Why | None, beaten: int) -> Ended:
-    return Ended(total, beaten, passed, why)
+def _ended(total: int, passed: bool | None, why: Why | None, beaten: int, lost: int) -> Ended:
+    return Ended(total, beaten, passed, why, lost)
 
 
 def beaten_bots(connection: psycopg.Connection, ai: str, level: int, day: int, total: int) -> int:
@@ -164,7 +180,7 @@ def new_level(
 
 
 def _level(row: tuple) -> SavedLevel:
-    game, step, level, prices, ai, rules, rows, stage, total, days, questions, practice = row
+    game, step, level, prices, ai, rules, rows, stage, total, days, questions, practice, lost = row
     moves = [[Order(*order) for order in orders] for orders in days]
     asked = tuple(
         Asked(day, _question(kind, clues, answer, card), given)
@@ -172,7 +188,8 @@ def _level(row: tuple) -> SavedLevel:
     )
     versions = Versions(prices, ai)
     return SavedLevel(
-        *(game, step, level, versions, rules, tuple(rows), stage), total, moves, asked, practice
+        *(game, step, level, versions, rules, tuple(rows), stage),
+        *(total, moves, asked, practice, HEARTS - lost),
     )
 
 

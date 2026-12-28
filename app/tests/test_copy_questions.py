@@ -6,7 +6,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from clicks import in_order, to_the_end
+from clicks import KnowsAll, in_order, to_the_end
 from copy_progress import BadCopyError, bring_back, check_copy, copy_progress
 from psycopg_pool import ConnectionPool
 from test_copy_progress import change, connect, empty
@@ -28,7 +28,11 @@ def wrong(answer: str) -> str:
 
 @pytest.fixture
 def saved(games: Games, market: psycopg.Connection, pool: ConnectionPool) -> psycopg.Connection:
-    """Try 1 is passed. Try 2 is lost by a wrong answer on day 11. Try 3 waits for an answer."""
+    """Try 1 is passed. Try 2 is lost by a wrong answer on day 11. Try 3 waits for an answer.
+
+    By rules 3, when every wrong answer ended a level. Rules 4 are in test_goes_on.py.
+    """
+    games = KnowsAll(pool, in_order, rules=3)
     to_the_end(games, "ana", 1)
     games.start("ana", 2)
     games.skip("ana", 2, 1)

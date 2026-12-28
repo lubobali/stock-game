@@ -21,6 +21,10 @@ We changed the game after the first people had tried it. We already knew the res
 
 **Decided before the first question of the second run:** 4 AIs, levels 1 to 10, 29 days each, so 1,160 answers, and level 1 counts. It may cost at most $35. After level 1 it goes on only if the bill matches our own count and ten times the price of level 1 fits into the limit. We never look at the results to decide if it goes on. An answer is asked again only if it was broken and cost nothing. The results are published, good or bad.
 
+**What came out:** 1,160 answers for $19.00. 83 of 1,160 could not be used: all from DeepSeek, too long and cut off. 7 more questions were refused because a service was busy. They cost nothing and were asked again.
+
+**The public list:** `proof/bot_answers.csv` has one line for each of these answers, without any stock price or text. It is made from the saved replies with `python -m stock_players.proof KEY_FOLDER`, and a test checks the form of every line. The scores in the game come from these answers, and nowhere else.
+
 ## Real money
 
 | Rule | How |

@@ -17,6 +17,10 @@ from stock_app.views import DATE, YOU, hundredths
 
 NOTHING, RANDOM = "Do nothing", "Random"  # Two players without any AI, only to compare
 
+# The bots really played. Each of the four AIs was asked on days 1 to 29 of every level, before
+# the level went into the game. The answers are saved, and the pipeline plays them again with the
+# engine before they come into these tables. Nothing here is made up, and no AI plays now.
+# The list of all answers: players/proof/bot_answers.csv.
 TOTALS = """
 SELECT player, total FROM market.ai_results
 WHERE version = %s AND level = %s AND round_id = %s

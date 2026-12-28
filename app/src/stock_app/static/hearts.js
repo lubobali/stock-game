@@ -22,7 +22,7 @@ export const goalLine = ({ bots, beaten, day }) => make("p", { class: beaten >= 
 /** The hearts beside a "?" that explains the rules. Returns the row and the explanation. */
 export function heartsRow(label, { hearts: left, rules }) {
   const [ask, line] = tip("Lives",
-    `You lose a life with a wrong answer to the Joker, with less than ${roundMoney(rules.line)} on any day, or with too few bots behind you on day 30. The same money is not ahead. The danger line does not stop the bots.`);
+    `A wrong answer to the Joker costs a life, and the level goes on. Less than ${roundMoney(rules.line)} on any day, or too few bots behind you on day 30, costs a life too, and you play the level again. The same money is not ahead. The danger line does not stop the bots.`);
   return [make("p", { class: "quiet between with-hearts" }, make("span", { class: "asks" }, label, ask), hearts(left, rules.hearts)), line];
 }
 

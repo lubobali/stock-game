@@ -16,6 +16,6 @@ export function endingCard({ over, hearts: left, rules, scores }) {
     make("h2", { class: "sign-text" }, lost ? "Game Over" : "You won!"),
     lost ? joker(96) : hearts(left, rules.hearts),
     make("p", {}, make("b", {}, lost ? `You lost your last life in level ${passed + 1}.` : `All ${all} levels passed, and you still have ${left} of ${rules.hearts} lives.`)),
-    make("p", {}, make("span", { class: "quiet" }, `All ${tries} tries of this game: `), make("b", { class: direction(profit) }, change(profit))),
+    make("p", {}, make("span", { class: "quiet" }, tries === 1 ? "Your one try: " : `All ${tries} tries of this game: `), make("b", { class: direction(profit) }, change(profit))),
     make("p", { class: "quiet small" }, `A new game gives you ${rules.hearts} new lives, and stocks you have not seen, as long as there are any.`));
 }

@@ -17,8 +17,10 @@ from stock_app.position import Position, RefusedError, play_on, skip_days
 from stock_app.rules import (
     CLOSE,
     DANGER_LINE,
+    HEARTS,
     RULES,
     bots_to_beat,
+    hearts_after,
     how_it_ended,
     levels_passed,
     why_lost,
@@ -70,7 +72,7 @@ class Games:
             ready = open_levels(connection)
             if ready is None:
                 raise RefusedError("This level is not open yet.")
-            next_game, next_step, stage = self._next(connection, player, now)
+            next_game, next_step, stage, hearts = self._next(connection, player, now)
             if (game, step) != (next_game, next_step):
                 raise MovedError
             chosen = saves.new_level(connection, player, game, ready.levels, self._pick)
@@ -90,6 +92,7 @@ class Games:
                 moves=[],
                 asked=(),
                 practice=practice,
+                hearts=hearts,
             )
             saves.save_start(connection, player, new, ENGINE)
             now = self._play_again(connection, new)
@@ -97,16 +100,16 @@ class Games:
 
     def _next(
         self, connection: psycopg.Connection, player: str, now: Position | None
-    ) -> tuple[int, int, int]:
-        """The game, the try and its level that can be started after a finished one."""
+    ) -> tuple[int, int, int, int]:
+        """The game, the try, its level and the hearts that can be started after a finished one."""
         if now is None:
-            return 1, 1, 1
+            return 1, 1, 1, HEARTS
         if now.old:
-            return now.game + 1, 1, 1
+            return now.game + 1, 1, 1, HEARTS
         ended = saves.ended_levels(connection, player, now.game, now.step)
         if how_it_ended(ended):
-            return now.game + 1, 1, 1
-        return now.game, now.step + 1, 1 + levels_passed(ended)
+            return now.game + 1, 1, 1, HEARTS
+        return now.game, now.step + 1, 1 + levels_passed(ended), hearts_after(ended)
 
     def play(
         self, player: str, step: int, day: int, orders: Sequence[Order], game: int = 1
@@ -119,7 +122,7 @@ class Games:
         return self._save(player, (game, step, day), None)
 
     def answer(self, player: str, step: int, day: int, slot: str, game: int = 1) -> Position:
-        """The answer to the question of today. A wrong one ends the level."""
+        """The answer to the question of today. A wrong one costs a heart, the last one the game."""
         with self._pool.connection() as connection, connection.transaction():
             now = self._today(connection, player, (game, step, day))
             if now.question is None:
@@ -188,6 +191,7 @@ class Games:
             practice=saved.practice,
             rules=saved.rules,
             asked=saved.asked,
+            hearts=saved.hearts,
         )
         now = play_on(start, saved.moves)
         # The line is not judged again: a level keeps the end that was saved.

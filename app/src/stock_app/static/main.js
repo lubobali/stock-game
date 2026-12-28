@@ -5,7 +5,7 @@ import { extra, post } from "./asking.js";
 import { endingCard } from "./ending.js";
 import { cashAfter } from "./money.js";
 import { make } from "./page.js";
-import { answerButton, questionScreen, rightScreen } from "./joker.js";
+import { answerButton, questionScreen, rightScreen, wrongScreen } from "./joker.js";
 import { playButtons, playScreen, withMoney } from "./play.js";
 import { resultScreen } from "./result.js";
 import { scoresScreen } from "./scores.js";
@@ -20,7 +20,7 @@ let state = null;
 let view = "game"; // Or "home", "result" and "scores". Only the server knows where the player is.
 let draft = new Map(); // The orders of today. The server gets them with "Next day".
 let chosen = null; // The stock that was tapped as the answer to the Joker.
-let solved = null; // The question that was just answered right, until "Now trade".
+let solved = null; // The question that was just answered, until "Now trade".
 
 function tell(text, again = null) {
   message.hidden = text === null;
@@ -69,7 +69,7 @@ function show() {
   const open = (stock) => openStock(dialog, today, draft, stock, (order) => change(stock.slot, order));
   if (solved) {
     const trade = () => { solved = null; show(); window.scrollTo(0, 0); };
-    put("game", "at-play", withMoney(state, draft, rightScreen(solved)),
+    put("game", "at-play", withMoney(state, draft, solved.missed ? wrongScreen(solved, state.hearts) : rightScreen(solved)),
       [make("div", { class: "pair" }, make("button", { type: "button", class: "go", onclick: trade }, "Now trade")), smallPrint()]);
     return;
   }
@@ -158,13 +158,17 @@ async function send(path, body = null) {
       if (body !== null || !same) draft = new Map();
       if (!same) closeWarning();
       chosen = null;
-      solved = answer.ok && path === "answer" && state.today ? { question: before.question, name: nameOf(before, body.slot), told: state.today.solved } : null;
+      solved = answer.ok && path === "answer" && state.today ? {
+        question: before.question, name: nameOf(before, body.slot), told: state.today.solved,
+        missed: state.today.missed, names: Object.fromEntries(before.stocks.map(({ slot, name }) => [slot, name])),
+      } : null;
       view = "game";
       show();
-      if (solved) findExample(solved, before);
+      if (solved && !solved.missed) findExample(solved, before);
       if (before?.day !== state.today?.day || path === "answer") window.scrollTo(0, 0);
       tell(answer.ok ? null : "The game already moved on, maybe in another tab. This is where you are now.");
       if (before && state.game === before.game && state.finished_step === before.step) await openResult(before.game, before.step, true);
+      else if (solved?.missed) breakHeart("Your answer to the Joker was wrong.", null);
       else warnings(old, state);
     } else if (answer.status === 422) {
       const { message: why } = await answer.json();

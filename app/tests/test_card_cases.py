@@ -25,7 +25,7 @@ each = pytest.mark.parametrize("case", CASES, ids=lambda case: case.kind)
 
 @pytest.fixture
 def games(pool: ConnectionPool, market: psycopg.Connection) -> Games:
-    games = Games(pool, in_order)
+    games = Games(pool, in_order, rules=3)  # A wrong answer ends the level.
     games.create_tables()
     return games
 

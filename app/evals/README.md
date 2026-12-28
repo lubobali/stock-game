@@ -63,3 +63,34 @@ every used text is true, without advice.
   of a sentence. That was too strict and is fixed. Case 9 was true too, but it told two different
   times in one sentence, and the check stays strict there.
 - If a text is refused, the page shows our own sentence.
+
+# The coach that reads the whole level
+
+"Why did I lose?" now looks at the whole lost level: every buy and sale, the cash, the bots and the
+Joker. Python finds all reasons that can explain the loss. The AI chooses one and says it in simple
+words. Then Python checks its text before the player sees it.
+
+The goals were written down before the first run. The cases (`coach_cases.json`, and 20 new ones in
+`coach_cases_2.json`) were written and locked before their run. Everything in them is made up.
+
+Two runs on December 28, 2026, with `databricks-gpt-oss-120b`. No answer was asked again.
+
+| Goal | Run 1 | Run 2, new cases | First coach, runs 1 and 2 |
+|---|---|---|---|
+| Shown texts that are not true: 0 | **1** | **1** | not read again |
+| The text of the AI is shown: at least 17 of 20 | **9** | 20 | 6 and 6 |
+| Right reason, and shown: at least 17 of 20 | **9** | 19 | 6 and 6 |
+| Middle time: below 3 s | 0.8 s | 1.8 s | 0.7 s and 1.4 s |
+
+Read by the builder (Claude), not only by the check:
+
+- **Run 1, case 19:** it said that a loss of money took the last life. It was the wrong answer.
+- **Run 2, case 17:** it said "The bots were ahead of you". Two of the four bots were behind.
+- **Run 2, cases 16 and 20:** true numbers, but each has a sentence that makes no sense.
+- **Between the runs** the coach changed on practice games only: it hears its mistake and may try
+  once more, and the check knows more words and more false sentences.
+- **After run 2** the check refuses the false sentence, but this was not measured again.
+
+**So the AI is switched off here** (`COACH_AI` in `api.py`), because the rule was: one untrue text and
+it does not go online. The player reads our own sentences. They come from the same facts of the real
+game, and `tests/test_talk.py` checks them for all 40 cases.

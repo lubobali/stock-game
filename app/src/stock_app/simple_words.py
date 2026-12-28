@@ -1,0 +1,63 @@
+"""The words that the coach may use, besides names, numbers and the words for up and down.
+
+Advice, promises and guesses are not here: should, must, will, could, sure, next time. The list
+was made from answers in practice games, never from the locked cases of the last run.
+"""
+
+import re
+
+KNOWN = re.compile(
+    "winning|a|able|about|across|active|actually|added|after|afterward|afterwards|again|ahead|all"
+    "|almost|alone|along|already|also|although|altogether|among|amount|amounts|an|and|another"
+    "|answer|answered|answers|any|anything|apart|are|around|as|asked|at|average|away|back|bad"
+    "|balance|be|beat|beating|became|because|become|before|began|begin|beginning|behind|being"
+    "|below|between|beyond|big|bigger|biggest|bit|bot|both|bots|bought|bring|broke|brought"
+    "|build|built|but|buy|buying|by|called|came|carried|case|cash|catch|caught|cause|caused"
+    "|causing|change|changed|changes|cheap|cheaper|choice|choosing|chose|clear|clearly|close"
+    "|closed|combined|come|comes|company|complete|completely|concentrated|concentration"
+    "|consequently|considered|contributed|contributing|correct|could|couldn't|count|counted"
+    "|course|cover|covered|cut|day|days|deal|deep|despite|did|didn't|difference|different"
+    "|difficult|direct|directly|diversified|do|does|doing|down|downward|drag|dragged|drain"
+    "|drained|dropped|due|during|each|earlier|early|earn|earned|earning|easy|effect|either"
+    "|else|elsewhere|empty|end|ended|ending|enough|entire|erased|especially|even|eventually"
+    "|every|everything|exactly|except|expensive|explains|explanation|extra|fact|fail|failed"
+    "|far|fast|few|final|finally|find|fine|finish|finished|first|fit|flat|follow|followed"
+    "|following|for|force|forced|found|from|front|full|fully|further|gain|gains|game|gap|gave"
+    "|general|get|giving|goal|gone|good|got|great|greater|grew|ground|group|growth|had|hand"
+    "|happen|happened|hard|has|have|heavily|heavy|held|help|helped|hence|here|high|higher"
+    "|highest|hit|hold|holding|holdings|how|however|huge|hurt|idea|idle|immediately|impact"
+    "|important|in|included|including|increase|indeed|inside|instead|into|invest|invested"
+    "|investing|investment|is|it|its|itself|job|joker|joker's|just|keep|keeping|kept|key|kind"
+    "|knew|knocked|know|lack|lacked|large|largely|larger|largest|last|lasted|late|later|lead"
+    "|leading|least|leave|leaves|leaving|left|less|let|level|life|light|likewise|limit|limited"
+    "|line|list|little|lives|load|long|look|looked|lose|losing|loss|losses|lost|lot|low|lower"
+    "|lowered|lowering|lowest|luck|lucky|made|main|mainly|make|making|many|matched|matter"
+    "|mattered|mean|means|meant|meanwhile|meet|meeting|middle|miss|missed|missing|mistake|mix"
+    "|moment|money|month|months|more|moreover|most|mostly|move|moved|moves|moving|much"
+    "|multiple|near|nearly|need|needed|never|new|no|normal|not|nothing|number|numbers|of|off"
+    "|offset|often|on|once|one|only|opened|or|order|other|others|otherwise|out|outperformed"
+    "|outside|outweighed|over|overall|own|owned|paid|part|pass|passed|pay|paying|perform"
+    "|performance|performed|period|pick|picked|picking|piece|place|played|player|playing"
+    "|plenty|plus|point|points|poor|portfolio|portion|position|positions|pretty|previous|price"
+    "|prices|problem|produced|profit|profits|proved|provided|pull|pulled|pulling|purchased"
+    "|purchases|push|pushed|put|question|quick|quickly|quite|race|raise|raised|range|rank"
+    "|ranked|rarely|rather|reach|reached|reaching|real|really|reason|received|recover|recovery"
+    "|reduce|reduced|relied|remain|remained|remaining|replace|required|rest|result|resulted"
+    "|resulting|return|returned|returns|right|role|round|run|running|said|same|sat|saved"
+    "|saving|say|says|score|second|seem|sell|selling|serious|set|several|share|shares|sharp"
+    "|sharply|short|show|showed|shrink|side|sides|significant|significantly|similar|simple"
+    "|simply|since|single|sitting|situation|size|slight|slightly|slow|slowly|small|smaller"
+    "|smallest|so|sold|solid|some|somewhat|soon|source|special|spent|split|spread|spreading"
+    "|stand|standing|start|started|starting|stay|stayed|staying|stays|steady|step|still|stock"
+    "|stocks|stood|stop|stopped|straight|struggled|such|suddenly|suffered|sum|support|table"
+    "|taken|takes|taking|term|terms|than|that|that's|the|their|them|themselves|then|there"
+    "|therefore|these|they|thing|things|this|those|though|thus|tie|tied|time|times|tiny|to"
+    "|today|together|too|took|total|totaling|totalled|totals|touch|toward|towards|trade|traded"
+    "|trades|trading|tried|trouble|true|turn|turned|unable|under|underneath|unfortunately"
+    "|unlucky|until|unused|up|upward|us|used|usual|usually|valuable|value|various|very|waited"
+    "|waiting|wanted|was|wasn|wasn't|way|weak|weaker|week|weeks|weighed|weight|well|went|were"
+    "|what|whatever|when|whenever|where|whether|which|while|whole|whose|why|wide|with|within"
+    "|without|word|words|work|worked|working|worse|worst|worth|wrong|year|years|yet|you|your"
+    "|yourself",
+    re.IGNORECASE,
+)

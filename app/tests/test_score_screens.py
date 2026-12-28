@@ -58,6 +58,10 @@ def test_the_result_opens_by_itself(open_game: Open, games: Games, size: tuple[i
     expect(page.locator(".runner.you")).to_contain_text(f"${me(games).total / 100:,.2f}")
     expect(page.locator(".best")).to_contain_text("$20,000.00")
     expect(page.get_by_text("One level is mostly luck.")).to_be_visible()
+    real = page.locator(".real-scores")
+    expect(real).to_have_count(1)
+    expect(real).to_contain_text("Real bot scores.")
+    expect(real).to_contain_text("The AI bots played these 30 days before you.")
     expect(page.get_by_text("January 15, 2020 to February 25, 2020")).to_be_visible()
     first = page.locator(".traded li").first
     expect(first).to_contain_text(NAMES[0])

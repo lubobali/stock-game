@@ -12,8 +12,8 @@ import psycopg
 from stock_engine.results import held_profit, percent_return, places
 from stock_engine.rounding import round_half_away
 
-from stock_app.card_page import ShownCard, Solved
-from stock_app.joker import Shown, show_question, show_right
+from stock_app.card_page import MissedCard, ShownCard, Solved
+from stock_app.joker import Missed, Shown, show_missed_today, show_question, show_right
 from stock_app.market import AIS, DAYS, START_CASH
 from stock_app.position import Position, skip_days
 from stock_app.rules import CLOSE, DANGER_LINE, bots_to_beat
@@ -86,6 +86,7 @@ class Today(Strict):
     `bots`: how many must have less money on the last day. `beaten`: how many have less today.
     `question`: the Joker waits for an answer. Until then nobody can trade or go on.
     `solved`: what the Joker explains, after the right answer of today.
+    `missed`: the same after a wrong one, if the level goes on.
     `skip`: how many days a skip takes now.
     """
 
@@ -108,6 +109,7 @@ class Today(Strict):
     race: list[Racer]
     question: Shown | ShownCard | None
     solved: Solved | None
+    missed: Missed | MissedCard | None
     skip: int
 
 
@@ -165,6 +167,7 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
         race=race_today(now.total, ais),
         question=show_question(connection, now),
         solved=show_right(now, names),
+        missed=show_missed_today(connection, now, names),
         skip=skip_days(now),
     )
 

@@ -155,8 +155,22 @@ def show_missed(
     connection: psycopg.Connection, now: Position, names: Mapping[str, str]
 ) -> Missed | MissedCard | None:
     """The question that ended this level."""
-    if not now.wrong:
+    return _show_mistake(connection, now, names) if now.wrong else None
+
+
+def show_missed_today(
+    connection: psycopg.Connection, now: Position, names: Mapping[str, str]
+) -> Missed | MissedCard | None:
+    """The wrong answer of today, if the level goes on."""
+    today = now.asked and now.asked[-1].day == now.day and now.asked[-1]
+    if not today or today.given in (None, today.question.answer):
         return None
+    return _show_mistake(connection, now, names)
+
+
+def _show_mistake(
+    connection: psycopg.Connection, now: Position, names: Mapping[str, str]
+) -> Missed | MissedCard:
     last = now.asked[-1]
     if last.question.card:
         return show_missed_card(last.question.card, last.given, names)
