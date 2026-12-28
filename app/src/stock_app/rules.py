@@ -10,6 +10,8 @@ RULES = 3
 # On which days the Joker asks, by rules. A game keeps the rules that it began with. Without days
 # it can only be read.
 JOKER_DAYS = {1: (), 2: (1, 11, 21), 3: (4, 11, 21)}
+# From these rules on he has cards: ten new kinds of questions.
+CARDS = 3
 HEARTS = 3
 # With less money than this on any day, the level ends at once and costs a heart.
 DANGER_LINE = 950_000

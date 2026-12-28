@@ -124,6 +124,9 @@ class Games:
             now = self._today(connection, player, (game, step, day))
             if now.question is None:
                 raise MovedError
+            card = now.question.card
+            if card and slot not in card.cells:
+                raise RefusedError("Choose one of the stocks on the card.")
             after = replace(now, asked=(*now.asked[:-1], now.asked[-1]._replace(given=slot)))
             joker.save_answer(connection, (player, now.game, now.level), day, slot)
             if after.finished:

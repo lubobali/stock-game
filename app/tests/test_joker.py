@@ -297,11 +297,12 @@ def test_the_questions_of_a_game_change(
 ) -> None:
     """With 6 possible questions about risk, three levels have three different ones."""
     market.execute("UPDATE market.level_clues SET risk = 90 + 20 * ascii(slot), activity = risk")
+    older = KnowsAll(games._pool, in_order, rules=2)
     for level in (1, 2, 3):
-        now = games.start("ana", level)
+        now = older.start("ana", level)
         while not now.finished:
-            now = games.skip("ana", level, now.day)
-    for day, different in ((4, 3), (11, 3), (21, 3)):
+            now = older.skip("ana", level, now.day)
+    for day, different in ((1, 3), (11, 3), (21, 3)):
         found = rows(settings, f"SELECT DISTINCT clues FROM game.questions WHERE day = {day}")
         assert len(found) == different
 

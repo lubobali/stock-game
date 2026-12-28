@@ -1,0 +1,306 @@
+[
+ {
+  "id": 1,
+  "kind": "price chart",
+  "day": 4,
+  "answer": "B",
+  "given": "A",
+  "company": null,
+  "lesson": "You said Harbor Coffee, but the right answer was Northwind Energy. Northwind Energy fell 13.0% that month. Harbor Coffee rose 22.9% that month.",
+  "same_way": [
+   "month"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "month": 60
+    },
+    "after": -12
+   },
+   {
+    "name": "Old Mill Paper",
+    "ended": -60,
+    "off": {
+     "month": -24
+    },
+    "after": 31
+   }
+  ],
+  "example": "Old Mill Paper"
+ },
+ {
+  "id": 2,
+  "kind": "percent return",
+  "day": 4,
+  "answer": "A",
+  "given": "D",
+  "company": null,
+  "lesson": "You said Summit Software, but the right answer was Harbor Coffee. Harbor Coffee rose 22.9% that month. Summit Software rose 13.5% that month.",
+  "same_way": [
+   "month"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "month": -120
+    },
+    "after": -12
+   }
+  ],
+  "example": null
+ },
+ {
+  "id": 3,
+  "kind": "volatility",
+  "day": 11,
+  "answer": "C",
+  "given": "A",
+  "company": null,
+  "lesson": "You said Harbor Coffee, but the right answer was Bluebird Air. Bluebird Air rose 5.0% that day and moved 2.1% on a normal day. Harbor Coffee rose 3.1% that day and moved 2.1% on a normal day.",
+  "same_way": [
+   "today"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "today": -15
+    },
+    "after": -12
+   },
+   {
+    "name": "Blue Lake Gas",
+    "ended": -90,
+    "off": {
+     "today": 6,
+     "calm": 2
+    },
+    "after": 55
+   }
+  ],
+  "example": "Blue Lake Gas"
+ },
+ {
+  "id": 4,
+  "kind": "pullback",
+  "day": 11,
+  "answer": "D",
+  "given": "C",
+  "company": null,
+  "lesson": "You said Bluebird Air, but the right answer was Summit Software. Summit Software rose 9.7% that month and fell 0.4% that week. Bluebird Air rose 13.0% that month and rose 4.4% that week.",
+  "same_way": [
+   "month",
+   "week"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "week": 10
+    },
+    "after": -12
+   },
+   {
+    "name": "Old Mill Paper",
+    "ended": -60,
+    "off": {
+     "month": -40
+    },
+    "after": 31
+   }
+  ],
+  "example": "Old Mill Paper"
+ },
+ {
+  "id": 5,
+  "kind": "bounce",
+  "day": 21,
+  "answer": "E",
+  "given": "A",
+  "company": null,
+  "lesson": "You said Harbor Coffee, but the right answer was Willow Foods. Willow Foods fell 15.6% that month and rose 0.7% that week. Harbor Coffee fell 12.6% that month and fell 9.0% that week.",
+  "same_way": [
+   "month",
+   "week"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "week": -10
+    },
+    "after": -12
+   },
+   {
+    "name": "Blue Lake Gas",
+    "ended": -90,
+    "off": {
+     "week": 20
+    },
+    "after": 55
+   }
+  ],
+  "example": "Blue Lake Gas"
+ },
+ {
+  "id": 6,
+  "kind": "concentration",
+  "day": 4,
+  "answer": "E",
+  "given": "C",
+  "company": null,
+  "lesson": "You said Bluebird Air, but the right answer was Willow Foods. Of your stocks, you had the most money in Willow Foods.",
+  "same_way": [
+   "today"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": 2,
+    "off": {},
+    "after": -12
+   },
+   {
+    "name": "Old Mill Paper",
+    "ended": -60,
+    "off": {
+     "today": -9
+    },
+    "after": 31
+   }
+  ],
+  "example": "Old Mill Paper"
+ },
+ {
+  "id": 7,
+  "kind": "52-week low",
+  "day": 4,
+  "answer": "E",
+  "given": "D",
+  "company": null,
+  "lesson": "You said Summit Software, but the right answer was Willow Foods. Willow Foods was almost at its lowest price of a year, and it rose 0.3% that week.",
+  "same_way": [
+   "week"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "week": -8
+    },
+    "after": -12
+   },
+   {
+    "name": "Old Mill Paper",
+    "ended": -60,
+    "off": {
+     "week": 15
+    },
+    "after": 31
+   }
+  ],
+  "example": "Old Mill Paper"
+ },
+ {
+  "id": 8,
+  "kind": "uptrend",
+  "day": 4,
+  "answer": "A",
+  "given": "D",
+  "company": null,
+  "lesson": "You said Summit Software, but the right answer was Harbor Coffee. Harbor Coffee rose 22.9% that month and rose 2.1% that year. Summit Software rose 13.5% that month and rose 12.5% that year.",
+  "same_way": [
+   "month",
+   "year"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "year": -40
+    },
+    "after": -12
+   },
+   {
+    "name": "Blue Lake Gas",
+    "ended": -90,
+    "off": {
+     "year": 100
+    },
+    "after": 55
+   }
+  ],
+  "example": "Blue Lake Gas"
+ },
+ {
+  "id": 9,
+  "kind": "diversification",
+  "day": 21,
+  "answer": "C",
+  "given": "D",
+  "company": "United Airlines",
+  "lesson": "You said Summit Software, but the right answer was Bluebird Air. Bluebird Air and United Airlines are in the same business.",
+  "same_way": [
+   "month"
+  ],
+  "library": [
+   {
+    "name": "Old Mill Paper",
+    "ended": -60,
+    "off": {
+     "month": -12
+    },
+    "after": 31
+   },
+   {
+    "name": "Blue Lake Gas",
+    "ended": -90,
+    "off": {
+     "month": 30
+    },
+    "after": 55
+   }
+  ],
+  "example": "Old Mill Paper"
+ },
+ {
+  "id": 10,
+  "kind": "weekly return",
+  "day": 11,
+  "answer": "B",
+  "given": "A",
+  "company": null,
+  "lesson": "You said Harbor Coffee, but the right answer was Northwind Energy. Northwind Energy fell 7.4% that week. Harbor Coffee rose 1.3% that week.",
+  "same_way": [
+   "week"
+  ],
+  "library": [
+   {
+    "name": "Red River Rail",
+    "ended": -30,
+    "off": {
+     "week": 20
+    },
+    "after": -12
+   },
+   {
+    "name": "Blue Lake Gas",
+    "ended": -90,
+    "off": {
+     "today": 3
+    },
+    "after": 55
+   }
+  ],
+  "example": "Blue Lake Gas"
+ }
+]

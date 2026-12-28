@@ -179,15 +179,15 @@ def _year_low(stocks: Stocks) -> Card | None:
 def _weekly_return(stocks: Stocks) -> Card | None:
     if not _has(stocks, "week"):
         return None
-    steps = {
-        slot: tuple(_sign(b - a) for a, b in pairwise(one.last)) for slot, one in stocks.items()
-    }
-    if any(0 in moves for moves in steps.values()):  # There is no arrow for it.
+    moves = {slot: tuple(b - a for a, b in pairwise(one.last)) for slot, one in stocks.items()}
+    steps = {slot: tuple(map(_sign, row)) for slot, row in moves.items()}
+    if any(0 in row for row in moves.values()):  # There is no arrow for it.
         return None
     cells = {slot: (steps[slot], one.week, one.now) for slot, one in stocks.items()}
-    most = {slot: sum(moves) > 0 for slot, moves in steps.items()}
+    most = {slot: sum(row) > 0 for slot, row in steps.items()}
     answer = _only({slot: most[slot] and one.now < one.week for slot, one in stocks.items()})
-    return _card("weekly return", cells, answer, trap=sum(most.values()) > 1)
+    card = _card("weekly return", cells, answer, trap=sum(most.values()) > 1)
+    return card and card._replace(moves=moves)
 
 
 def _diversification(stocks: Stocks, names: Mapping[str, str]) -> list[Card]:
@@ -200,6 +200,7 @@ def _diversification(stocks: Stocks, names: Mapping[str, str]) -> list[Card]:
             dict.fromkeys(stocks, ()),
             slots[stock],
             about=other,
+            company=names[other],
         )
         for stock, others in alike(list(slots)).items()
         for other in others

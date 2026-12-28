@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from itertools import product
 from typing import Literal, NamedTuple
 
+from stock_app import cards
 from stock_app.facts import Facts
 
 Kind = Literal["risk", "detective", "portfolio"]
@@ -19,10 +20,11 @@ RISKS: tuple[Number, ...] = ("calm", "high", "busy")
 # What is asked on which day. If the first kind is not possible, then the next one.
 KINDS: dict[int, tuple[Kind, ...]] = {
     1: ("risk", "detective"),
-    4: ("risk", "detective"),
     11: ("detective", "risk"),
     21: ("portfolio", "detective", "risk"),
 }
+# For the games with cards: these two are one more kind of question there.
+TWO_HINTS: tuple[Kind, ...] = ("detective", "risk")
 # With fewer own stocks there is nothing to find.
 OWN_STOCKS = 3
 
@@ -35,11 +37,15 @@ class Clue(NamedTuple):
 
 
 class Question(NamedTuple):
-    """With two clues, the second one asks about the stocks that are left after the first."""
+    """With two clues, the second one asks about the stocks that are left after the first.
 
-    kind: Kind
+    One of the ten new questions has a `card`, and no clues.
+    """
+
+    kind: Kind | cards.Kind
     clues: tuple[Clue, ...]
     answer: str
+    card: cards.Card | None = None
 
 
 class Asked(NamedTuple):
@@ -71,7 +77,18 @@ def ask(
     """
     if day not in KINDS:
         raise ValueError(f"the Joker asks nothing on day {day}")
-    for kind in KINDS[day]:
+    return ask_one_of(KINDS[day], facts, mine, used, pick)
+
+
+def ask_one_of(
+    kinds: tuple[Kind, ...],
+    facts: Mapping[str, Facts],
+    mine: Mapping[str, Mine],
+    used: Mapping[Clue, int],
+    pick: Callable[[int], int],
+) -> Question | None:
+    """The first kind that is possible."""
+    for kind in kinds:
         if found := _possible(kind, facts, mine):
             seen = [sum(used.get(clue, 0) for clue in question.clues) for question in found]
             fresh = [q for q, count in zip(found, seen, strict=True) if count == min(seen)]

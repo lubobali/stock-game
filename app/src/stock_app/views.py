@@ -12,7 +12,8 @@ import psycopg
 from stock_engine.results import held_profit, percent_return, places
 from stock_engine.rounding import round_half_away
 
-from stock_app.joker import Shown, show_question
+from stock_app.card_page import ShownCard, Solved
+from stock_app.joker import Shown, show_question, show_right
 from stock_app.market import AIS, DAYS, START_CASH
 from stock_app.position import Position, skip_days
 from stock_app.rules import CLOSE, DANGER_LINE, bots_to_beat
@@ -48,12 +49,17 @@ class Clues(Strict):
     risk_word: str
 
 
-class Stock(Strict):
-    """`moved` and `change`: the price of today against yesterday, in cents and in percent."""
+class OnlyPrice(Strict):
+    """While a question waits. The other numbers could give its answer away."""
 
     slot: str
     name: str
     price: int
+
+
+class Stock(OnlyPrice):
+    """`moved` and `change`: the price of today against yesterday, in cents and in percent."""
+
     moved: int
     change: int
     clues: Clues
@@ -79,6 +85,7 @@ class Today(Strict):
     `step` is the number of the try, and `level` the level on the page.
     `bots`: how many must have less money on the last day. `beaten`: how many have less today.
     `question`: the Joker waits for an answer. Until then nobody can trade or go on.
+    `solved`: what the Joker explains, after the right answer of today.
     `skip`: how many days a skip takes now.
     """
 
@@ -97,9 +104,10 @@ class Today(Strict):
     close: bool
     bots: int
     beaten: int
-    stocks: list[Stock]
+    stocks: list[Stock] | list[OnlyPrice]
     race: list[Racer]
-    question: Shown | None
+    question: Shown | ShownCard | None
+    solved: Solved | None
     skip: int
 
 
@@ -137,7 +145,9 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
         close=left < CLOSE,
         bots=bots_to_beat(now.stage),
         beaten=sum(total < now.total for total in ais.values()),
-        stocks=[
+        stocks=[OnlyPrice(slot=slot, name=names[slot], price=prices[slot]) for slot in now.rows]
+        if now.question
+        else [
             Stock(
                 slot=slot,
                 name=names[slot],
@@ -154,6 +164,7 @@ def show_today(connection: psycopg.Connection, now: Position) -> Today:
         ],
         race=race_today(now.total, ais),
         question=show_question(connection, now),
+        solved=show_right(now, names),
         skip=skip_days(now),
     )
 

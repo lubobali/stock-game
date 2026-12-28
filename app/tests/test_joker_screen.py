@@ -8,6 +8,7 @@ from clicks import (
     IPHONE,
     PHONE,
     SMALL_PHONE,
+    KnowsAll,
     Open,
     click,
     in_order,
@@ -104,11 +105,14 @@ def test_a_wrong_answer_breaks_a_heart_and_shows_the_right_one(
     expect(box(page)).to_be_visible()
 
 
-def test_the_question_about_my_stocks_shows_dollars(open_game: Open, games: Games) -> None:
-    games.start("me", 1)
-    games.play("me", 1, 1, [Order(slot, "buy", 9) for slot in "ACE"])
-    for day in (2, 4, 9, 11):
-        games.skip("me", 1, day)
+def test_the_question_about_my_stocks_shows_dollars(
+    open_game: Open, games: Games, pool: ConnectionPool
+) -> None:
+    older = KnowsAll(pool, in_order, rules=2)
+    older.start("me", 1)
+    now = older.play("me", 1, 1, [Order(slot, "buy", 9) for slot in "ACE"])
+    while now.day < 16:
+        now = older.skip("me", 1, now.day)
     page = open_game(IPHONE)
     click(page, "Continue level 1") if page.get_by_role("button", name="Continue").count() else None
     click(page, "Skip 5 days")
@@ -231,11 +235,20 @@ def test_an_answer_in_another_window_wins(open_game: Open, games: Games) -> None
 def test_a_game_of_older_rules_makes_room_for_a_new_one(
     open_game: Open, games: Games, market: psycopg.Connection
 ) -> None:
+    first = open_game(IPHONE)
+    expect(first.get_by_role("button", name="Play level 1")).to_be_visible()
+    new = [line for line in first.locator("#screen").inner_text().splitlines() if line.strip()]
     games.start("me", 1)
     market.execute("DELETE FROM game.questions")
     market.execute("UPDATE game.level_starts SET rules = 1")
     page = open_game(IPHONE)
-    expect(page.get_by_text("The game has new rules")).to_be_visible()
+    screen = page.locator("#screen")
+    expect(page.get_by_role("button", name="New game")).to_be_visible()
+    # The same as for a new player, with two differences: the button, and "My scores".
+    old = [line for line in screen.inner_text().splitlines() if not line.startswith("My scores")]
+    assert [line for line in old if line.strip()] == [
+        "New game" if x == "Play level 1" else x for x in new
+    ]
     click(page, "New game")
     expect(box(page)).to_be_visible()
 

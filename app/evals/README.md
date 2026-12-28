@@ -41,3 +41,25 @@ The rule was written down before the run: the agent stays only if it has at leas
 has fewer, so **the game uses the simple way.** The agent did not write anything wrong. It lost its
 4 points because the free AI was slow or busy, and it has to ask more often. With 20 cases and one
 run, a difference of 2 points can also be chance.
+
+# The 10 cases for the new questions
+
+One wrong answer for each of the ten new kinds of questions (`card_cases.json`). They were written
+before the code that explains these answers, and `tests/test_card_cases.py` plays them.
+
+Two runs on December 27, 2026, with the same AI. Every answer is saved and nothing was asked again.
+
+| AI text used | Run 1 | Run 2 |
+|---|---|---|
+| The coach after a lost life | 10 of 10 | 8 of 10 |
+| The example after a right answer | 9 of 9 | 9 of 9 |
+
+One case has no similar moment, so nobody asks the AI there. Read again by the builder (Claude):
+every used text is true, without advice.
+
+- **After run 1** one thing changed. In the cases 6 and 9 the coach did not tell the real reason,
+  because it is no number. Now it has to.
+- **In run 2** two texts were refused. Case 6 was true: the check wanted a small "you" in the middle
+  of a sentence. That was too strict and is fixed. Case 9 was true too, but it told two different
+  times in one sentence, and the check stays strict there.
+- If a text is refused, the page shows our own sentence.

@@ -6,6 +6,7 @@ from fractions import Fraction
 import psycopg
 from stock_engine.results import places
 
+from stock_app.card_page import MissedCard
 from stock_app.joker import Missed, show_missed
 from stock_app.market import AIS, DAYS, START_CASH
 from stock_app.position import Position
@@ -90,7 +91,7 @@ class Result(LevelScore):
     day: int
     stopped: bool
     why: Why | None
-    question: Missed | None
+    question: Missed | MissedCard | None
     names: dict[str, str]
     hearts: int
     worst: Worst | None
@@ -137,7 +138,7 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
         day=now.day,
         stopped=now.day < DAYS,
         why=end.why,
-        question=show_missed(connection, now),
+        question=show_missed(connection, now, names),
         names=names,
         hearts=hearts_after(ended),
         worst=Worst(name=worst.name, profit=worst.profit) if worst.profit < 0 else None,

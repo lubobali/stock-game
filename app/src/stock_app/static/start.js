@@ -1,7 +1,7 @@
 // The first screen: what the game is, and one big button.
 
 import { endingCard } from "./ending.js";
-import { change, roundMoney } from "./money.js";
+import { change, roundMoney, whole } from "./money.js";
 import { chip, make } from "./page.js";
 
 const AIS = ["ChatGPT", "Claude", "Grok", "DeepSeek"];
@@ -12,7 +12,7 @@ export const smallPrint = () => make("p", { class: "small-print" }, "Just a game
 const how = ({ hearts, line, bots }) => [
   "Every level is 30 days with a new $10,000.",
   `On day 30 you must be ahead of so many bots: ${bots.map((count, place) => `${count} in level ${place + 1}`).join(", ")}. The same money is not ahead.`,
-  "On day 1, 11 and 21 the Joker asks one question about the numbers of today. One stock is right.",
+  "On day 4, 11 and 21 the Joker asks one question about your 5 stocks. One stock is right.",
   `You have ${hearts} lives. You lose one with a wrong answer, with less than ${roundMoney(line)} on any day, or with too few bots behind you on day 30. The danger line does not stop the bots.`,
   `A lost life: the same level again, with other stocks and a new $10,000. Pass ${bots.length} levels and you win.`,
   "It is training on real history. You see every price since December 2016 up to today in the game, never a later one.",
@@ -38,16 +38,27 @@ const scoresButton = (scores, open) => make("button", { type: "button", class: "
   scores === null ? "My scores" : scoresText(scores));
 const scoresText = ({ tries, profit }) => `My scores: ${change(profit)} in ${tries} ${tries === 1 ? "try" : "tries"}`;
 
+const fact = (number, text) => make("li", {}, make("b", {}, whole(number)), " ", make("span", {}, text));
+
+/** Counted from the saved answers of the bots, so nothing here is written by hand. */
+const reallyPlayed = ({ bot_games: games, answers }) => make("section", { class: "really", "aria-label": "The bots already played" },
+  make("h3", {}, "The bots already played"),
+  make("ul", {}, fact(games, "full 30-day games"), fact(answers, "real AI answers"), fact(0, "made-up scores")),
+  make("p", {}, "Every answer is saved. Now it is your turn."));
+
 export function startScreen(state, { start, goOn, scores }) {
+  const ending = endingCard(state);
   return [
-    state.over ? endingCard(state) : state.scores === null || state.today !== null ? null : make("p", { class: "done" }, `${state.scores.passed} of ${state.rules.bots.length} levels passed.`),
-    state.over ? bigButton(state, { start, goOn }) : null, // At once in sight
+    ending ?? (state.over || state.scores === null || state.today !== null ? null : make("p", { class: "done" }, `${state.scores.passed} of ${state.rules.bots.length} levels passed.`)),
+    ending ? bigButton(state, { start, goOn }) : null, // At once in sight
     make("h2", { class: "ask-you" }, "Can you beat four AI bots with $10,000 game money?"),
     make("p", { class: "quiet center" },
       `${state.rules.bots.length} levels, ${state.rules.hearts} lives.`, make("br"), "Every level: 5 real stocks for 30 days."),
-    make("p", { class: "promise center" }, "Real prices from the past, one day at a time."),
+    make("p", { class: "promise center" },
+      ...(state.stocks ? [make("b", { class: "how-many" }, `${state.stocks} real US stocks in the game`)] : []), "Real prices from the past, one day at a time."),
     make("ul", { class: "chips" }, AIS.map((name) => make("li", {}, chip(name), name))),
-    state.over ? null : bigButton(state, { start, goOn }),
+    ending ? null : bigButton(state, { start, goOn }),
+    state.answers ? reallyPlayed(state) : null,
     state.scores === null && state.game === 1 ? null : scoresButton(state.scores, scores),
     make("details", { class: "how" }, make("summary", {}, "How it works"), make("ul", {}, how(state.rules).filter(Boolean).map((text) => make("li", {}, text)))),
     make("p", { class: "small-print" }, "Just a game. No real money. ", make("br"),

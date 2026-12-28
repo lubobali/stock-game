@@ -158,7 +158,7 @@ async function send(path, body = null) {
       if (body !== null || !same) draft = new Map();
       if (!same) closeWarning();
       chosen = null;
-      solved = answer.ok && path === "answer" && state.today ? { question: before.question, name: nameOf(before, body.slot) } : null;
+      solved = answer.ok && path === "answer" && state.today ? { question: before.question, name: nameOf(before, body.slot), told: state.today.solved } : null;
       view = "game";
       show();
       if (solved) findExample(solved, before);

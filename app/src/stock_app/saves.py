@@ -7,6 +7,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from stock_engine.play import Order
 
+from stock_app.cards import load
 from stock_app.market import AIS, Versions
 from stock_app.question import Asked, Clue, Question
 from stock_app.rules import Ended, Why
@@ -24,7 +25,8 @@ SELECT start.game, start.step, start.level, start.prices, start.ai, start.rules,
     WHERE (day.player, day.game, day.level) = (start.player, start.game, start.level)
 ), (
     SELECT coalesce(jsonb_agg(
-        jsonb_build_array(asked.day, asked.kind, asked.clues, asked.answer, asked.given)
+        jsonb_build_array(asked.day, asked.kind, asked.clues, asked.answer, asked.given,
+            asked.card)
         ORDER BY asked.day
     ), '[]') FROM game.questions AS asked
     WHERE (asked.player, asked.game, asked.level) = (start.player, start.game, start.level)
@@ -165,13 +167,18 @@ def _level(row: tuple) -> SavedLevel:
     game, step, level, prices, ai, rules, rows, stage, total, days, questions, practice = row
     moves = [[Order(*order) for order in orders] for orders in days]
     asked = tuple(
-        Asked(day, Question(kind, tuple(Clue(*clue) for clue in clues), answer), given)
-        for day, kind, clues, answer, given in questions
+        Asked(day, _question(kind, clues, answer, card), given)
+        for day, kind, clues, answer, given, card in questions
     )
     versions = Versions(prices, ai)
     return SavedLevel(
         *(game, step, level, versions, rules, tuple(rows), stage), total, moves, asked, practice
     )
+
+
+def _question(kind: str, clues: list[list[str]], answer: str, card: dict | None) -> Question:
+    whole = load(kind, answer, card) if card else None
+    return Question(kind, tuple(Clue(*clue) for clue in clues), answer, whole)
 
 
 def save_start(connection: psycopg.Connection, player: str, new: SavedLevel, engine: str) -> None:

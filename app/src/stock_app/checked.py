@@ -33,7 +33,7 @@ FORBIDDEN = re.compile(
 # A sentence may begin with one of these words, or with one of our names.
 FIRST = re.compile(
     "in|after|the|that|this|it|both|then|over|during|your|you|on|now|like|back|at|but|and|today"
-    "|here|for|with|when|from|while|its|there|also|similarly|just|as|so",
+    "|here|for|with|when|from|while|its|there|also|similarly|just|as|so|of",
     re.IGNORECASE,
 )
 TEN_DAYS = re.compile(r"\b(?:10|ten)(?: trading)? days\b", re.IGNORECASE)

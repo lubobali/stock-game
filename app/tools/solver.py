@@ -3,10 +3,11 @@
 from collections.abc import Sequence
 from itertools import pairwise
 
-from stock_app.cards import Card
-
 
 def solve(question: dict) -> str:
+    if "cells" in question:
+        [answer] = read_card(question)
+        return answer
     left = {slot: row for slot, row in question["numbers"].items() if None not in row}
     for place, clue in enumerate(question["clues"]):
         numbers = {slot: row[place] for slot, row in left.items()}
@@ -21,16 +22,16 @@ def solve(question: dict) -> str:
     return answer
 
 
-def read_card(card: Card) -> list[str]:
-    """All stocks that fit. It reads only what is on the card, so not for "diversification"."""
-    rows = card.cells
-    if card.kind == "price chart":
-        assert card.chart
-        dots = [card.chart.prices[mark] for mark in card.chart.marks]
+def read_card(question: dict) -> list[str]:
+    """All stocks that fit. The page has no numbers for "diversification", so not for this one."""
+    kind, rows = question["kind"], question["cells"]
+    if kind == "price chart":
+        line, marks = question["chart"]["line"], question["chart"]["marks"]
+        dots = [line[mark] for mark in marks]
         return [slot for slot, row in rows.items() if _ways(row) == _ways(dots)]
-    if card.kind in ("percent return", "concentration"):
+    if kind in ("percent return", "concentration"):
         return [slot for slot, row in rows.items() if row[2] == max(r[2] for r in rows.values())]
-    if card.kind == "volatility":
+    if kind == "volatility":
         size = {slot: abs(today) / usual for slot, (today, usual) in rows.items()}
         return [slot for slot in rows if size[slot] == max(size.values())]
     fits = {
@@ -39,7 +40,7 @@ def read_card(card: Card) -> list[str]:
         "uptrend": lambda year, month, week, now: now > year and now > month and now > week,
         "52-week low": lambda low, now, week: now / low < 1.08 and week > 0,
         "weekly return": lambda steps, week, now: steps.count(1) >= 3 and now < week,
-    }[card.kind]
+    }[kind]
     return [slot for slot, row in rows.items() if fits(*row)]
 
 

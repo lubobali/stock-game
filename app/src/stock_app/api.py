@@ -94,6 +94,8 @@ def game_requests(
         now = games.position(player)
         if not (now and now.playing and (now.game, now.step, now.day) == (game, step, day)):
             raise HTTPException(409, "The game is on another day.")
+        if now.question:
+            raise HTTPException(409, "First answer the Joker.")
         with pool.connection() as connection:
             return show_history(connection, now, slot)
 

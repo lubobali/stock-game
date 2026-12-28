@@ -41,7 +41,8 @@ class Card(NamedTuple):
     """A question with its answer. `cells` has one number for each column, by stock.
 
     `trap`: the easy way, for example the highest price, leads to a wrong stock. `about` is the
-    company of a question about another one.
+    company of a question about another one, and `company` its name. `moves` are the last 5 steps
+    in cents, for the explanation after the answer.
     """
 
     kind: Kind
@@ -51,6 +52,48 @@ class Card(NamedTuple):
     trap: bool = True
     chart: Chart | None = None
     about: str | None = None
+    company: str | None = None
+    moves: dict[str, tuple[int, ...]] | None = None
+
+
+# Of a saved card. A change of its form needs a new number.
+VERSION = 1
+
+
+def save(card: Card) -> dict:
+    """The whole card, so a later change of our words or limits never changes an old question."""
+    words = card.words._asdict() | {"columns": [list(column) for column in card.words.columns]}
+    return words | {
+        "version": VERSION,
+        "cells": card.cells,
+        "trap": card.trap,
+        "chart": card.chart and card.chart._asdict(),
+        "about": card.about,
+        "company": card.company,
+        "moves": card.moves,
+    }
+
+
+def load(kind: Kind, answer: str, saved: dict) -> Card:
+    if saved["version"] != VERSION:
+        raise ValueError(f"a card of the unknown version {saved['version']}")
+    columns = tuple(Column(*column) for column in saved["columns"])
+    chart = saved["chart"]
+    return Card(
+        kind,
+        Words(saved["name"], saved["question"], saved["hint"], columns),
+        {slot: tuple(_cell(one) for one in row) for slot, row in saved["cells"].items()},
+        answer,
+        saved["trap"],
+        Chart(tuple(chart["prices"]), tuple(chart["marks"])) if chart else None,
+        saved["about"],
+        saved["company"],
+        {slot: tuple(row) for slot, row in saved["moves"].items()} if saved["moves"] else None,
+    )
+
+
+def _cell(saved: int | list[int]) -> Cell:
+    return tuple(saved) if isinstance(saved, list) else saved
 
 
 def _prices(*titles: str) -> tuple[Column, ...]:

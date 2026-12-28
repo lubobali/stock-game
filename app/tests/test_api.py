@@ -44,6 +44,9 @@ def test_a_new_player_can_start_level_1(client: TestClient) -> None:
     expected = {
         "today": None,
         "next_level": 1,
+        "stocks": 15,
+        "answers": 348,
+        "bot_games": 12,
         "next_step": 1,
         "finished_step": None,
         "scores": None,
@@ -198,7 +201,8 @@ def test_levels_open_one_after_the_other(client: TestClient) -> None:
     for step in (1, 2):
         scores = {"tries": step, "passed": step, "profit": 0}
         numbers = {"next_step": step + 1, "next_level": step + 1, "finished_step": step}
-        end = {"today": None, "scores": scores} | numbers | FULL
+        ready = {"stocks": 15, "answers": 348, "bot_games": 12}  # 3 levels: 4 bots, 29 days
+        end = {"today": None, "scores": scores} | numbers | ready | FULL
         assert finish(client, step) == end
         assert client.post("/api/start", json={"step": step + 2}).status_code == 409
 
@@ -211,6 +215,9 @@ def test_nothing_is_open_while_prices_and_ai_results_do_not_fit(
     nothing = {
         "today": None,
         "next_level": None,
+        "stocks": None,
+        "answers": None,
+        "bot_games": None,
         "next_step": 1,
         "finished_step": None,
         "scores": None,
@@ -231,6 +238,9 @@ def test_before_the_new_tables_are_there_no_level_is_open(
     nothing = {
         "today": None,
         "next_level": None,
+        "stocks": None,
+        "answers": None,
+        "bot_games": None,
         "next_step": 1,
         "finished_step": None,
         "scores": None,

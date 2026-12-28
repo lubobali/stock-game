@@ -29,7 +29,6 @@ NAMES = "SELECT DISTINCT stock, name FROM market.levels WHERE version = %s"
 class Chart(NamedTuple):
     """The last 3 months. `marks` are the places of 3 months ago, 1 month ago and today."""
 
-    dates: tuple[date, ...]
     prices: tuple[int, ...]
     marks: tuple[int, int, int]
 
@@ -74,7 +73,7 @@ def _past_of(stock: str, risk: int, dates: Sequence[date], prices: Sequence[int]
     if "3M" in start:
         first, end = start["3M"], len(prices) - 1
         marks = (0, start["1M"] - first, end - first)
-        chart = Chart(tuple(dates[first:]), tuple(prices[first:]), marks)
+        chart = Chart(tuple(prices[first:]), marks)
     return Past(
         stock=stock,
         now=prices[-1],

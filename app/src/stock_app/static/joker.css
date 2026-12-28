@@ -32,3 +32,26 @@ svg.old { display: block; width: 100%; height: auto; margin: 4px 0 2px; }
 .lives > b { color: #ff8f9c; font-size: 12px; letter-spacing: 2px; text-shadow: 0 0 9px var(--neon); }
 @media (max-height: 700px) { .says { margin-top: 5px; padding: 6px 12px 8px; } .says > img { width: 44px; height: auto; } .tap-one { margin: 4px 2px 3px; } }
 @media (max-width: 350px) { .number { width: 66px; font-size: 13px; } .row.answer { gap: 6px; padding-inline: 8px; font-size: 14px; } .row.answer .price { width: 56px; } }
+/* One of the ten new questions */
+.rule { grid-column: 1 / -1; margin-top: 9px; padding: 9px 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 12px; font-size: 14.5px; line-height: 1.4; }
+.form-box { grid-column: 1 / -1; margin-top: 8px; }
+.form { position: relative; isolation: isolate; height: 170px; background: var(--deep); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mark { position: absolute; z-index: 5; width: 11px; height: 11px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 3px #6b93f7; }
+.when { position: absolute; z-index: 5; bottom: 4px; font-size: 11px; white-space: nowrap; color: #cbd5e1; }
+.made-by { font-size: 11px; text-align: right; margin-top: 2px; }
+.row.answer.on-card { display: block; min-height: 48px; padding: 8px 12px; }
+.row.on-card .name { display: block; }
+.cells { display: grid; gap: 6px; margin-top: 3px; }
+.cells.of-2 { grid-template-columns: 1fr 1fr; }
+.cells.of-3 { grid-template-columns: repeat(3, 1fr); }
+.cells:has(.is-gain) { grid-template-columns: 0.8fr 1.3fr 1fr; }
+.cells.of-4 { grid-template-columns: repeat(4, 1fr); }
+.cell { min-width: 0; }
+.cell > * { display: block; }
+.cell small { font-size: 11.5px; }
+.cell b { font-size: 15px; }
+.of-4 .cell b { font-size: 14px; }
+.arrows { display: flex; gap: 4px; }
+.arrows i { font-style: normal; }
+.term { margin-top: 7px; }
+@media (max-width: 350px) { .cell small { font-size: 10.5px; } .cell b, .of-4 .cell b { font-size: 13px; } .cells:has(.is-gain) { gap: 3px; } .cells:has(.is-gain) small { letter-spacing: -0.2px; } .of-4 .cell b { font-size: 11.5px; letter-spacing: -0.4px; } }

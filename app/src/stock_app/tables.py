@@ -76,4 +76,9 @@ CREATE TABLE IF NOT EXISTS game.questions (
 ALTER TABLE game.questions
     DROP CONSTRAINT IF EXISTS questions_day_check,
     ADD CONSTRAINT questions_day_check CHECK (day IN (1, 4, 11, 21));
+-- One of the ten new questions: the whole card, as the player saw it. It has no clues.
+ALTER TABLE game.questions
+    ADD COLUMN IF NOT EXISTS card jsonb,
+    DROP CONSTRAINT IF EXISTS card_or_clues,
+    ADD CONSTRAINT card_or_clues CHECK ((card IS NULL) = (jsonb_array_length(clues) > 0));
 """

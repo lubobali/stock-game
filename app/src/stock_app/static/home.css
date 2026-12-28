@@ -1,0 +1,16 @@
+/* The first page: how many stocks, and that the bots really played */
+.how-many { display: block; margin-bottom: 4px; font-size: 20px; color: var(--gold); }
+.really { margin: 18px 0 12px; padding: 16px 12px 14px; text-align: center; border: 2px solid var(--gold); border-radius: 18px; background: linear-gradient(#2a2009, #120e04); box-shadow: 0 0 18px #ffc52e55; }
+.really h3 { font-size: 21px; font-weight: 900; line-height: 1.15; letter-spacing: 0.5px; text-transform: uppercase; color: #fff; }
+.really ul { display: grid; grid-template-columns: 1fr 1.3fr 1fr; margin: 12px 0; }
+.really li + li { border-left: 1px solid #ffc52e44; }
+.really li b { display: block; font-size: 35px; font-weight: 900; line-height: 1.1; color: var(--gold); text-shadow: 0 0 14px #ffc52e88; }
+.really li span { display: block; padding: 0 4px; font-size: 13px; font-weight: 700; line-height: 1.25; }
+.really p { font-size: 15px; font-weight: 800; color: #ffe08a; }
+@media (max-width: 350px) { .at-start .chip { width: 62px; height: 62px; } .at-start .subtitle { font-size: 12px; letter-spacing: 0.5px; } .really h3 { font-size: 18px; } .really li b { font-size: 29px; } .really li span { font-size: 12px; } }
+/* A phone with the bars of its browser: the big button must stay in sight */
+@media (max-height: 700px) {
+  .at-start .sign { margin-top: 10px; padding: 16px 0 20px; }
+  .at-start .ask-you { margin-top: 18px; }
+  .at-start .chips { margin-block: 18px 20px; }
+}

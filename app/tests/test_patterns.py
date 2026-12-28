@@ -6,6 +6,7 @@ from collections import Counter
 import pytest
 from solver import read_card
 
+from stock_app.card_page import show_card
 from stock_app.cards import WORDS, Card
 from stock_app.past import Chart, Past
 from stock_app.patterns import possible
@@ -25,7 +26,7 @@ def past(now: int = 10_000, **changes: object) -> Past:
         low=now // 2,
         last=(now,) * 6,
         calm=10,
-        chart=Chart((), (now // 2, now), (0, 0, 1)),
+        chart=Chart((now // 2, now), (0, 0, 1)),
     )
     return flat._replace(**changes)
 
@@ -149,15 +150,15 @@ def test_weekly_return() -> None:
 
 
 def test_price_chart() -> None:
-    chart = Chart((), (8_000, 12_000, 9_000), (0, 1, 2))
+    chart = Chart((8_000, 12_000, 9_000), (0, 1, 2))
     a = past(9_000, quarter=8_000, month=12_000, chart=chart)
-    b = past(9_000, quarter=12_000, month=8_000, chart=Chart((), (12_000, 8_000, 9_000), (0, 1, 2)))
+    b = past(9_000, quarter=12_000, month=8_000, chart=Chart((12_000, 8_000, 9_000), (0, 1, 2)))
     [one, two] = cards("price chart", five(A=a, B=b))
     assert (one.answer, two.answer) == ("A", "B")
     assert one.chart == chart
     assert one.cells["B"] == (12_000, 8_000, 9_000)
     assert answers("price chart", five(A=a, B=a)) == []
-    close = a._replace(chart=Chart((), (1_000, 90_000), (0, 0, 1)))  # The dots are at one height.
+    close = a._replace(chart=Chart((1_000, 90_000), (0, 0, 1)))  # The dots are at one height.
     assert answers("price chart", five(A=close)) == []
 
 
@@ -205,7 +206,7 @@ def _made_up(dice: random.Random) -> dict[str, Past]:
             low=min(*line, *last) * dice.choice((100, 97, 80)) // 100,
             last=last,
             calm=dice.randrange(3, 30),
-            chart=Chart((), line, (0, 2, 4)),
+            chart=Chart(line, (0, 2, 4)),
         )
     return stocks
 
@@ -218,7 +219,7 @@ def test_a_second_program_finds_every_answer_on_the_card() -> None:
         mine = {slot: dice.randrange(1, 90) for slot in SLOTS if dice.random() < 0.7}
         for card in possible(stocks, mine, {}):
             seen[card.kind] += 1
-            assert read_card(card) == [card.answer], card
+            assert read_card(show_card(card).model_dump()) == [card.answer], card
     assert set(seen) == set(WORDS) - {"diversification"}  # These companies have no business.
     assert min(seen.values()) > 100, seen
 

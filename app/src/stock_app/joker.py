@@ -1,26 +1,50 @@
 """The Joker in a level: he asks, the question is saved, and the page gets it without the answer."""
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 
 import psycopg
 from psycopg.types.json import Jsonb
 
+from stock_app import cards
+from stock_app.card_page import (
+    MissedCard,
+    ShownCard,
+    Solved,
+    show_card,
+    show_missed_card,
+    show_solved,
+)
+from stock_app.choice import choose
 from stock_app.facts import read_facts
+from stock_app.past import read_names, read_past
+from stock_app.patterns import possible
 from stock_app.position import Position
-from stock_app.question import Asked, Clue, Kind, Look, Mine, Number, ask
+from stock_app.question import (
+    TWO_HINTS,
+    Asked,
+    Clue,
+    Kind,
+    Look,
+    Mine,
+    Number,
+    Question,
+    ask,
+    ask_one_of,
+)
+from stock_app.rules import CARDS
 from stock_app.strict import Strict
 
 SAVE = """
-INSERT INTO game.questions (player, game, level, day, kind, clues, answer)
-VALUES (%s, %s, %s, %s, %s, %s, %s)
+INSERT INTO game.questions (player, game, level, day, kind, clues, answer, card)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
 """
 ANSWER = """
 UPDATE game.questions SET given = %s, answered_at = now()
 WHERE player = %s AND game = %s AND level = %s AND day = %s
 """
-CLUES_OF_GAME = "SELECT clues FROM game.questions WHERE player = %s AND game = %s"
+ASKED = "SELECT game = %s, kind, clues FROM game.questions WHERE player = %s"
 
 
 class OneClue(Strict):
@@ -52,16 +76,53 @@ def ask_today(
     """If the Joker asks on this day, his question is made and saved. Not for a finished level."""
     if now.day not in now.joker_days:
         return now
-    facts = read_facts(connection, now.versions.prices, now.level, now.day)
-    used: Counter[Clue] = Counter()
-    for (clues,) in connection.execute(CLUES_OF_GAME, [player, now.game]):
-        used.update(Clue(*clue) for clue in clues)
-    question = ask(now.day, facts, _mine(now), used, pick)
+    here, before, used = _asked(connection, player, now.game)
+    question = _card(connection, now, here, before, pick) or _two_hints(connection, now, used, pick)
     if question is None:
         raise LookupError(f"level {now.level} has no question on day {now.day}")
     where = [player, now.game, now.level, now.day]
-    connection.execute(SAVE, [*where, question.kind, Jsonb(question.clues), question.answer])
+    card = Jsonb(cards.save(question.card)) if question.card else None
+    saved = [question.kind, Jsonb(question.clues), question.answer, card]
+    connection.execute(SAVE, where + saved)
     return replace(now, asked=(*now.asked, Asked(now.day, question, None)))
+
+
+def _asked(
+    connection: psycopg.Connection, player: str, game: int
+) -> tuple[Counter[str], Counter[str], Counter[Clue]]:
+    """The kinds of this game, the kinds of the older ones, and the clues of this game."""
+    here, before, used = Counter(), Counter(), Counter()
+    for this_game, kind, clues in connection.execute(ASKED, [game, player]):
+        (here if this_game else before)[kind] += 1
+        if this_game:
+            used.update(Clue(*clue) for clue in clues)
+    return here, before, used
+
+
+def _card(
+    connection: psycopg.Connection,
+    now: Position,
+    here: Counter[str],
+    before: Counter[str],
+    pick: Callable[[int], int],
+) -> Question | None:
+    if now.rules < CARDS:
+        return None
+    prices = now.versions.prices
+    mine = {slot: now.portfolio.shares(slot) for slot in now.rows}
+    stocks = read_past(connection, prices, now.level, now.day)
+    fair = possible(stocks, mine, read_names(connection, prices))
+    card = choose(fair, here, before, now.stage, pick)
+    return Question(card.kind, (), card.answer, card) if card else None
+
+
+def _two_hints(
+    connection: psycopg.Connection, now: Position, used: Counter[Clue], pick: Callable[[int], int]
+) -> Question | None:
+    facts = read_facts(connection, now.versions.prices, now.level, now.day)
+    if now.rules < CARDS:
+        return ask(now.day, facts, _mine(now), used, pick)
+    return ask_one_of(TWO_HINTS, facts, {}, used, pick)
 
 
 def save_answer(
@@ -70,16 +131,30 @@ def save_answer(
     connection.execute(ANSWER, [slot, *where, day])
 
 
-def show_question(connection: psycopg.Connection, now: Position) -> Shown | None:
+def show_question(connection: psycopg.Connection, now: Position) -> Shown | ShownCard | None:
     """The question that waits. Never with its answer."""
-    return Shown(**_shown(connection, now)) if now.question else None
+    if now.question is None:
+        return None
+    if now.question.card:
+        return show_card(now.question.card)
+    return Shown(**_shown(connection, now))
 
 
-def show_missed(connection: psycopg.Connection, now: Position) -> Missed | None:
+def show_right(now: Position, names: Mapping[str, str]) -> Solved | None:
+    """The card of today, after its right answer. The page explains the older question itself."""
+    today = [one for one in now.asked if one.day == now.day and one.given == one.question.answer]
+    return show_solved(today[0].question.card, names) if today and today[0].question.card else None
+
+
+def show_missed(
+    connection: psycopg.Connection, now: Position, names: Mapping[str, str]
+) -> Missed | MissedCard | None:
     """The question that ended this level."""
     if not now.wrong:
         return None
     last = now.asked[-1]
+    if last.question.card:
+        return show_missed_card(last.question.card, last.given, names)
     return Missed(**_shown(connection, now), answer=last.question.answer, given=last.given)
 
 

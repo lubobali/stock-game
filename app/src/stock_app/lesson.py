@@ -5,13 +5,15 @@ from typing import Literal, NamedTuple
 import psycopg
 
 from stock_app.checked import Fact
+from stock_app.example import numbers_of
+from stock_app.facts import read_facts
 from stock_app.joker import Missed, show_missed
 from stock_app.market import AIS
 from stock_app.position import Position
 from stock_app.question import MOVES
 from stock_app.results import totals_of
 from stock_app.stocks import STOCKS, traded_on
-from stock_app.words import dollars, fact_of, then
+from stock_app.words import all_of, checkable, dollars, fact_of, then
 
 Reason = Literal["wrong_answer", "lost_most", "never_bought", "same_money", "bots_better"]
 
@@ -29,11 +31,12 @@ class Asks(NamedTuple):
     slot: str
     day: int
     numbers: list[str]
+    moves: int = 1
 
     @property
     def same_way(self) -> list[str]:
-        """The first move. The other numbers only have to be close."""
-        return [name for name in self.numbers if name in MOVES][:1]
+        """The first `moves` of them. The other numbers only have to be close."""
+        return [name for name in self.numbers if name in MOVES][: self.moves]
 
 
 class Lesson(NamedTuple):
@@ -53,7 +56,9 @@ def find_lesson(connection: psycopg.Connection, now: Position) -> Lesson:
     """Of a try that is over and lost."""
     rows = connection.execute(STOCKS, [now.versions.prices, now.level]).fetchall()
     names = {slot: name for slot, _, name, *_ in rows}
-    if missed := show_missed(connection, now):
+    if now.wrong and now.asked[-1].question.card:
+        return _wrong_card(connection, now, names)
+    if missed := show_missed(connection, now, names):
         return _wrong_answer(missed, now.day, names)
     trades = {slot: traded_on(now, slot) for slot in now.rows}
     worst = min(trades, key=lambda slot: (trades[slot]["profit"], slot))
@@ -83,6 +88,39 @@ def _wrong_answer(missed: Missed, day: int, names: dict[str, str]) -> Lesson:
         phrases=[f"day {day}"],
         must_say=[f"You said {given}", f"right answer was {right}"],
         asks=Asks(missed.answer, day, ["today" if name == "mine" else name for name in clues]),
+    )
+
+
+def _wrong_card(connection: psycopg.Connection, now: Position, names: dict[str, str]) -> Lesson:
+    """The card itself is on the page already. Here are the numbers that an example has too."""
+    _, question, given = now.asked[-1]
+    card, answer = question.card, question.answer
+    right, mine = names[answer], names[given]
+    looks_at = numbers_of(question)
+    found = read_facts(connection, now.versions.prices, now.level, now.day)
+    facts = [
+        fact for slot in (answer, given) for fact in checkable(names[slot], found[slot], looks_at)
+    ]
+    said = " ".join(f"{names[slot]} {all_of(found[slot], looks_at)}." for slot in (answer, given))
+    reason = []  # For the AI: it has to say it, because there is no number that tells it.
+    if card.kind == "concentration":
+        reason, facts = [f"had the most money in {right}"], []
+        said = f"Of your stocks, you {reason[0]}."
+    elif card.kind == "diversification":
+        reason, facts = [f"{right} and {card.company} are in the same business"], []
+        said = f"{reason[0]}."
+    elif card.kind == "52-week low":
+        reason = [f"{right} was almost at its lowest price of a year"]
+        said = f"{reason[0]}, and it {all_of(found[answer], looks_at)}."
+    return Lesson(
+        reason="wrong_answer",
+        slot=answer,
+        text=f"You said {mine}, but the right answer was {right}. {said}",
+        names=[right, mine, *([card.company] if card.company else [])],
+        facts=facts,
+        phrases=[f"day {now.day}"],
+        must_say=[f"You said {mine}", f"right answer was {right}", *reason],
+        asks=Asks(answer, now.day, looks_at, moves=len(looks_at)),
     )
 
 

@@ -45,8 +45,7 @@ def test_the_marks_of_the_chart_are_the_prices_in_the_table(market: psycopg.Conn
             one.month,
             one.now,
         ]
-        assert len(one.chart.dates) == len(one.chart.prices)
-        assert one.chart.dates[-1] == date_of(11)
+        assert one.chart.marks[2] == len(one.chart.prices) - 1
 
 
 @pytest.mark.parametrize("day", [4, 11, 21])

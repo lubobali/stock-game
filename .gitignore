@@ -11,6 +11,8 @@ data/
 *.jsonl
 # Only made-up stocks and prices, so these answers may be public.
 !app/evals/answers.jsonl
+!app/evals/card_answers_1.jsonl
+!app/evals/card_answers_2.jsonl
 *.log
 
 # Caches

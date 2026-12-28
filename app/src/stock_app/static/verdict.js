@@ -1,5 +1,6 @@
 // The end of a try: passed or not, why, and what comes next. The details are in result.js.
 
+import { explained } from "./card.js";
 import { coachBox } from "./coach.js";
 import { hearts } from "./hearts.js";
 import { jokerSays } from "./joker.js";
@@ -27,7 +28,7 @@ const honest = () => make("p", { class: "quiet center small honest" }, "Real pri
 
 function wrongAnswer({ question, names }) {
   return jokerSays(`It was ${names[question.answer]}`, "", make("p", {}, `You said ${names[question.given]}.`),
-    mistake(question, names).map((line) => make("p", {}, line)));
+    question.lines ? explained(question) : mistake(question, names).map((line) => make("p", {}, line)));
 }
 
 function lostLife(result, rules, ask) {

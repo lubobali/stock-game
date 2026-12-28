@@ -38,6 +38,8 @@ class State(Strict):
     """The try `next_step` of `next_game` can be started now. It is on `next_level`, or None if no
     level is open. `again`: this level was just lost. `finished_step` was played last.
 
+    `stocks`: how many different stocks a new level can have, and
+    `answers` and `bot_games` what the bots did in all of them. None while a level is played.
     `over`: all hearts of this game are lost, or all levels are passed, or it has older rules.
     """
 
@@ -47,6 +49,9 @@ class State(Strict):
     next_game: int
     next_step: int
     next_level: int | None
+    stocks: int | None
+    answers: int | None
+    bot_games: int | None
     again: bool
     finished_step: int | None
     scores: Finished | None
@@ -67,6 +72,9 @@ def show_state(connection: psycopg.Connection, now: Position | None, ended: list
         next_game=game + 1 if over else game,
         next_step=1 if over else step + 1,
         next_level=None if not ready else 1 if over else 1 + levels_passed(ended),
+        stocks=ready.stocks if ready else None,
+        answers=ready.answers if ready else None,
+        bot_games=ready.bot_games if ready else None,
         again=over is None and not playing and bool(ended) and ended[-1].passed is False,
         finished_step=step if now and now.finished else None,
         scores=finished(ended) if ended else None,

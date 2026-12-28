@@ -1,5 +1,6 @@
 // The Joker's question, and what he says after the right answer.
 
+import { cardAnswers, cardQuestion, explained } from "./card.js";
 import { joker } from "./ending.js";
 import { exampleCard } from "./example.js";
 import { helpBox } from "./help.js";
@@ -32,11 +33,17 @@ const cell = ({ number }, value) => {
   return make("span", { class: "number" }, make("small", { class: "quiet" }, HEAD[number]), make("b", { class: look }, text));
 };
 
+const tapOne = () => make("p", { class: "tap-one" }, "Tap your answer. A wrong one costs a life.");
+
 /** A tap only chooses. The button below sends the answer, so a wrong tap costs nothing. */
-export const questionScreen = ({ stocks, question }, chosen, choose) => [
+export const questionScreen = (today, chosen, choose) => (today.question.cells
+  ? [cardQuestion(today.question), tapOne(), cardAnswers(today, chosen, choose)]
+  : hintsScreen(today, chosen, choose));
+
+const hintsScreen = ({ stocks, question }, chosen, choose) => [
   make("section", { class: "card says asks-you", "aria-label": "The Joker's question" }, joker(58),
     make("div", {}, make("h2", {}, "The Joker asks"), make("p", { class: "question" }, questionWords(question))), helper(question)),
-  make("p", { class: "tap-one" }, "Tap your answer. A wrong one costs a life."),
+  tapOne(),
   make("ul", { class: "stocks", "aria-label": "Your answer" }, stocks.map(({ slot, name, price }) => make("li", {},
     make("button", { type: "button", class: "row answer", "aria-pressed": String(slot === chosen), onclick: () => choose(slot) },
       make("b", { class: "name" }, name), question.clues.map((clue, place) => cell(clue, question.numbers[slot][place])),
@@ -47,7 +54,8 @@ export const answerButton = ({ stocks }, chosen, send) => make("button", {
   type: "button", class: "go gold", disabled: chosen === null, onclick: () => { helping = false; send(chosen); },
 }, chosen === null ? "Tap a stock to answer" : `Answer: ${stocks.find(({ slot }) => slot === chosen).name}`);
 
-export const rightScreen = ({ question, name, example, ai }) => [
-  jokerSays(`Right! It is ${name}.`, "right", make("p", {}, reason(question, name))),
+/** `told` is the explanation of a card. The older question explains itself. */
+export const rightScreen = ({ question, name, told, example, ai }) => [
+  jokerSays(`Right! It is ${name}.`, "right", ...(told ? explained(told) : [make("p", {}, reason(question, name))])),
   exampleCard(example, ai),
 ];

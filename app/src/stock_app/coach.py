@@ -70,7 +70,7 @@ def read_story(connection: psycopg.Connection, now: Position) -> Story:
     lesson = find_lesson(connection, now)
     if lesson.asks is None:
         return Story(lesson, None)
-    slot, day, numbers = lesson.asks
+    slot, day, numbers, _ = lesson.asks
     found = find(connection, now, slot, day, lesson.asks.same_way)
     if found is None:
         return Story(lesson, None)

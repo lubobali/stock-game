@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 import psycopg
 
+from stock_app.cards import Kind
 from stock_app.checked import Fact
 from stock_app.facts import Facts, read_facts
 from stock_app.library import AFTER, BEFORE, CLOSE, direction, vector
@@ -100,8 +101,25 @@ def find(
     return Found(*start, Facts(*facts))
 
 
+# For the cards. An example can only be similar in the numbers of the library.
+LOOKS_AT: dict[Kind, list[str]] = {
+    "price chart": ["month"],
+    "percent return": ["month"],
+    "volatility": ["today", "calm"],
+    "bounce": ["month", "week"],
+    "pullback": ["month", "week"],
+    "uptrend": ["month", "year"],
+    "concentration": ["today"],
+    "52-week low": ["week"],
+    "diversification": ["month"],
+    "weekly return": ["week"],
+}
+
+
 def numbers_of(question: Question) -> list[str]:
     """What the example is about: the hints. For my own money it is the move of today."""
+    if question.card:
+        return LOOKS_AT[question.card.kind]
     return ["today" if clue.number == "mine" else clue.number for clue in question.clues]
 
 
