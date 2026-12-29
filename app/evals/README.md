@@ -132,5 +132,9 @@ All four goals were met. Read by the builder (Claude), not only by the check:
   the three runs above. They had all kinds of lost levels.
 
 **After the run** one thing changed, seen in the real game: if the AI writes the first words of a
-piece itself, right before its key, our code cuts them. Then the same check runs. The prompt and the
-check did not change, and the 20 saved answers give the same result.
+piece itself, right before its key, our code cuts them. Then the whole check runs. The prompt did not
+change, and the 20 saved answers give the same result.
+
+Later the check itself changed too: it had refused a true text about a chart in the real game. Now it
+knows every true piece together with its stock, and three more harmless phrases. The table above
+stays as it was counted on the day of the run.

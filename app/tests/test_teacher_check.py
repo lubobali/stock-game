@@ -119,6 +119,37 @@ def test_some_words_only_fit_to_one_question(kind: Kind, more: str, wrong: str |
     assert read(f"{why.own} {more}", why)[1] == wrong
 
 
+@pytest.mark.parametrize(
+    ("more", "wrong"),
+    [
+        ("Ford {A1}, which matches the fall-then-rise shape.", None),  # Seen in the real game
+        ("Ford {A1}, so it fell first and then it rose.", None),
+        ("Ford {A1}. Nike fell after that.", None),
+        ("Ford {A1}. Nike rose after that.", "way"),
+        ("Ford {A1}. Ford did not rise.", "way"),
+    ],
+)
+def test_the_way_of_a_chart(more: str, wrong: str | None) -> None:
+    assert read(f"Nike {{B1}}. {more}", why_of("price chart"))[1] == wrong
+
+
+@pytest.mark.parametrize(
+    ("more", "wrong"),
+    [
+        ("Nike was a reasonable guess.", None),
+        ("Nike was a thoughtful guess.", None),
+        ("Nike was reasonable.", "word"),  # Not a word about the stock itself
+        ("Ford made the most profit.", None),
+        ("Nike made the most profit.", "most"),
+        ("Nike made a profit.", "word"),  # It lost money here
+        ("Ford may be hit.", "word"),
+    ],
+)
+def test_words_from_practice(more: str, wrong: str | None) -> None:
+    why = why_of("percent return")
+    assert read(f"{why.own} {more}", why)[1] == wrong
+
+
 def test_the_ai_hears_which_words_are_wrong() -> None:
     text = f"{B} {A} Investors should cheer."
     assert "Do not use these words: cheer, investors, should." in what_to_change(

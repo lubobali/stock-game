@@ -10,11 +10,9 @@ from typing import NamedTuple
 
 from stock_app.checked import DOWN, UP
 from stock_app.review_check import plain
-from stock_app.teacher_words import COMPARE, COMPARING, KNOWN
+from stock_app.teacher_words import COMPARE, COMPARING, KIND, KNOWN
 from stock_app.why_parts import WhyWrong
 
-# Kind words about the answer. They say nothing about a price.
-KIND = re.compile(r"\b(good|nice|great|fair) (try|guess|pick|idea|choice|thought)\b", re.IGNORECASE)
 TOKEN = re.compile(
     r"\{\w+\}|<[ABC]>|[A-Za-z]+(?:'[a-z]+)?|\$?\d[\d.,]*%|\$?\d+(?:[.,]\d+)*|[,.!?;:]"
 )
@@ -50,7 +48,9 @@ class Compared(NamedTuple):
 
 def problem(text: str, why: WhyWrong) -> str | None:
     """Of a text whose keys are all known: None, or one word for what is wrong."""
-    facts = _marked(" ".join([*why.because, why.text]), why)
+    owners = {"A": why.right, "B": why.given}
+    pieces = [f"{owners[one.key[0]]} {one.text}." for one in why.facts]
+    facts = _marked(" ".join([*why.because, why.text, *pieces]), why)
     known = {*_said(facts)}
     known |= {one._replace(way=SAME[one.way]) for one in known if one.way in SAME and one.time}
     compared = {one for tokens in _sentences(facts) for one in _compared(tokens)}
@@ -82,7 +82,7 @@ def strange_words(text: str, why: WhyWrong) -> list[str]:
 
 def _marked(text: str, why: WhyWrong) -> list[str]:
     """The stocks as <A> and <B>, and every other company of the game as <C>."""
-    text = KIND.sub("try", plain(text))
+    text = KIND.sub("try", plain(text)).replace("the most profit", "the most money")
     names = [(why.right, "A"), (why.given, "B"), *((one, "C") for one in why.others)]
     for name, mark in sorted(names, key=lambda one: -len(one[0])):
         text = re.sub(rf"(?<![\w<]){re.escape(plain(name))}(?!\w)", f"<{mark}>", text)

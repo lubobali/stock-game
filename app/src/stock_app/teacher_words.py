@@ -33,3 +33,8 @@ COMPARE = {
     "most": ({"more", "bigger", "larger"}, {"less", "smaller"}),
 }
 COMPARING = {word for sides in COMPARE.values() for side in sides for word in side}
+# Kind words about the answer. They say nothing about a price.
+KIND = re.compile(
+    r"\b(good|nice|great|fair|reasonable|thoughtful) (try|guess|pick|idea|choice|thought)\b",
+    re.IGNORECASE,
+)
