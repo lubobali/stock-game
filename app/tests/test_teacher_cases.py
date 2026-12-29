@@ -48,3 +48,16 @@ def test_the_shown_answers_still_pass() -> None:
     for one in read_answers():
         if one.wrong is None:
             assert read(one.text, cases[one.case]) == (one.shown, None)
+
+
+@pytest.mark.parametrize("case", ALL, ids=lambda case: case.tests)
+def test_doubled_words_are_cut_for_every_question(case: TeacherCase) -> None:
+    """The first words of each piece stand before its key too, one or all of them."""
+    why = why_of(case)
+    for count in (1, 99):
+        twice = why.own
+        for one in why.facts:
+            words = " ".join(one.form.partition("{")[0].split()[:count])
+            twice = twice.replace(f"{{{one.key}}}", f"{words} {{{one.key}}}")
+        assert twice != why.own
+        assert read(twice, why) == (why.text, None)

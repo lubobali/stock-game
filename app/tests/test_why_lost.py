@@ -184,3 +184,23 @@ def test_only_the_wrong_answer_of_today(
     assert post(ai, day=day).status_code == 409
     assert post(ai, day=now.day).status_code == 404
     assert ai.asked == []
+
+
+def test_every_player_gets_an_own_text(
+    market: psycopg.Connection, pool: ConnectionPool, goes_on: Games
+) -> None:
+    for player in ("me", "you"):
+        now = goes_on.start(player, 1)
+        while not now.question:
+            now = goes_on.skip(player, 1, now.day)
+        question = now.question
+        rows = question.card.cells if question.card else now.rows
+        other = next(slot for slot in rows if slot != question.answer)
+        why = read_why_wrong(market, goes_on.answer(player, 1, now.day, other))
+        ai = MadeUpAi(good(why))
+        page = TestClient(create_app(Progress(pool), pool, goes_on, player, ai))
+        shown = page.post("/api/why", json={"game": 1, "step": 1, "day": now.day}).json()
+        assert (shown["text"], shown["ai"]) == (f"Nice try! {why.text}", True)
+        assert len(ai.asked) == 1
+    saved = market.execute("SELECT player FROM game.ai_texts ORDER BY player").fetchall()
+    assert saved == [("me",), ("you",)]

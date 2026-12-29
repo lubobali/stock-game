@@ -85,13 +85,22 @@ def told(why: WhyWrong) -> str:
     return "\n".join(lines)
 
 
-def clean(answer: str) -> str:
-    return re.sub("[\u201c\u201d]", '"', plain(answer))
+def clean(answer: str, why: WhyWrong) -> str:
+    """Plain quotes, and no words right before a key that its piece begins with."""
+    text = re.sub("[\u201c\u201d]", '"', plain(answer))
+    for one in why.facts:
+        words = one.form.partition("{")[0].split()
+        for count in range(len(words), 0, -1):
+            twice = rf"\b{re.escape(' '.join(words[:count]))} (?=\{{{one.key}\}})"
+            text, found = re.subn(twice, "", text)
+            if found:
+                break
+    return text
 
 
 def read(answer: str, why: WhyWrong) -> tuple[str, str | None]:
     """The text for the player, and one word for what is wrong with it."""
-    text = clean(answer)
+    text = clean(answer, why)
     wrong = _problem(text, why)
     return (text if wrong else fill(text, why.facts)), wrong
 
@@ -127,7 +136,7 @@ def teach(ai: Ai, why: WhyWrong) -> tuple[str | None, str | None, float]:
     reply = ai.ask(talk)
     if reply.message is None:
         return None, reply.why, reply.seconds
-    first = clean(text_of(reply.message))
+    first = clean(text_of(reply.message), why)
     wrong = _problem(first, why)
     change = wrong or ("thin" if is_thin(first, why) else None)
     if change is None or reply.seconds > SLOW:
@@ -138,7 +147,7 @@ def teach(ai: Ai, why: WhyWrong) -> tuple[str | None, str | None, float]:
     ]
     again = ai.ask(talk)
     seconds = reply.seconds + again.seconds
-    second = clean(text_of(again.message)) if again.message else ""
+    second = clean(text_of(again.message), why) if again.message else ""
     still_wrong = _problem(second, why)
     if again.message is None or (still_wrong and wrong is None):
         return first, wrong, seconds

@@ -8,7 +8,7 @@ from test_why_wrong import card
 
 from stock_app.ai import Message, Reply
 from stock_app.cards import WORDS, Kind
-from stock_app.teacher import LONGEST, read, teach, told
+from stock_app.teacher import LONGEST, clean, read, teach, told
 from stock_app.why_card import why_card
 from stock_app.why_parts import WhyWrong
 
@@ -134,3 +134,29 @@ def test_after_a_slow_answer_nobody_waits_again(why: WhyWrong) -> None:
 
 def test_the_text_is_short() -> None:
     assert LONGEST <= 400
+
+
+def test_words_that_the_piece_has_already_are_cut() -> None:
+    """Seen in the real game: the page would show "turned $1,000 into turned $1,000 into"."""
+    why = why_card(card("percent return"), "B", NAMES)
+    twice = "Nike turned $1,000 into {B1}. Ford turned $1,000 into {A1}, so it made the most money."
+    once = "Nike {B1}. Ford {A1}, so it made the most money."
+    assert teach(MadeUpAi(twice, None), why) == (once, None, 1)  # Short, so asked again: busy
+    assert read(twice, why) == read(once, why)
+    assert read(twice, why)[0].startswith("Nike turned $1,000 into $947. Ford turned $1,000 into")
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("Nike fell {B2}.", "Nike {B2}."),
+        ("Nike also fell {B2}.", "Nike also {B2}."),
+        ("Nike rose {B2}.", "Nike rose {B2}."),  # Another verb is a mistake, and it stays one
+        ("Nike had a {B2}.", "Nike had a {B2}."),
+        ("Nike befell {B2}.", "Nike befell {B2}."),
+        ("Nike fell. {B2}.", "Nike fell. {B2}."),
+        ("Nike fell {Z9}.", "Nike fell {Z9}."),
+    ],
+)
+def test_nothing_else_is_cut(why: WhyWrong, before: str, after: str) -> None:
+    assert clean(before, why) == after

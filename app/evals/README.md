@@ -130,3 +130,7 @@ All four goals were met. Read by the builder (Claude), not only by the check:
 - **True, but dry:** case 12 is only a list of numbers.
 - These cases are only wrong answers to the Joker, so the result can not be compared one to one with
   the three runs above. They had all kinds of lost levels.
+
+**After the run** one thing changed, seen in the real game: if the AI writes the first words of a
+piece itself, right before its key, our code cuts them. Then the same check runs. The prompt and the
+check did not change, and the 20 saved answers give the same result.
