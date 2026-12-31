@@ -24,9 +24,13 @@ export const moneyBox = ({ level, day, date, last_date: end, total, profit, clos
       make("span", {}, make("span", { class: "quiet" }, "Cash "), make("b", { id: "cash" }, money(cash))),
       make("span", {}, make("span", { class: "quiet" }, "In stocks "), make("b", { id: "in-stocks" }, money(total - cash)))));
 
+/** Whole dollars. Only if two different scores would look the same, these two have cents. */
+const tileMoney = (total, race) => (race.some((other) => other.total !== total && roundMoney(other.total) === roundMoney(total))
+  ? make("span", { class: "cents" }, money(total).slice(0, -3), make("wbr"), money(total).slice(-3)) : make("span", {}, roundMoney(total)));
+
 export const raceTiles = (race) => make("ol", { class: "race", "aria-label": "The places" }, race.map(({ name, total, place }) =>
   make("li", { class: name === "You" ? "you" : null },
-    make("i", {}, PLACES[place - 1]), make("b", {}, name), make("span", {}, roundMoney(total)))));
+    make("i", {}, PLACES[place - 1]), make("b", {}, name), tileMoney(total, race))));
 
 function race(today, scores) {
   const [ask, line] = tip("The race",

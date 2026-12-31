@@ -12,23 +12,25 @@ const best = (result) => make("section", { class: "card best", "aria-label": "Th
   part(1),
   make("p", { class: "quiet" }, "The perfect buys and sells on every day. Nobody can really play like this: you would have to know tomorrow."));
 
-function howGood({ profit, possible }) {
+/** A level that was stopped has no best result to compare with. */
+function howGood({ profit, possible }, stopped) {
   if (profit < 0) return "lost money";
+  if (stopped) return profit > 0 ? null : "no profit";
   if (possible === null) return "no profit";
   if (possible < 100) return "less than 1% of the best profit";
   if (possible > 9_900 && possible < 10_000) return "over 99% of the best profit";
   return `${Math.round(possible / 100)}% of the best profit`;
 }
 
-const runner = (one) =>
+const runner = (one, stopped) =>
   make("li", { class: one.name === "You" ? "card runner you" : "card runner" },
     make("b", { class: "quiet" }, PLACES[one.place - 1]),
     one.name === "You" ? make("span", { class: "me", "aria-hidden": "true" }, "YOU") : chip(one.name),
     make("div", {},
       make("p", { class: "between" }, make("b", {}, one.name), make("b", {}, money(one.total))),
-      part((one.possible ?? 0) / 10_000),
+      stopped ? null : part((one.possible ?? 0) / 10_000),
       make("p", { class: "between small" }, make("span", { class: direction(one.profit) }, change(one.profit)),
-        make("span", { class: "quiet" }, howGood(one)))));
+        make("span", { class: "quiet" }, howGood(one, stopped)))));
 
 const WHY = {
   "too long": "its answer was too long and was cut off",
@@ -52,8 +54,8 @@ export function resultScreen(result, rules, { next, ask }) {
     ...verdict(result, rules, { next, ask }),
     make("details", { class: "more" }, make("summary", {}, "More about this level"),
       make("p", { class: "quiet center" }, `${dateText(result.first_date)} to ${dateText(result.last_date)}`),
-      best(result),
-      make("ol", { class: "runners", "aria-label": "The race" }, result.race.map(runner)),
+      result.stopped ? null : best(result),
+      make("ol", { class: "runners", "aria-label": "The race" }, result.race.map((one) => runner(one, result.stopped))),
       make("p", { class: "quiet small" }, `To compare: do nothing ${money(result.do_nothing)}, random orders ${money(result.random)}. One level is mostly luck.`),
       waits(result.race),
       make("h3", { class: "list-title" }, "Your 5 stocks", about), line,

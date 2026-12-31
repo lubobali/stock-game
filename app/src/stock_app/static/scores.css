@@ -65,6 +65,7 @@ body:not(.at-start) .sign { padding-right: 34px; }
 .ending + .go { margin-top: 14px; }
 @media (max-width: 350px) {
   .race li { font-size: 10px; letter-spacing: -0.5px; }
+  .race .cents { font-size: 9px; letter-spacing: -0.7px; }
   .race-title { font-size: 13px; }
   .big-hearts .heart { width: 44px; height: 42px; }
   .big-hearts .lives > b { font-size: 15px; }

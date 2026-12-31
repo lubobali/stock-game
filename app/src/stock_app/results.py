@@ -39,7 +39,8 @@ SELECT total FROM market.perfect_answers WHERE version = %s AND level = %s AND r
 
 
 class Runner(Strict):
-    """`possible` is the part of the best possible profit. Only a player with a profit has it.
+    """`possible` is the part of the best possible profit. Only a player with a profit has it, and
+    only after all 30 days.
 
     `waits` has the days when we could not use the answer of an AI, so the day was a wait. The key
     is the reason, for example "too long".
@@ -79,7 +80,7 @@ class Result(LevelScore):
     """`day` is 30, or the day when it was stopped. `hearts` were left after this level.
 
     `bots`: how many had to be beaten. `why` says how the heart was lost, and `question` is the one
-    with the wrong answer.
+    with the wrong answer. `best` is for all 30 days, so a level that was stopped has none.
     """
 
     first_date: date
@@ -87,7 +88,7 @@ class Result(LevelScore):
     total: int
     cash: int
     bots: int | None
-    best: int
+    best: int | None
     do_nothing: int
     random: int
     race: list[Runner]
@@ -109,7 +110,7 @@ def show_result(connection: psycopg.Connection, now: Position, ended: list[Ended
     where = [now.versions.ai, now.level, now.day, list(AIS)]
     for name, reason, days in connection.execute(WAITS, where):
         waits[name][reason] = days
-    best = _perfect(connection, now)
+    best = _perfect(connection, now) if now.day == DAYS else None
     where = [now.versions.prices, now.level]
     stocks = connection.execute(STOCKS, where).fetchall()
     [(last_date,)] = connection.execute(DATE, [*where, now.day]).fetchall()
@@ -184,9 +185,9 @@ def _perfect(connection: psycopg.Connection, done: Position) -> int:
     return row[0]
 
 
-def _possible(total: int, best: int) -> int | None:
+def _possible(total: int, best: int | None) -> int | None:
     """Only the best result itself is 100%."""
-    if total <= START_CASH or best <= START_CASH:
+    if best is None or total <= START_CASH or best <= START_CASH:
         return None
     part = hundredths(Fraction(100 * (total - START_CASH), best - START_CASH))
     return part if total == best else min(part, 9_999)
