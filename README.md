@@ -50,7 +50,7 @@ These are real screens, with real prices from the past and real scores of the bo
 
 ## The bots really played
 
-4 bots x 10 levels x 29 days = **1,160 real answers**, all on December 25, 2026.
+4 bots x 10 levels x 29 days = **1,160 real answers**, on December 25, 2026, from 07:14 to 18:05 UTC.
 
 | Bot | Model | Answers | Not usable | Cost |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ These are real screens, with real prices from the past and real scores of the bo
 | DeepSeek | DeepSeek V4.1 Flash | 290 | 83 | $0.89 |
 | **All** | | **1,160** | **83** | **$19.00** |
 
-- **Not usable:** these 83 answers were longer than the limit and were cut off. Such a day counts as a wait, and the result page says so.
+- **Not usable:** 83 of 1,160 answers, all from DeepSeek. They were longer than the limit and were cut off. Such a day counts as a wait, and the result page says so.
 - **The list:** [`bot_answers.csv`](players/proof/bot_answers.csv) has one line for each answer: model, time, cost, answer ID and a fingerprint of the reply. It has no stock prices.
 - **An honest limit:** only the owner of the account can look up an answer ID, so a visitor can't check the list alone.
 

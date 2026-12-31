@@ -26,7 +26,7 @@ variables:
     default: 100
   keep_the_game_on:
     description: UNPAUSED while people should play. PAUSED while nobody needs the game, to save units.
-    default: PAUSED
+    default: UNPAUSED
 
 resources:
   postgres_projects:
