@@ -34,6 +34,8 @@ These are real screens, with real prices from the past and real scores of the bo
 
 ![The full diagram: pipeline, AI bots, live game, vector search, coach, governance and tests](docs/pictures/behind_the_game.jpg)
 
+**Don't just believe me:** [the proof](docs/PROOF.md) has the green and the failed runs, the result of each of the 9 checks, who can read the gold tables, and what the AI check missed.
+
 ## How it works
 
 **1. The pipeline.** Prices go through bronze, silver and gold tables. Gate 1 checks the stock data and gate 2 checks the levels. If a check fails, the game keeps its old, good data. The job runs every Sunday. [More](pipeline/README.md)
