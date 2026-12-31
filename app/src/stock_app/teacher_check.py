@@ -11,7 +11,7 @@ from typing import NamedTuple
 from stock_app.checked import DOWN, UP
 from stock_app.review_check import plain
 from stock_app.teacher_fine import wrong_words
-from stock_app.teacher_words import AFTER, COMPARE, COMPARING, KIND, KNOWN, TIME
+from stock_app.teacher_words import AFTER, BEST, COMPARE, COMPARING, KIND, KNOWN, TIME
 from stock_app.why_parts import WhyWrong
 
 TOKEN = re.compile(
@@ -100,8 +100,8 @@ def _words(tokens: list[str]) -> set[str]:
 def _asked(why: WhyWrong) -> set[str]:
     """The words of the question and of our own sentences."""
     words = _words(_marked(f"{why.question} {' '.join(why.because)} {why.own}", why))
-    if "made you the most money" in why.question:
-        words.add("best")
+    if BEST.search(why.question):
+        words |= {"best", "made", "money"}  # With $1,000 in each stock it is the same one.
     if "would" in words:  # "The loss would be bigger"
         words.add("be")
     return words

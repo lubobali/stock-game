@@ -24,6 +24,8 @@ KNOWN = re.compile(
 )
 TIME = {"today": "today", "week": "week", "month": "month", "year": "year"}
 AFTER = {"today", "last", "this", "in", "on", "over", "during", "from", "to", "by"}
+# The new and the old words of one question. A saved card keeps the old ones.
+BEST = re.compile("grew the most in percent|made you the most money")
 # What the question asks for, and the words for the right stock and for the other one.
 COMPARE = {
     "calmest": ({"calmer"}, set()),

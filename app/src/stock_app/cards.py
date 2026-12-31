@@ -112,7 +112,7 @@ WORDS: dict[Kind, Words] = {
     ),
     "percent return": Words(
         "Percent return",
-        "You put **$1,000 in each stock** a month ago. Which one **made you the most money**?",
+        "You put **$1,000 in each stock** a month ago. Which one **grew the most in percent**?",
         "You put the same money in every stock, so the price of 1 share is not important.",
         (
             Column("Price today", "price"),
@@ -160,14 +160,15 @@ WORDS: dict[Kind, Words] = {
         "52-week low",
         "Which stock's price is **almost at its lowest** of the last 12 months, "
         "but **went up in the last week**?",
-        "Two things must be true for the same stock.",
+        "Two things must be true for the same stock. "
+        "Almost means: at most 6% above its lowest price.",
         (*_prices("Lowest, 12 months", "Price today"), Column("Last week", "percent")),
     ),
     # The company is written in later.
     "diversification": Words(
         "Diversification",
         "You own only **{company}**. Bad news hits its **whole industry**. "
-        "Which other stock here is **most likely to be hit too**?",
+        "Which other stock here is **in the same industry**?",
         "Bad news can hurt many companies in the same industry. "
         "Example: when fuel gets expensive, most airlines feel it.",
         (),
