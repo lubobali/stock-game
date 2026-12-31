@@ -117,7 +117,7 @@ def test_the_page(open_game: Open, size: tuple[int, int]) -> None:
         ),
         "4 AI bots play the game": (4, ("played before you", "12 games, 348 saved answers")),
         "Serving layer": (3, ("the live game", "pgvector", "Databricks App")),
-        "The Joker asks": (4, ("RAG", "Vector search", "Guardrails")),
+        "The Joker finds a similar moment": (4, ("RAG", "Vector search", "Guardrails")),
         "“Why did I lose?”": (4, ("grounded LLM", "gpt-oss-120b", "1 retry, then template")),
         "Governance & DataOps": (4, ("Unity Catalog", "5 tasks", "Asset Bundle")),
     }
@@ -147,9 +147,7 @@ def test_the_page(open_game: Open, size: tuple[int, int]) -> None:
     assert logo.evaluate("one => one.complete && one.naturalWidth > 0")
     expect(page.locator(".built-on")).to_have_text("Databricks · How I built it")
     evals = page.get_by_role("region", name="LLM evals")
-    expect(evals).to_contain_text(
-        "80 held-out test cases for “Why did I lose?” All runs published."
-    )
+    expect(evals).to_contain_text("80 test cases, locked before each run. All runs published.")
     for text in (
         "9/20 passed guardrails1 hallucination",
         "20/20 passed guardrails1 hallucination",
@@ -158,6 +156,8 @@ def test_the_page(open_game: Open, size: tuple[int, int]) -> None:
         "Run 4 is a new version for wrong Joker answers.",
     ):
         expect(evals).to_contain_text(text)
+    credit = page.locator("#screen .small-print", has_text="TradingView Lightweight Charts")
+    expect(credit.get_by_role("link")).to_have_attribute("href", "https://www.tradingview.com/")
     assert page.evaluate(CUT_OFF) == []
     words = f" {page.locator('#screen').inner_text().lower()} "
     assert " we " not in words

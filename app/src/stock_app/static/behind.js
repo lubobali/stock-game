@@ -45,11 +45,11 @@ const serving = () => zone(3, "serve", "Serving layer", "the live game", [
   box("player", "Player", "beats the bots?", { wire: "HTTPS" }),
 ]);
 
-const retrieval = (live) => zone(4, "rag", "The Joker asks", "RAG", [
+const retrieval = (live) => zone(4, "rag", "The Joker finds a similar moment", "RAG", [
   box("vector", "Features", "7-dim vector"),
   box("search", "Vector search", live?.moments ? `kNN, ${whole(live.moments)} vectors` : "kNN", { wire: "query" }),
   box("model", "LLM", "gpt-oss-120b", { wire: "top 1" }),
-  box("check", "Guardrails", "facts only", { wire: "draft", look: "gate" }),
+  box("check", "Guardrails", "numbers, names, no advice", { wire: "draft", look: "gate" }),
 ]);
 
 const coach = () => zone(5, "coach", "“Why did I lose?”", "grounded LLM", [
@@ -93,7 +93,7 @@ function evalRun({ games, shown, untrue }, place) {
 
 const evals = ({ coach: runs }) => make("section", { class: "proof", "aria-label": "LLM evals" },
   make("h3", {}, "LLM evals"),
-  make("p", {}, make("strong", {}, whole(runs.reduce((sum, { games }) => sum + games, 0))), " held-out test cases for “Why did I lose?” ", make("b", {}, "All runs published.")),
+  make("p", {}, make("strong", {}, whole(runs.reduce((sum, { games }) => sum + games, 0))), " test cases, locked before each run. ", make("b", {}, "All runs published.")),
   make("ul", { class: "runs" }, runs.map(evalRun)),
   make("p", { class: "quiet" }, "Run 4 is a new version for wrong Joker answers."));
 
@@ -108,5 +108,8 @@ export function behindScreen({ pipeline: saved, live }) {
       governance(saved)),
     make("div", { class: "proofs" }, quality(saved), evals(saved)),
     make("p", { class: "small-print" }, `Last pipeline run ${saved.last_run}. Pipeline numbers measured ${saved.measured}, the others counted live.`),
+    make("p", { class: "small-print" }, "Charts: TradingView Lightweight Charts™, Copyright (c) 2026 ",
+      make("a", { href: "https://www.tradingview.com/", target: "_blank", rel: "noopener noreferrer" }, "TradingView, Inc."),
+      " The logos belong to their owners. They don't support or check this game."),
   ];
 }
