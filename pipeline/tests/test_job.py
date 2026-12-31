@@ -257,7 +257,7 @@ def test_the_job_is_safe_to_start() -> None:
     assert JOB["max_concurrent_runs"] == 1
     # Databricks tries 6 times without this, and bad prices are still bad the sixth time.
     assert PIPELINE["configuration"]["pipelines.numUpdateRetryAttempts"] == "1"
-    assert JOB["schedule"]["pause_status"] == "PAUSED"
+    assert JOB["schedule"]["pause_status"] == "UNPAUSED"
     assert all(task["timeout_seconds"] for task in JOB["tasks"])
     assert JOB["email_notifications"]["on_failure"] == ["${workspace.current_user.userName}"]
     assert BUNDLE["sync"]["paths"] == ["app", "engine", "ENGINE_FINGERPRINT", "pipeline"]

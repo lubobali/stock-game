@@ -49,6 +49,7 @@ def trial_bundle(text: str, release: str, level_count: int, app: str) -> dict:
     resources["schemas"]["price_tables"]["comment"] = "A test with made-up prices."
     resources["pipelines"]["price_pipeline"]["name"] = NAME
     resources["jobs"]["price_job"]["name"] = NAME
+    resources["jobs"]["price_job"]["schedule"]["pause_status"] = "PAUSED"  # Only by hand
     for kind in ("schemas", "volumes"):
         del resources[kind][KEPT[kind]]["lifecycle"]
     variables = {"release": {"default": release}, "level_count": {"default": level_count}}
