@@ -1,6 +1,7 @@
 // Asks the server where the player is, shows the right screen, and sends the clicks.
 
 import { breakHeart, closeWarning, warnings } from "./alerts.js";
+import { explanation, forget, remember } from "./answered.js";
 import { extra, post } from "./asking.js";
 import { behindScreen } from "./behind.js";
 import { endingCard } from "./ending.js";
@@ -29,8 +30,6 @@ function tell(text, again = null) {
   message.replaceChildren(...(text === null ? [] : [text]),
     ...(again === null ? [] : [make("button", { type: "button", class: "ghost", onclick: again }, "Try again")]));
 }
-
-const nameOf = ({ stocks }, wanted) => stocks.find(({ slot }) => slot === wanted).name;
 
 function change(slot, order) {
   if (order === null) draft.delete(slot);
@@ -153,6 +152,7 @@ const lock = (locked) => {
     Orders that wait stay only if nothing was sent and the day is still the same. */
 async function send(path, body = null) {
   lock(true);
+  if (path === "answer") remember(state.today, body.slot);
   try {
     const answer = await (body === null ? fetch(`api/${path}`) : post(path, body));
     if (answer.ok || answer.status === 409) {
@@ -163,17 +163,15 @@ async function send(path, body = null) {
       if (body !== null || !same) draft = new Map();
       if (!same) closeWarning();
       chosen = null;
-      solved = answer.ok && path === "answer" && state.today ? {
-        question: before.question, name: nameOf(before, body.slot), told: state.today.solved,
-        missed: state.today.missed, names: Object.fromEntries(before.stocks.map(({ slot, name }) => [slot, name])),
-      } : null;
       view = old === null ? "home" : "game"; // The link opens the home page.
+      solved = answer.ok && view === "game" ? explanation(state.today) : null;
+      if (view === "game") forget();
       show();
       if (old === null) return tell(null);
       const last = seen;
       seen = state;
-      if (solved && !solved.missed) findExample(solved, before);
-      if (before?.day !== state.today?.day || path === "answer") window.scrollTo(0, 0);
+      if (solved && !solved.missed) findExample(solved, state.today);
+      if (before?.day !== state.today?.day || path === "answer" || solved) window.scrollTo(0, 0);
       tell(answer.ok ? null : "The game already moved on, maybe in another tab. This is where you are now.");
       if (before && state.game === before.game && state.finished_step === before.step) await openResult(before.game, before.step, true);
       else if (solved?.missed) breakHeart("Your answer to the Joker was wrong.", null);
