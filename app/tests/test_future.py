@@ -50,7 +50,7 @@ def answers(pool: ConnectionPool, day: int) -> list[str]:
         ("/api/skip", {"step": 2, "day": 1}),
         (
             "/api/play",
-            {"level": 1, "day": day, "orders": [{"slot": "A", "side": "sell", "shares": 999}]},
+            {"step": 1, "day": day, "orders": [{"slot": "A", "side": "sell", "shares": 999}]},
         ),
     ]
     with TestClient(app_in_order(pool), headers=PLAYER) as client:
@@ -58,9 +58,13 @@ def answers(pool: ConnectionPool, day: int) -> list[str]:
         found = [client.get(f"/api/{path}").text for path in paths]
         for at in (day, day + 1, 30):
             for slot in "ABCDE":
-                asked = {"level": 1, "day": at, "slot": slot}
-                found.append(client.get("/api/history", params=asked).text)
-        return found + [client.post(path, json=body).text for path, body in clicks]
+                asked = {"step": 1, "day": at, "slot": slot}
+                chart = client.get("/api/history", params=asked)
+                assert chart.status_code == (200 if at == day else 409)
+                found.append(chart.text)
+        sent = [client.post(path, json=body) for path, body in clicks]
+        assert "You can't sell more shares than you have." in sent[-1].text
+        return found + [answer.text for answer in sent]
 
 
 def test_a_changed_future_changes_no_answer_of_today(
