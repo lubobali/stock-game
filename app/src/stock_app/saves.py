@@ -1,6 +1,6 @@
 """Reads and writes the saved games. Only orders and results are saved, never a portfolio."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import NamedTuple
 
 import psycopg
@@ -74,13 +74,6 @@ ALL_ENDED = ENDED + "ORDER BY start.game, start.step"
 BEATEN = """
 SELECT count(*) FROM market.ai_days
 WHERE version = %s AND level = %s AND day = %s AND player = ANY(%s) AND total < %s
-"""
-# The levels that are not in this game yet, and if the player has seen them in an older one.
-FREE_LEVELS = """
-SELECT number.level, count(start.game) > 0 FROM generate_series(1, %s) AS number (level)
-LEFT JOIN game.level_starts AS start ON start.level = number.level AND start.player = %s
-GROUP BY number.level HAVING coalesce(bool_and(start.game <> %s), true)
-ORDER BY number.level
 """
 SAVE_DAYS = """
 INSERT INTO game.days (player, game, level, day, orders)
@@ -160,23 +153,6 @@ def beaten_bots(connection: psycopg.Connection, ai: str, level: int, day: int, t
     """How many bots had less money on this day? The same money does not count."""
     [(count,)] = connection.execute(BEATEN, [ai, level, day, list(AIS), total]).fetchall()
     return count
-
-
-def new_level(
-    connection: psycopg.Connection,
-    player: str,
-    game: int,
-    levels: int,
-    pick: Callable[[int], int],
-) -> tuple[int, bool] | None:
-    """Which prices come next in this game, and has the player seen them before?
-
-    By chance, first from the ones that this player never saw. Never the same twice in one game.
-    None: this game has already used every set.
-    """
-    free = connection.execute(FREE_LEVELS, [levels, player, game]).fetchall()
-    found = [one for one in free if not one[1]] or free
-    return found[pick(len(found))] if found else None
 
 
 def _level(row: tuple) -> SavedLevel:

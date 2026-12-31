@@ -12,6 +12,7 @@ from stock_engine.play import Order
 
 from stock_app import joker, saves
 from stock_app.ai_texts import TABLE as AI_TEXTS
+from stock_app.draw import new_level
 from stock_app.market import SLOTS, Versions, open_levels, read_round
 from stock_app.position import Position, RefusedError, play_on, skip_days
 from stock_app.rules import (
@@ -75,7 +76,9 @@ class Games:
             next_game, next_step, stage, hearts = self._next(connection, player, now)
             if (game, step) != (next_game, next_step):
                 raise MovedError
-            chosen = saves.new_level(connection, player, game, ready.levels, self._pick)
+            chosen = new_level(
+                connection, player, game, ready.levels, ready.versions.prices, self._pick
+            )
             if chosen is None:
                 raise RefusedError("There are no more stocks for this game.")
             level, practice = chosen
