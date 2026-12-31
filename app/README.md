@@ -27,7 +27,7 @@ Two jobs keep the game online and the progress safe:
 
 If a job fails, Databricks sends an email.
 
-**Nobody needs the game right now?** Both jobs are paused by `keep_the_game_on` in `databricks.yml`, and the app is off, so it uses no units. To play again: set it to `UNPAUSED`, run `databricks bundle deploy`, and the next look turns the app on. The saved days and the levels stay in the database.
+**Nobody needs the game right now?** Both jobs are paused by `keep_the_game_on` in `databricks.yml`. That does not turn the app off: `databricks apps stop stock-game` does, and then it uses no units. To play again: set it to `UNPAUSED`, run `databricks bundle deploy`, and the next look turns the app on. The saved days and the levels stay in the database.
 
 Bring a copy back:
 

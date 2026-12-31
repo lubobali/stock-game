@@ -20,7 +20,7 @@ No round passes the $100,000 limit.
 
 **One change, made once:** the first version, a pilot, had 50 stocks. After we saw its 100 results (highest $47,821.55), we added 50 more stocks for more variety and picked the rounds again with the same seed. Each group of stocks was committed before its own download. No AI had played yet, and nothing was public.
 
-**Honest limits:** these companies are famous today, so most of them did well. Rounds can overlap: sometimes a stock comes back with a few of the same days. The dates are hidden in the game, but the seed is public, so someone who really wants to can find them. All prices come from one source, so a wrong price that looks normal could stay hidden.
+**Honest limits:** these companies are famous today, so most of them did well. Rounds can overlap: sometimes a stock comes back with a few of the same days. The bots never saw a date, but people see the dates in the game, so someone can look up what happened next. All prices come from one source, so a wrong price that looks normal could stay hidden.
 
 ```
 ./check.sh                                         every check, without Yahoo

@@ -6,7 +6,7 @@ ChatGPT, Claude, Grok and DeepSeek play the same levels as a person, one day at 
 
 **What the AI never gets:** stock names, dates and later prices. The history is cut at today before anything is calculated. A test changes every later number, and the text of today stays the same, on all 29 days.
 
-**The players:** GPT-6.2 Sol, Claude Sonnet 5.6, Grok 4.7 and DeepSeek V4.1 Flash. The first three are asked directly at their makers. DeepSeek is an open model that many companies run, and we always use the same one, Fireworks.
+**The players:** GPT-6.2 Sol, Claude Sonnet 5.6, Grok 4.7 and DeepSeek V4.1 Flash. All answers came through OpenRouter. The first three models ran at their makers. DeepSeek is an open model that many companies run, and we always use the same one, Fireworks.
 
 **The AI never counts.** It only says "buy", "sell" or nothing. The engine checks every order and counts the money. If one order breaks a rule, the whole day is a wait, and we count it.
 
