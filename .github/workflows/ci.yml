@@ -177,6 +177,26 @@ jobs:
           git checkout -q FETCH_HEAD
           make -j4 OPTFLAGS="" with_llvm=no PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
           sudo make install with_llvm=no PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config
+      - name: The font of Android phones, because GitHub's machine only has a much wider one
+        run: |
+          sudo apt-get install -q -y fonts-roboto-unhinted
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'END'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <match target="pattern">
+              <test qual="any" name="family"><string>system-ui</string></test>
+              <edit name="family" mode="prepend" binding="strong"><string>Roboto</string></edit>
+            </match>
+            <match target="pattern">
+              <test qual="any" name="family"><string>sans-serif</string></test>
+              <edit name="family" mode="prepend" binding="strong"><string>Roboto</string></edit>
+            </match>
+          </fontconfig>
+          END
+          fc-cache -f
+          fc-match system-ui | grep Roboto
       - name: The tests of this part
         run: uv run --locked pytest ${{ matrix.part.tests }}
 
