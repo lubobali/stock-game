@@ -16,6 +16,7 @@ from stock_app.game import Games
 from stock_app.progress import LAST_DAY, Progress
 
 STATIC = Path(__file__).parent / "static"
+PAGE = STATIC / "index.html"
 # The page loads nothing from other websites, and no other website can show it in a frame.
 ONLY_OURS = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -35,8 +36,9 @@ def create_app(
     games: Games,
     local_player: str | None = None,
     ai: Ai | None = None,
+    page: Path = PAGE,
 ) -> FastAPI:
-    """`local_player` is only for our own computer, where nobody logs in."""
+    """`local_player` and another `page` are only for our own computer, where nobody logs in."""
     app = FastAPI(title="Beat the Bots", docs_url=None, redoc_url=None, openapi_url=None)
 
     def who_plays(x_forwarded_user: Annotated[str | None, Header()] = None) -> str:
@@ -60,8 +62,8 @@ def create_app(
         return response
 
     @app.get("/")
-    def page() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    def home() -> FileResponse:
+        return FileResponse(page)
 
     @app.get("/api/game")
     def game(player: Player) -> Game:

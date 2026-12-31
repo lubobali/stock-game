@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Mapping
+from pathlib import Path
 from threading import Thread
 
 import uvicorn
@@ -11,7 +12,7 @@ from stock_app.ai import Ai, Databricks, NoAi, does_it_answer, sender
 from stock_app.database import open_pool
 from stock_app.game import Games
 from stock_app.progress import Progress
-from stock_app.web import create_app
+from stock_app.web import PAGE, create_app
 
 
 def address(settings: Mapping[str, str]) -> tuple[str, int]:
@@ -29,7 +30,7 @@ def ai_for(settings: Mapping[str, str]) -> Ai:
     return NoAi()
 
 
-def start(settings: Mapping[str, str], local_player: str | None = None) -> None:
+def start(settings: Mapping[str, str], local_player: str | None = None, page: Path = PAGE) -> None:
     host, port = address(settings)
     with open_pool(settings) as pool:
         progress = Progress(pool)
@@ -39,7 +40,7 @@ def start(settings: Mapping[str, str], local_player: str | None = None) -> None:
         ai = ai_for(settings)
         # In its own thread: the game starts at once, with or without the AI.
         Thread(target=lambda: print(does_it_answer(ai), flush=True), daemon=True).start()
-        app = create_app(progress, pool, games, local_player, ai)
+        app = create_app(progress, pool, games, local_player, ai, page)
         uvicorn.run(app, host=host, port=port)
 
 
