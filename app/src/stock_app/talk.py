@@ -17,7 +17,7 @@ from stock_app.coach import text_of
 from stock_app.position import Position
 from stock_app.reasons import Cause, about_stocks, about_the_end, find_causes
 from stock_app.review import Review, read_review
-from stock_app.review_check import plain, problem, strange_words
+from stock_app.review_check import plain, problem, strange_words, without_empty
 from stock_app.rules import Why, bots_to_beat
 from stock_app.strict import Strict
 
@@ -53,6 +53,8 @@ CHANGES = {
     "time": "You only know the first and the last price, not every day between.",
     "profit": "The player did make some money. Say only that it was not enough.",
     "end": "The page itself says how the level was lost. Leave out level, lives, goal and bots.",
+    "advice": "Do not tell the player what to do, and do not praise a stock.",
+    "empty words": "One of your sentences has no fact. Write only sentences with a fact.",
     "life": "Only the wrong answer took the last life.",
 }
 AGAIN = """\
@@ -101,7 +103,7 @@ def read_answer(answer: str, review: Review) -> tuple[str, str, str | None]:
     cause = _letters(find_causes(review)).get(found[1]) if found else None
     if cause is None:
         return plain(answer), "", "form"
-    said = without_the_end(found[2].strip(), cause)
+    said = without_empty(without_the_end(found[2].strip(), cause), review)
     text, wrong = _with_our_end(said, review, cause)
     sentences = sentences_of(said)
     while wrong and len(sentences) > 2:  # Two good sentences are enough without a bad last one.

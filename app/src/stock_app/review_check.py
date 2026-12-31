@@ -9,9 +9,10 @@ import re
 from collections.abc import Iterator
 
 from stock_app.checked import DOWN, UP, Fact
-from stock_app.claims import false_claim
+from stock_app.claims import false_claim, sentences_of
 from stock_app.market import START_CASH
-from stock_app.reasons import Cause
+from stock_app.no_advice import is_advice, says_nothing
+from stock_app.reasons import Cause, find_causes
 from stock_app.review import Review
 from stock_app.simple_words import KNOWN
 
@@ -56,16 +57,45 @@ def problem(text: str, review: Review, main: Cause) -> str | None:
     if GRAMMAR.search(text):
         return "grammar"
     names = all_names(review)
+    text = _marked(text, names)
+    if ON_ONE_DAY.search(text):
+        return "day"
+    sentences = _sentences(text)
+    if len(sentences) > SENTENCES:
+        return "long"
+    return (
+        false_claim(text, sentences, names, review)
+        or _read(sentences, names, review)
+        or ("advice" if any(map(is_advice, sentences)) else None)
+        or ("empty words" if _empty(sentences, names, review) else None)
+    )
+
+
+def _marked(text: str, names: list[str]) -> str:
+    """The names are written as their places in `names`, and "day 5" as <d5>."""
     for place, name in enumerate(names):
         text = re.sub(rf"(?<![\w<]){re.escape(plain(name))}(?!\w)", f"<{place}>", text)
     text = UP_TO.sub(lambda match: UP_WORDS[match[0].lower()], text)
-    text = re.sub(r"\bday (\d+)\b", r"<d\1>", text, flags=re.IGNORECASE)
-    if ON_ONE_DAY.search(text):
-        return "day"
-    sentences = [one for one in re.split(r"[.!:;](?=\s|$)", text) if one.strip()]
-    if len(sentences) > SENTENCES:
-        return "long"
-    return false_claim(text, sentences, names, review) or _read(sentences, names, review)
+    return re.sub(r"\bday (\d+)\b", r"<d\1>", text, flags=re.IGNORECASE)
+
+
+def _sentences(text: str) -> list[str]:
+    return [one for one in re.split(r"[.!:;](?=\s|$)", text) if one.strip()]
+
+
+def _empty(sentences: list[str], names: list[str], review: Review) -> bool:
+    """Is there a sentence without a fact? The ones of our own reasons are always true."""
+    causes = " ".join(plain(cause.text) for cause in find_causes(review))
+    ours = {one.strip().lower() for one in _sentences(_marked(causes, names))}
+    return any(says_nothing(one, ours) for one in sentences)
+
+
+def without_empty(text: str, review: Review) -> str:
+    """The AI likes to close with a sentence that has no fact. The ones before it are enough."""
+    names, kept = all_names(review), sentences_of(text)
+    while len(kept) > 1 and _empty(_sentences(_marked(kept[-1], names)), names, review):
+        kept.pop()
+    return " ".join(kept)
 
 
 def plain(text: str) -> str:

@@ -53,6 +53,12 @@ NO_NUMBER = re.compile(
     re.IGNORECASE,
 )
 TEN_DAYS = re.compile(r"\b(?:next )?(?:10|ten)(?: trading)? days\b", re.IGNORECASE)
+# What came after the old example must not be told as what came before it.
+BEFORE = re.compile(
+    r"\b(last|past|previous|first|before|earlier)( the| those| these)? (10|ten)( trading)? days\b"
+    r"|\b(10|ten)( trading)? days (before|earlier|ago|until|up to|to)\b",
+    re.IGNORECASE,
+)
 ENDS = {".", "!", "?", ";"}
 TOKEN = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?|<\d+>|<T>|[A-Za-z]+(?:'[a-z]+)?|[.!?;](?=\s|$)")
 
@@ -89,6 +95,8 @@ def problem(
         return "form"
     if re.search(r"[+-]\s?\$?\d", text):
         return "sign"
+    if BEFORE.search(text):
+        return "time"
     missing = any(_plain(one) not in text for one in must_say)
     owners = sorted({fact.owner for fact in facts} | {*names}, key=len, reverse=True)
     for place, name in enumerate(owners):

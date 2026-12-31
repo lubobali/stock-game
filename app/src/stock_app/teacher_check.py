@@ -10,7 +10,8 @@ from typing import NamedTuple
 
 from stock_app.checked import DOWN, UP
 from stock_app.review_check import plain
-from stock_app.teacher_words import COMPARE, COMPARING, KIND, KNOWN
+from stock_app.teacher_fine import wrong_words
+from stock_app.teacher_words import AFTER, COMPARE, COMPARING, KIND, KNOWN, TIME
 from stock_app.why_parts import WhyWrong
 
 TOKEN = re.compile(
@@ -24,8 +25,6 @@ IT = {"it", "which", "that"}
 ENOUGH = 5
 # A stock that rose in a week had a good week.
 SAME = {"up": "good", "down": "bad", "good": "up", "bad": "down"}
-TIME = {"today": "today", "week": "week", "month": "month", "year": "year"}
-AFTER = {"today", "last", "this", "in", "on", "over", "during", "from", "to", "by"}
 NOT = {"not", "no", "never", "didn't", "doesn't", "isn't", "wasn't", "don't", "neither", "without"}
 MOST = re.compile(r"most|best|\w{3,}est", re.IGNORECASE)
 NO_MOST = {"lowest", "highest", "almost", "latest", "interest", "honest"}
@@ -64,6 +63,11 @@ def problem(text: str, why: WhyWrong) -> str | None:
     for one in _said(marked):
         if one not in known and not _without_time(one, known):
             return "way"
+    own = {" ".join(one).lower() for one in _sentences([*facts, ".", *_marked(why.own, why)])}
+    for one in _sentences(marked):
+        checked = any(_said(one)) or any(_compared(one))
+        if wrong := wrong_words(" ".join(one), checked, own):
+            return wrong
     return None
 
 

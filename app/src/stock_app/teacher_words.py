@@ -22,6 +22,8 @@ KNOWN = re.compile(
     "|good|bad|week|month|year|today|day|days|last|usual|usually",
     re.IGNORECASE,
 )
+TIME = {"today": "today", "week": "week", "month": "month", "year": "year"}
+AFTER = {"today", "last", "this", "in", "on", "over", "during", "from", "to", "by"}
 # What the question asks for, and the words for the right stock and for the other one.
 COMPARE = {
     "calmest": ({"calmer"}, set()),

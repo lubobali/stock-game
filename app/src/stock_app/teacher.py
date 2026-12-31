@@ -63,6 +63,9 @@ CHANGES = {
     "way": "You said that a stock went up or down, or was good or bad. The facts do not say it.",
     "most": "Only the right stock was the most.",
     "more": "Do not compare with words like more or less. The numbers show it.",
+    "advice": "Do not tell the player what to do. Say only why the answer was wrong.",
+    "right": "The answer of the player was wrong. Never say that it was right or fits.",
+    "empty words": "One of your sentences says nothing. Write only sentences with a piece in them.",
     "name": "Name only the two stocks.",
 }
 AGAIN = "Write the whole answer again, short, simple and friendly, only with the facts."

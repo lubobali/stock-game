@@ -47,6 +47,10 @@ NO_PROFIT = re.compile(
     r"\b(make|made|earn|earned|gain|gained|profit|profits|extra|add|added)\b(?! enough)",
     re.IGNORECASE,
 )
+YOU_WON = re.compile(
+    r"\byou (?!never\b|not\b)(\w+ )?(made|earned) (a |some |more )?(\w+ )?(profit|gain|money)\b",
+    re.IGNORECASE,
+)
 # After day 30 the level was finished, only not won.
 NOT_FINISHED = re.compile(r"\b(not|never) (finish|complete)", re.IGNORECASE)
 LAST = re.compile(r"\blast life\b|\bno lives\b", re.IGNORECASE)
@@ -111,6 +115,8 @@ def false_claim(text: str, sentences: list[str], names: list[str], review: Revie
     if ALL_THE_TIME.search(text):
         return "time"
     if review.total > START_CASH and NO_PROFIT.search(text):
+        return "profit"
+    if review.total <= START_CASH and YOU_WON.search(text):
         return "profit"
     if MADE_A_STOCK.search(text):
         return "grammar"
